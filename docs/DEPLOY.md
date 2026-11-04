@@ -125,3 +125,16 @@ Các lệnh sau để **chủ dự án** chạy, chưa được agent thực hi�
 5. Bằng tài khoản thử được duyệt: guest và tài khoản khác không thể select/list itineraries kể cả biết id; mở RPC với id public vẫn được và JSON không có user_id; private/deleted/thu hồi link trả null. Owner vẫn xem/sửa chuyến của mình. Staff gọi property_team cho cơ sở mình/khác trả [] trong khi owner/admin đọc đúng đội; UI staff không có tab Nhân sự/Doanh thu. Không tạo dữ liệu khách thật để test.
 6. Kiểm tra trang /trip/:id và /live/:id: public link mở đúng ticket, link thu hồi không mở, live room riêng tư vẫn đòi membership. Các tab frontend cũ cần tải lại; sau migration, code cũ có thể không đọc được bảng, đây là fail-closed chứ không phải lý do mở lại policy.
 7. Deploy assistant cùng shared modules khi cập nhật rules/FAQ, rồi xác nhận bản frontend mới. Nếu có lỗi, ưu tiên forward fix tương thích RPC; không rollback bằng cách phục hồi policy public listing hoặc mở property_team cho staff. Không xóa migration history.
+
+## Bốn migration tiếp theo (03–04/11) — sau 20261103090000
+
+Tất cả chỉ **thêm** hàm và bảng mới, không đổi policy cũ. Frontend hiện tại chịu được việc chúng chưa có: hàm đếm chưa có thì không hiện số; sự kiện và ưu đãi thì báo "chưa tải được"; đánh giá quán thì ẩn mục, không hiện số 0 giả. Vì vậy có thể áp chúng cùng đợt với 20261103090000, theo đúng thứ tự tên tệp:
+
+| Migration | Nội dung | Kiểm tra sau khi áp |
+| --- | --- | --- |
+| `20261103120000_place_city_counts` | RPC `place_city_counts()`: số địa điểm đã lưu theo thành phố, chỉ trả số đếm | Trang chủ, mục "FoodTrip ở các thành phố" và `/thanh-pho/hanoi` hiện "N địa điểm đã lưu" |
+| `20261103130000_food_events` | Bảng `food_events` (rỗng), đối tác đề xuất, admin duyệt | `/su-kien` hiện "Chưa có sự kiện nào…" thay vì lỗi; Quản trị → Sự kiện tải được |
+| `20261104090000_place_reviews_and_saves` | Bảng `place_reviews`, RPC `place_public_facts`, `submit_place_review`, `admin_*_place_review*` | Trang quán có mục "Đánh giá của người dùng FoodTrip"; khách không đọc được bảng trực tiếp |
+| `20261104100000_partner_offers` | Bảng `partner_offers` (rỗng), RPC `active_offers`, `admin_list_offers` | `/uu-dai` hiện trạng thái rỗng; cổng đối tác có mục Ưu đãi; nhân viên chỉ xem |
+
+Quyền của cả bốn đã được kiểm thử trên PGlite (`test/fullSchemaPermissions.test.js`). Chưa kiểm thử với Supabase thật. `supabase db push --linked --dry-run` phải liệt kê đúng năm migration này (kể cả 20261103090000); nếu có thứ khác thì dừng lại. Sau đó deploy lại function `assistant` để server nhận bộ luật mới.

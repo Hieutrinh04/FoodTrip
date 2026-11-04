@@ -31,6 +31,22 @@ Các mục sau cần Supabase local (Docker) hoặc thiết bị thật:
 - Storage và Auth thật, vì trong bài test chúng là bản giả lập.
 - Email thật, GPS trên hai điện thoại, webhook ngân hàng thật.
 
+## Bổ sung 03–04/11 (nhánh `feat/cmap-inspired`, chưa deploy)
+
+| Hạng mục | Trạng thái | Bằng chứng |
+| --- | --- | --- |
+| Biển Đông, Hoàng Sa, Trường Sa trên bản đồ rút gọn | Xong (bản đồ đầy đủ của Track-Asia vốn đã có) | `test/mapSovereignty.test.js`, kiểm tra hiển thị trên trình duyệt |
+| Gom điểm trên bản đồ Khám phá | Xong | `test/exploreMapData.test.js`, trình duyệt |
+| Trang thành phố, lưới thành phố, số địa điểm đã lưu | Xong; số chỉ hiện sau khi áp 20261103120000 | `test/cityStats.test.js`, E2E `cityEvents.spec.js` |
+| Khám phá giữ trạng thái trên URL, nút chia sẻ, tiêu đề tab | Xong | `test/exploreUrl.test.js`, trình duyệt |
+| Sự kiện ẩm thực (đề xuất → duyệt), trợ lý trả lời về sự kiện | Xong; cần 20261103130000 | PGlite, `test/foodEvents.test.js`, `test/assistantEvents.test.js`, E2E |
+| Đánh giá quán của người dùng FoodTrip, số người đã lưu | Xong; cần 20261104090000 | PGlite, `test/placeFacts.test.js`, E2E `placeReviews.spec.js` |
+| Ưu đãi từ đối tác | Xong; cần 20261104100000 | PGlite, `test/offers.test.js`, E2E `offers.spec.js` |
+| Doanh thu tháng của chủ cơ sở không tính đơn DEMO | Đã sửa | `test/partnerRevenue.test.js` |
+| Xem trước link khi chia sẻ, proxy bản đồ | Mới có thiết kế: `docs/og-preview.md`, `docs/map-proxy.md` | Chờ chọn hosting |
+
+Lần chạy cuối: 284/284 unit test; E2E giả lập 74/74 ở 375 và 1280px. Một bài E2E cũ ("session giả: tạo, lưu…") từng hỏng 2 lần khi chạy cả bộ; lần cuối qua, chưa tái hiện được để tìm nguyên nhân.
+
 ## Chủ dự án cần quyết định
 
 - Tên miền, hosting, dịch vụ email.
