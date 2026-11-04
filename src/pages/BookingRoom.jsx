@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { OfferStrip } from '../components/offers/OfferCard.jsx'
 import { motion } from 'framer-motion'
 import { MapPin, Star, Users, Bed, CheckCircle, Warning, ArrowLeft } from '@phosphor-icons/react'
 import { ACCENT_GRADIENT } from '../lib/visualTokens.js'
@@ -340,6 +341,7 @@ export default function BookingRoom() {
       {quote.status === 'ready' && quote.managed && (
         <p className="mb-4 inline-flex items-center gap-1.5 rounded-full bg-herb px-3 py-1 font-utility text-xs font-bold text-herb-ink"><CheckCircle size={13} weight="fill" />{c.partnerBadge}</p>
       )}
+      {quote.status === 'ready' && quote.managed && <div className="mb-6"><OfferStrip hotel={placeId} lang={lang} /></div>}
       {/* What a partner promises — facilities and policies, as on Agoda/Traveloka. */}
       {quote.status === 'ready' && quote.managed && (hotel.amenities?.length > 0 || hotel.checkIn || hotel.cancellation) && (
         <section className="mb-8 grid gap-4 rounded-xl border border-line-strong p-5 sm:grid-cols-2">

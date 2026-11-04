@@ -15,6 +15,7 @@ const PlaceDetail = lazy(() => import('./pages/PlaceDetail.jsx'))
 const CityPage = lazy(() => import('./pages/CityPage.jsx'))
 const EventsPage = lazy(() => import('./pages/EventsPage.jsx'))
 const EventPage = lazy(() => import('./pages/EventsPage.jsx').then((m) => ({ default: m.EventPage })))
+const OffersPage = lazy(() => import('./pages/OffersPage.jsx'))
 const Planner = lazy(() => import('./pages/Planner.jsx'))
 const ShareVideo = lazy(() => import('./pages/ShareVideo.jsx'))
 const Community = lazy(() => import('./pages/Community.jsx'))
@@ -61,6 +62,7 @@ function App() {
                 <Route path="/thanh-pho/:cityId" element={<CityPage />} />
                 <Route path="/su-kien" element={<EventsPage />} />
                 <Route path="/su-kien/:id" element={<EventPage />} />
+                <Route path="/uu-dai" element={<OffersPage />} />
                 <Route path="/plan" element={<Planner />} />
                 <Route path="/nearby" element={<NearbyEats />} />
                 <Route path="/trips" element={<RequireAccess><SavedTrips /></RequireAccess>} />

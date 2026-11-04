@@ -3,13 +3,14 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext.jsx'
 import { useLanguage } from '../i18n/LanguageContext.jsx'
 import AuthModal from '../components/auth/AuthModal.jsx'
-import { SquaresFour, Compass, CalendarBlank, CalendarCheck, Storefront, UsersThree, Wallet, Flag, ChatCircleText, ArrowSquareOut } from '@phosphor-icons/react'
+import { SquaresFour, Compass, CalendarBlank, CalendarCheck, Storefront, UsersThree, Wallet, Flag, ChatCircleText, ArrowSquareOut, Tag } from '@phosphor-icons/react'
 import { tourStatusLabel, tourDate, tourError, tourMoney, tourRows, tourRpc, vnDate, vnTime, OPERATOR_TYPES, operatorStatement } from '../lib/tours.js'
 import PortalShell, { StatCard, PortalCard } from '../components/portal/PortalShell.jsx'
 import TourContentEditor from '../components/tours/TourContentEditor.jsx'
 import TourApplication from '../components/tours/TourApplication.jsx'
 import { OperatorChecklist, TourChecklist } from '../components/tours/TourOnboarding.jsx'
 import PartnerReviews from '../components/reviews/PartnerReviews.jsx'
+import PartnerOffers from '../components/offers/PartnerOffers.jsx'
 import './Tours.css'
 import { usePortalResource } from '../hooks/usePortalResource.js'
 import PortalLoadState from '../components/portal/PortalLoadState.jsx'
@@ -105,6 +106,7 @@ function TourPartnerAccount() {
     { id: 'departures', label: t('Lịch khởi hành', 'Departures'), icon: CalendarBlank },
     { id: 'reservations', label: t('Đơn giữ chỗ', 'Reservations'), icon: CalendarCheck, badge: requested || null },
     { id: 'reviews', label: t('Đánh giá', 'Reviews'), icon: ChatCircleText },
+    { id: 'offers', label: t('Ưu đãi', 'Offers'), icon: Tag },
     { id: 'profile', label: t('Hồ sơ đơn vị', 'Operator profile'), icon: Storefront },
     ...(owner ? [{ id: 'team', label: t('Nhân sự', 'Team'), icon: UsersThree }] : []),
     { id: 'money', label: t('Đối soát hoa hồng', 'Commission'), icon: Wallet },
@@ -136,6 +138,7 @@ function TourPartnerAccount() {
         {section === 'departures' && <DepartureBoard ctx={ctx} />}
         {section === 'reservations' && <ReservationBoard ctx={ctx} />}
         {section === 'reviews' && <PartnerReviews key={operator.id} kind="tour" ownerId={operator.id} lang={lang} />}
+        {section === 'offers' && <PartnerOffers key={operator.id} lang={lang} operatorId={operator.id} tours={tours} canEdit={owner || data.members.some((m) => m.operator_id === operator.id && m.user_id === user?.id && m.role === 'manager')} />}
         {section === 'profile' && (owner
           ? <OperatorChecklist key={operator.id} operator={operator} onSaved={() => setProfileTick((n) => n + 1)} />
           : <PortalCard title={t('Hồ sơ đơn vị', 'Operator profile')}><p className="text-sm text-ink-muted">{operator.description || t('Chưa có giới thiệu.', 'No description yet.')}</p><p className="mt-2 text-2xs text-ink-faint">{t('Chỉ chủ đơn vị sửa được hồ sơ và điều khoản.', 'Only the owner can edit the profile and terms.')}</p></PortalCard>)}

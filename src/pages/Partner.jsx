@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
-  Buildings, CheckCircle, Clock, MapPin, SquaresFour, CalendarCheck, Bed, Wallet, UsersThree, DoorOpen, Lock, Phone, EnvelopeSimple, SignIn, SignOut, UserMinus, X, PencilSimple, Storefront, Hourglass, ChatCircleText,
+  Buildings, CheckCircle, Clock, MapPin, SquaresFour, CalendarCheck, Bed, Wallet, UsersThree, DoorOpen, Lock, Phone, EnvelopeSimple, SignIn, SignOut, UserMinus, X, PencilSimple, Storefront, Hourglass, ChatCircleText, Tag,
 } from '@phosphor-icons/react'
 import * as partner from '../lib/partner.js'
 import { FULFILLMENT } from '../lib/partner.js'
@@ -15,6 +15,8 @@ import RoomInventory from '../components/booking/RoomInventory.jsx'
 import ListingEditor from '../components/partner/ListingEditor.jsx'
 import PortalShell, { StatCard, PortalCard } from '../components/portal/PortalShell.jsx'
 import PartnerReviews from '../components/reviews/PartnerReviews.jsx'
+import PartnerOffers from '../components/offers/PartnerOffers.jsx'
+import { cityIdOf } from '../lib/placeCatalog.js'
 import { listRooms } from '../lib/inventory.js'
 import { CITIES } from '../data/destinations.js'
 import { searchPlaces } from '../lib/trackAsia.js'
@@ -436,6 +438,7 @@ function Dashboard({ t, lang, properties, explain, onPropertyChanged }) {
     { id: 'rooms', label: t('Phòng & giá', 'Rooms & rates'), icon: Bed },
     { id: 'listing', label: t('Hồ sơ cơ sở', 'Property profile'), icon: Storefront, badge: !property.inventory_enabled && owner ? '!' : null },
     { id: 'reviews', label: t('Đánh giá', 'Reviews'), icon: ChatCircleText },
+    { id: 'offers', label: t('Ưu đãi', 'Offers'), icon: Tag },
     ...(owner ? [
       { id: 'money', label: t('Doanh thu & đối soát', 'Revenue & payouts'), icon: Wallet },
       { id: 'team', label: t('Nhân sự', 'Team'), icon: UsersThree },
@@ -475,6 +478,7 @@ function Dashboard({ t, lang, properties, explain, onPropertyChanged }) {
               : <p className="text-sm text-ink-muted">{t('Chỉ chủ cơ sở sửa được ảnh, tiện nghi, chính sách và tài khoản nhận tiền.', 'Only the owner can edit photos, facilities, policies and the payout account.')}</p>}
           </>}
           {section === 'reviews' && <PartnerReviews key={property.id} kind="stay" ownerId={property.id} lang={lang} />}
+          {section === 'offers' && <PartnerOffers key={property.id} lang={lang} propertyId={property.id} canEdit={owner} defaultCity={cityIdOf({ city: property.city, address: property.address }) ?? ''} />}
           {section === 'money' && owner && <HotelMoney t={t} lang={lang} property={property} openListing={() => open('listing')} />}
           {section === 'team' && owner && <HotelTeam t={t} property={property} explain={explain} />}
         </div>

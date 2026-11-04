@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { usePageMeta } from '../hooks/usePageMeta.js'
+import { OfferStrip } from '../components/offers/OfferCard.jsx'
 import { CalendarPlus, Compass, LinkSimple, ShareNetwork, Users } from '@phosphor-icons/react'
 import TourDetail from '../components/tours/TourDetail.jsx'
 import TourReservePanel from '../components/planner/TourReservePanel.jsx'
@@ -114,6 +115,7 @@ export default function TourPage() {
         </button>
       </div>
 
+      <div className="mb-6"><OfferStrip tourId={tour.id} lang={lang} /></div>
       <TourDetail tour={tour} lang={lang} people={people} chosenId={chosenId} onChoose={(d) => setChosenId(d?.id ?? null)} labels={c.cta} />
 
       {row && (
