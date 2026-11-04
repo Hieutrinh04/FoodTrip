@@ -10,6 +10,7 @@ import { getSepayMode } from '../../lib/sepay.js'
 import { getPaymentMode } from '../../lib/vnpay.js'
 import { askedPlace, estimateCost, findFoodAnswer, paymentAvailabilityNote, placeInfoAnswer, requestFromTrip, tripInContext, weatherAnswer } from '../../lib/assistantAnswers.js'
 import { ACCOUNT_INTENTS, accountAnswer } from '../../lib/assistantAccount.js'
+import { asksEvents, eventsAnswer } from '../../lib/assistantEvents.js'
 import { suggestionsFor } from '../../lib/assistantSuggestions.js'
 import { planTurn, resolveChatTurn, startsNewTrip } from '../../lib/assistantConversation.js'
 import { repairReply } from '../../../supabase/functions/_shared/assistant/conversation.js'
@@ -273,6 +274,16 @@ export default function AssistantChat({ initiallyOpen = false }) {
       setTrip(turn.trip)
       if (turn.need) setPending({ intent: 'plan_trip', need: turn.need, trip: turn.trip })
       return { ...answer, intent: 'plan_trip', faq: null, related: [], reply: turn.reply, plan: turn.trip }
+    }
+    // Festivals, night markets, food streets: answered from published events,
+    // before planning — "cuối tuần này có lễ hội gì" is a question, not a trip.
+    if (asksEvents(message) || (follow && pending?.intent === 'find_event')) {
+      const reply = await eventsAnswer(current, lang)
+      if (request === requestRef.current) {
+        if (reply.need) setPending({ intent: 'find_event', need: reply.need, message, slots, trip: current })
+        else if (current.cityId) setTrip(current)
+      }
+      return { ...answer, intent: 'find_event', label: vi ? 'Sự kiện ẩm thực' : 'Food events', faq: null, related: [], reply }
     }
     if (shouldPlan) return updatePlan()
     const ask = (reply, extra = {}) => {
