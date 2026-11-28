@@ -5,6 +5,7 @@ import { useAuth } from '../../auth/AuthContext.jsx'
 import { communityPhotoUrl, deleteCommunityPost } from '../../lib/community.js'
 import { communityError, useCommunityText } from './communityUi.js'
 import PostComposer from './PostComposer.jsx'
+import ReportButton from '../reports/ReportButton.jsx'
 
 const CommunityMap = lazy(() => import('./CommunityMap.jsx'))
 
@@ -45,6 +46,7 @@ export default function PostCard({ post, detail = false, onChanged, onDeleted, o
     <div className="community-place-actions"><button type="button" className="community-text-button" onClick={() => user ? setMapOpen((value) => !value) : onLogin()} aria-expanded={Boolean(user && mapOpen)}>{user && mapOpen ? t('Ẩn bản đồ', 'Hide map') : t('Xem bản đồ', 'View map')}</button><a href={directions} target="_blank" rel="noopener noreferrer" className="community-text-button">{t('Chỉ đường', 'Directions')}<ArrowUpRight size={15} /></a></div>
     {user && mapOpen && <Suspense fallback={<p role="status">{t('Đang tải bản đồ…', 'Loading map…')}</p>}><CommunityMap lat={post.lat} lng={post.lng} /></Suspense>}
     <footer className="community-post-actions"><Link to={detail ? '#discussion' : `/community/${post.id}#discussion`} onClick={(e) => { if (!user) { e.preventDefault(); onLogin() } }} className="community-text-button"><ChatCircle size={20} />{detail ? t('Thảo luận', 'Discussion') : t(`${count} bình luận`, `${count} comments`)}</Link><button className="community-text-button" type="button" onClick={() => user ? share() : onLogin()}><ShareNetwork size={19} />{t('Chia sẻ', 'Share')}</button></footer>
+    <ReportButton kind="community_post" id={post.id} ownerId={post.user_id} onLogin={onLogin} />
     {shareLink && <label className="community-share-link">{copied ? t('Đã sao chép link bài viết', 'Post link copied') : t('Sao chép link này để chia sẻ', 'Copy this link to share')}<input readOnly value={shareLink} onFocus={(event) => event.target.select()} /></label>}
     {error && <p role="alert" className="community-error">{error}</p>}
   </article>

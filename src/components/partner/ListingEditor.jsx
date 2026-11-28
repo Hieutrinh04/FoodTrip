@@ -5,11 +5,11 @@ import { enableInventory } from '../../lib/inventory.js'
 import Spinner from '../ui/Spinner.jsx'
 import { usePortalResource } from '../../hooks/usePortalResource.js'
 import PortalLoadState from '../portal/PortalLoadState.jsx'
+import { BUTTON } from '../ui/buttonStyles.js'
 
 const LocationPicker = lazy(() => import('../map/LocationPicker.jsx'))
 
 const INPUT = 'w-full rounded-xl border border-line-strong bg-paper px-3.5 py-2.5 text-md focus:border-chili'
-const BUTTON = 'inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 font-utility text-2xs font-semibold transition-colors hover:border-chili hover:text-chili disabled:opacity-50'
 const SAVE = 'inline-flex items-center gap-1.5 rounded-full bg-chili px-4 py-2 font-utility text-sm font-semibold text-chili-ink disabled:opacity-50'
 
 const draftOf = (p) => ({

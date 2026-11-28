@@ -2,6 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdir, readFile } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
+import { TOUR_TEMPLATES } from '../src/data/tourTemplates.js'
+import { createToursFromTemplates } from '../src/lib/tours.js'
 
 // Every migration, replayed in order on a real in-memory PostgreSQL. Only what
 // hosted Supabase provides is stubbed (auth, storage, pg_cron); no remote data.
@@ -273,6 +275,86 @@ test('all migrations on one schema: tenants, roles and private data', async (t) 
       assert.equal((await rows('delete from public.food_events where id=$1 returning id', [other])).length, 1, 'a pending entry can be withdrawn')
     })
 
+    await t.test('tour page templates save as unpublished drafts of the operator only', async () => {
+      const TYPES = { p_operator: 'uuid', p_tour: 'uuid', p_details: 'jsonb' }
+      const rpc = async (name, args) => {
+        const keys = Object.keys(args)
+        const params = keys.map((k, i) => `${k} => $${i + 1}::${TYPES[k] ?? 'text'}`).join(',')
+        return Object.values((await db.query(`select public.${name}(${params}) as r`, Object.values(args))).rows[0])[0]
+      }
+      const chosen = TOUR_TEMPLATES.filter((x) => x.schedule.length > 1).slice(0, 2)
+      await as('tourManager')
+      const { created, failed } = await createToursFromTemplates(operator, chosen, '12 Hàng Bạc, Hoàn Kiếm', { rpc })
+      assert.deepEqual(failed, [])
+      assert.equal(created.length, 2)
+      await db.exec('reset role')
+      for (const { template, tourId } of created) {
+        const [tour] = await rows('select title, destination, published, summary, highlights, schedule, includes, cancel_policy, operator_id from public.tours where id=$1', [tourId])
+        assert.equal(tour.title, template.title)
+        assert.equal(tour.operator_id, operator)
+        assert.equal(tour.published, false)
+        assert.equal(tour.summary, template.summary)
+        assert.deepEqual(tour.highlights, template.highlights)
+        assert.equal(tour.schedule.length, template.schedule.length)
+        assert.deepEqual(tour.includes, template.includes)
+        assert.equal(tour.cancel_policy, null, 'no policy is invented')
+      }
+      await as('tourManager')
+      await assert.rejects(db.query('select public.tour_publish($1,true)', [created[0].tourId]), undefined, 'a draft without photos or departures cannot go live')
+      for (const who of ['guide', 'customer', 'owner']) {
+        await as(who)
+        const { created: none, failed: all } = await createToursFromTemplates(operator, chosen.slice(0, 1), '12 Hàng Bạc, Hoàn Kiếm', { rpc })
+        assert.equal(none.length, 0, who)
+        assert.equal(all[0].tourId, null, who)
+      }
+      // Later subtests pick "a tour of this operator"; leave them the one they expect.
+      await db.exec('reset role')
+      await db.query('delete from public.tours where id = any($1::uuid[])', [created.map((x) => x.tourId)])
+    })
+
+    await t.test('deleting an account: blocked by roles and payment records, clean accounts delete without dangling rows', async () => {
+      const blockers = async (who) => { await as(who); return (await rows('select public.account_deletion_blockers() as b'))[0].b }
+      assert.deepEqual(await blockers('stranger'), [])
+      assert.deepEqual(await blockers('owner'), ['stay-partner'])
+      assert.deepEqual(await blockers('tourManager'), ['tour-partner'])
+      assert.ok((await blockers('admin')).includes('admin'))
+      await as('customer')
+      await denied('select public.account_deletion_blockers($1)', [users.owner])
+      await denied('select public.prepare_account_deletion($1)', [users.customer])
+
+      await db.exec('reset role')
+      const leaver = '00000000-0000-4000-8000-0000000000f1', keeper = '00000000-0000-4000-8000-0000000000f2'
+      await db.query("insert into auth.users(id,email) values($1,'leaver@example.test'),($2,'keeper@example.test')", [leaver, keeper])
+      const booking = (who, status) => rows(`insert into public.bookings(user_id,hotel_place_id,hotel_name,room_key,room_name,price_per_night,check_in,check_out,nights,guests,total_price,guest_name,payment_status)
+        values($1,'hotel-a','Hotel A','r','Room',1,'2099-01-01','2099-01-02',1,1,1,'Guest',$2) returning id`, [who, status])
+      await booking(keeper, 'paid')
+      const [{ id: cancelled }] = await booking(leaver, 'cancelled')
+      await db.query("insert into public.mock_sepay_requests(user_id,request_key,booking_id,scenario) values($1,gen_random_uuid(),$2,'exact')", [leaver, cancelled])
+      await db.query("insert into public.itineraries(user_id,duration,budget,people,transport,days) values($1,1,1,1,'walk','[]')", [leaver])
+      await db.query("insert into public.notifications(user_id,kind,title,body) values($1,'k','t','b')", [leaver])
+
+      // The Edge Function's service-role key carries no user.
+      await db.query("select set_config('request.jwt.claim.sub','',false)")
+      await db.exec('set role service_role')
+      assert.deepEqual((await rows('select public.account_deletion_blockers($1) as b', [keeper]))[0].b, ['booking-record'])
+      await assert.rejects(db.query('select public.prepare_account_deletion($1)', [keeper]), /account-has-records/)
+      await db.query('select public.prepare_account_deletion($1)', [leaver])
+      await db.exec('reset role')
+      // What auth.admin.deleteUser does: no foreign key may stop it, and nothing of theirs remains.
+      await db.query('delete from auth.users where id=$1', [leaver])
+      for (const table of ['bookings', 'itineraries', 'notifications', 'mock_sepay_requests']) {
+        assert.equal((await rows(`select count(*)::int as n from public.${table} where user_id=$1`, [leaver]))[0].n, 0, table)
+      }
+      assert.equal((await rows('select count(*)::int as n from public.bookings where user_id=$1', [keeper]))[0].n, 1, 'a refused account keeps its records')
+
+      // Hosted Supabase grants the API roles access to storage.objects; RLS decides.
+      await db.exec('grant select, insert, delete on storage.objects to authenticated')
+      await as('customer')
+      await db.query("insert into storage.objects(bucket_id,name) values('avatars',$1)", [`${users.customer}/avatar-1.webp`])
+      await denied("insert into storage.objects(bucket_id,name) values('avatars',$1)", [`${users.stranger}/avatar-1.webp`])
+      await denied("insert into storage.objects(bucket_id,name) values('avatars',$1)", [`${users.customer}/../x.webp`])
+    })
+
     await t.test('community: only the author or an admin removes a post', async () => {
       await as('customer')
       const [{ id: post }] = await rows("insert into public.community_posts(author_name,body,place_name,address,lat,lng) values('An','Hello','Quan A','1 Pho',21,105) returning id")
@@ -284,6 +366,271 @@ test('all migrations on one schema: tenants, roles and private data', async (t) 
       await denied("insert into public.community_posts(user_id,author_name,body,place_name,address,lat,lng) values($1,'An','x','Quan','1 Pho',21,105)", [users.customer])
       await as('admin')
       assert.equal((await rows('delete from public.community_posts where id=$1 returning id', [post])).length, 1)
+    })
+
+    await t.test('content reports: once per account, never on your own content, resolved only by an admin', async () => {
+      await db.exec('reset role')
+      const [{ id: post }] = await rows("insert into public.community_posts(user_id,author_name,body,place_name,address,lat,lng) values($1,'An','spam spam','Quan','1 Pho',21,105) returning id", [users.customer])
+      const [{ id: review }] = await rows("insert into public.place_reviews(place_id,user_id,rating,comment,author_name) values('place-x',$1,1,'rude words','An') returning id", [users.customer])
+      const report = async (kind, id, reason = 'spam', note = null) => (await rows('select public.report_content($1,$2,$3,$4) as r', [kind, id, reason, note]))[0].r
+
+      await as(null)
+      await denied("select public.report_content('community_post',$1,'spam',null)", [post])
+      await as('customer')
+      assert.equal(await report('community_post', post), 'own')
+      await as('stranger')
+      assert.equal(await report('community_post', post), 'ok')
+      assert.equal(await report('community_post', post, 'offensive'), 'duplicate')
+      assert.equal(await report('community_post', '00000000-0000-4000-8000-000000000999'), 'not_found')
+      assert.equal(await report('community_post', post, 'not-a-reason'), 'invalid')
+      assert.equal(await report('place_review', review, 'offensive', 'insults the owner'), 'ok')
+      await denied("insert into public.content_reports(reporter,target_kind,target_id,reason) values($1,'community_post',$2,'spam')", [users.stranger, post])
+      await denied("update public.content_reports set status='dismissed'")
+      await denied('delete from public.content_reports')
+      assert.equal((await rows('select id from public.content_reports')).length, 2, 'a reporter sees their own reports')
+      await as('owner')
+      assert.equal(await report('community_post', post), 'ok')
+      assert.equal((await rows('select id from public.content_reports')).length, 1, 'and nobody else\'s')
+
+      await as('admin')
+      const open = await rows('select target_kind, reports, preview from public.admin_open_reports()')
+      assert.deepEqual(open.map((r) => [r.target_kind, Number(r.reports)]), [['community_post', 2], ['place_review', 1]])
+      assert.match(open[0].preview, /spam spam/)
+      const hidden = (await rows("select public.admin_resolve_report('place_review',$1,'remove','abusive') as r", [review]))[0].r
+      assert.equal(hidden.resolved, 1)
+      await rows("select public.admin_resolve_report('community_post',$1,'dismiss',null)", [post])
+      assert.deepEqual(await rows('select * from public.admin_open_reports()'), [])
+      await db.exec('reset role')
+      assert.deepEqual(await rows('select hidden, hidden_note from public.place_reviews where id=$1', [review]), [{ hidden: true, hidden_note: 'abusive' }])
+      assert.equal((await rows('select id from public.community_posts where id=$1', [post])).length, 1, 'dismissing keeps the post')
+      assert.equal((await rows("select action from public.admin_audit where action like 'report_%'")).length, 2, 'both outcomes are logged')
+      await as('stranger')
+      assert.equal(await report('place_review', review), 'not_found', 'a hidden review cannot be reported again')
+    })
+
+    await t.test('tour payments: payable once confirmed, settled by the SePay processor, refunds owed on cancellation', async () => {
+      await db.exec('reset role')
+      await db.query('update public.tour_operators set terms_version=2 where id=$1', [operator]) // an operator signed up before FoodTrip collected
+      const [{ id: tour }] = await rows("insert into public.tours(operator_id,title,destination,description,meeting_point,published) values($1,'Food tour','Hà Nội','Ăn phố cổ Hà Nội buổi tối cùng hướng dẫn viên','Hồ Hoàn Kiếm',true) returning id", [operator])
+      const dep = async (days) => (await rows("insert into public.tour_departures(tour_id,starts_at,ends_at,capacity,price) values($1,now()+make_interval(days=>$2),now()+make_interval(days=>$2,hours=>4),10,500000) returning id", [tour, days]))[0].id
+      const reserve = async (departure) => (await rows("insert into public.tour_reservations(departure_id,user_id,request_key,seats,guest_name,phone,total_price) values($1,$2,gen_random_uuid(),2,'An','0900000000',1000000) returning id, payment_code", [departure, users.customer]))[0]
+      const far = await reserve(await dep(10))
+      const near = await reserve(await dep(1))
+      assert.match(far.payment_code, /^FT[0-9A-F]{10}$/)
+      assert.notEqual(far.payment_code, near.payment_code)
+      const transfer = (id, code, amount) => rows("select public.apply_sepay_transfer($1::jsonb,'VA-1',false) as r",
+        [JSON.stringify({ id, transferAmount: amount, transferType: 'in', content: `CK ${code}`, accountNumber: 'MAIN', subAccount: 'VA-1' })]).then((x) => x[0].r)
+
+      assert.equal((await transfer(9001, far.payment_code, 1000000)).outcome, 'not-pending', 'a request not yet confirmed cannot be paid')
+      await as('tourOwner')
+      await rows("select public.tour_set_reservation($1,'confirmed','')", [far.id])
+      await rows("select public.tour_set_reservation($1,'confirmed','')", [near.id])
+      await db.exec('reset role')
+      assert.equal((await transfer(9006, far.payment_code, 1000000)).outcome, 'offline-tour', 'an operator on the old terms is not paid through FoodTrip')
+      // Moving to FoodTrip collecting takes the owner: payout account, then terms version 3.
+      await as('tourManager')
+      await denied("select public.tour_set_payout($1,'BIDV','1234567890','Food Tour Co')", [operator])
+      await as('tourOwner')
+      await assert.rejects(db.query("select public.tour_set_payout($1,'BIDV','12ab','Food Tour Co')", [operator]), /payout-account-invalid/)
+      await rows("select public.tour_set_payout($1,'BIDV','1234567890','Food Tour Co')", [operator])
+      assert.equal((await rows('select public.tour_collects_online($1) as on', [operator]))[0].on, false, 'still on version 2 terms')
+      await rows('select public.tour_accept_terms($1,3)', [operator])
+      assert.equal((await rows('select public.tour_collects_online($1) as on', [operator]))[0].on, true)
+      await as('customer')
+      assert.deepEqual(await rows('select * from public.tour_operator_payouts'), [], 'travellers never see the payout account')
+      await db.exec('reset role')
+      const part = await transfer(9002, far.payment_code, 400000)
+      assert.deepEqual([part.outcome, part.kind], ['underpaid', 'tour'])
+      assert.equal((await transfer(9003, far.payment_code, 600000)).outcome, 'paid')
+      assert.equal((await transfer(9003, far.payment_code, 600000)).duplicate, true)
+      assert.equal((await transfer(9004, far.payment_code, 1000000)).outcome, 'not-pending', 'a paid tour is not paid twice')
+      assert.equal((await transfer(9005, near.payment_code, 1000000)).outcome, 'paid')
+      const [paid] = await rows('select payment_status, payment_txn_ref from public.tour_reservations where id=$1', [far.id])
+      assert.deepEqual(paid, { payment_status: 'paid', payment_txn_ref: 'SEPAY-9003' })
+      assert.equal((await rows("select count(*)::int as n from public.notifications where kind='tour.paid'"))[0].n >= 2, true)
+
+      await as('customer')
+      await assert.rejects(db.query("select public.tour_set_reservation($1,'cancelled','',null,null,null)", [far.id]), /refund-account-required/)
+      await assert.rejects(db.query("select public.tour_set_reservation($1,'cancelled','','BIDV','0123456789','An')", [near.id]), /paid-cancel-too-late/)
+      await rows("select public.tour_set_reservation($1,'cancelled','Đổi kế hoạch','BIDV','0123456789','Nguyen An')", [far.id])
+      await as('tourOwner')
+      await rows("select public.tour_set_reservation($1,'cancelled','Huỷ do thời tiết')", [near.id])
+      await db.exec('reset role')
+      const owed = await rows('select id, refund_status, refund_amount::int as amount, refund_account from public.tour_reservations where id = any($1) order by refund_account nulls last', [[far.id, near.id]])
+      assert.deepEqual(owed.map((r) => [r.refund_status, r.amount, r.refund_account]), [['pending', 1000000, '0123456789'], ['pending', 1000000, null]])
+
+      await as('customer')
+      await rows("select public.tour_set_refund_account($1,'VCB','9988776655','Nguyen An')", [near.id])
+      await denied("select public.admin_complete_tour_refund($1,'VCB123')", [near.id])
+      await as('admin')
+      await rows("select public.admin_complete_tour_refund($1,'VCB123')", [near.id])
+      await db.exec('reset role')
+      assert.deepEqual(await rows('select payment_status, refund_status from public.tour_reservations where id=$1', [near.id]), [{ payment_status: 'refunded', refund_status: 'completed' }])
+      assert.deepEqual(await rows('select id from public.tour_settleable($1, current_date)', [operator]), [], 'cancelled reservations are never settled')
+
+      // Settlement: FoodTrip pays out what it collected, less commission on everything,
+      // including a reservation the operator collected itself under the old terms.
+      const past = (await rows("insert into public.tour_departures(tour_id,starts_at,ends_at,capacity,price) values($1,now()-interval '3 days',now()-interval '2 days',10,500000) returning id", [tour]))[0].id
+      await rows("insert into public.tour_reservations(departure_id,user_id,request_key,seats,guest_name,phone,total_price,status,payment_status,payment_txn_ref) values($1,$2,gen_random_uuid(),2,'An','0900000000',1000000,'completed','paid','SEPAY-1'),($1,$3,gen_random_uuid(),2,'Binh','0900000001',1000000,'completed','unpaid',null)", [past, users.customer, users.stranger])
+      await as('admin')
+      const cand = (await rows('select public.admin_settlement_candidates() as c'))[0].c.tours.find((x) => x.operator_id === operator)
+      assert.deepEqual([cand.gross, cand.paid, cand.commission, cand.net, cand.bank.account_number], [2000000, 1000000, 200000, 800000, '1234567890'])
+      const [{ id: settlement }] = await rows("select public.admin_create_settlement('tour',$1,current_date) as id", [operator])
+      await db.exec('reset role')
+      assert.deepEqual(await rows('select gross::int, commission::int, net::int from public.settlements where id=$1', [settlement]), [{ gross: 2000000, commission: 200000, net: 800000 }])
+    })
+
+    await t.test('partner teams are told about their roles, assignments and tomorrow', async () => {
+      await db.exec('reset role')
+      const kinds = async (who, kind) => (await rows('select title, link from public.notifications where user_id=$1 and kind=$2 order by created_at', [users[who], kind]))
+      // Membership: staff, manager and guide were added at setup; owners are not (their approval says so).
+      assert.equal((await kinds('staff', 'team.added')).length, 1)
+      assert.match((await kinds('guide', 'team.added'))[0].link, /view=guide/)
+      assert.match((await kinds('tourManager', 'team.added'))[0].link, /operator=/)
+      assert.equal((await kinds('owner', 'team.added')).length, 0)
+
+      // Guide assignment: a new departure with a guide, then a hand-over to nobody.
+      const [{ id: tour }] = await rows("select id from public.tours where operator_id=$1 limit 1", [operator])
+      const [{ id: tomorrow }] = await rows("insert into public.tour_departures(tour_id,starts_at,ends_at,capacity,price,guide_id) values($1,((now() at time zone 'Asia/Ho_Chi_Minh')::date + 1 + time '09:00') at time zone 'Asia/Ho_Chi_Minh',((now() at time zone 'Asia/Ho_Chi_Minh')::date + 1 + time '13:00') at time zone 'Asia/Ho_Chi_Minh',10,500000,$2) returning id", [tour, users.guide])
+      assert.equal((await kinds('guide', 'guide.assigned')).length, 1)
+      await rows("insert into public.tour_reservations(departure_id,user_id,request_key,seats,guest_name,phone,total_price,status) values($1,$2,gen_random_uuid(),3,'Chi','0900000002',1500000,'confirmed')", [tomorrow, users.customer])
+      await as('guide')
+      const [{ m }] = await rows('select public.tour_guide_manifest() as m')
+      const group = m.find((d) => d.id === tomorrow)
+      assert.equal(group.operator_name, 'Operator A', 'the guide sees whose group it is')
+      assert.deepEqual(group.guests, [{ name: 'Chi', seats: 3, children: 0, infants: 0, lodging: null, single_rooms: 0 }])
+      assert.ok(!JSON.stringify(m).includes('0900000002'), 'and no guest phone')
+      await db.exec('reset role')
+
+      // Morning briefing: the guide's group, then (after unassigning) the operator's warning.
+      await rows('select public.send_team_reminders()')
+      await rows('select public.send_team_reminders()')
+      const brief = await kinds('guide', 'reminder.guide')
+      assert.equal(brief.length, 1, 'sent once')
+      await rows('update public.tour_departures set guide_id=null where id=$1', [tomorrow])
+      assert.equal((await kinds('guide', 'guide.unassigned')).length, 1)
+      await rows('select public.send_team_reminders()')
+      assert.equal((await kinds('tourManager', 'reminder.unassigned')).length, 1)
+      assert.equal((await kinds('guide', 'reminder.unassigned')).length, 0, 'guides are not operator managers')
+
+      // Removal is announced too.
+      await rows('delete from public.property_managers where property_id=$1 and user_id=$2', [property, users.staff])
+      assert.equal((await kinds('staff', 'team.removed')).length, 1)
+      // Nobody can call the briefing job through the API.
+      await as('owner')
+      await denied('select public.send_team_reminders()')
+    })
+
+    await t.test('tour pricing: lodging standards, child rate and single rooms, priced by the server', async () => {
+      await db.exec('reset role')
+      const [{ id: tour }] = await rows("select id from public.tours where operator_id=$1 limit 1", [operator])
+      // Only the operator's owner or manager sets pricing; a guide or a stranger cannot.
+      const pricing = JSON.stringify({ tour_code: 'MT-2N1D', child_price_pct: 75, child_age_min: 4, child_age_max: 11, lodging: '1 đêm Cần Thơ',
+        lodging_options: [{ name: 'Khách sạn 3 sao', extra: 0, single: 250000 }, { name: 'Khách sạn 4 sao', extra: 200000, single: 400000 }, { name: 'x' }] })
+      for (const who of ['guide', 'customer', 'owner']) { await as(who); await denied('select public.tour_update_pricing($1,$2::jsonb)', [tour, pricing]) }
+      await as('tourManager')
+      await rows('select public.tour_update_pricing($1,$2::jsonb)', [tour, pricing])
+      await db.exec('reset role')
+      assert.deepEqual(await rows('select tour_code, child_price_pct, jsonb_array_length(lodging_options) as n from public.tours where id=$1', [tour]),
+        [{ tour_code: 'MT-2N1D', child_price_pct: 75, n: 2 }], 'a one-letter standard is dropped')
+
+      // Daily departures: 5 days, weekends skipped or not, no duplicates on a second run.
+      await as('tourManager')
+      const from = (await rows("select ((now() at time zone 'Asia/Ho_Chi_Minh')::date + 30)::text as d"))[0].d
+      const to = (await rows("select ((now() at time zone 'Asia/Ho_Chi_Minh')::date + 34)::text as d"))[0].d
+      const [{ n }] = await rows("select public.tour_create_daily_departures($1,$2::date,$3::date,'07:00',2040,25,1600000,null,null) as n", [tour, from, to])
+      assert.equal(n, 5)
+      assert.equal((await rows("select public.tour_create_daily_departures($1,$2::date,$3::date,'07:00',2040,25,1600000,null,null) as n", [tour, from, to]))[0].n, 0)
+      await as('guide')
+      await denied("select public.tour_create_daily_departures($1,$2::date,$3::date,'09:00',60,5,100000,null,null)", [tour, from, to])
+      await db.exec('reset role')
+      const [{ id: dep }] = await rows("select id from public.tour_departures where tour_id=$1 and (starts_at at time zone 'Asia/Ho_Chi_Minh')::date = $2::date and capacity = 25", [tour, from])
+
+      // The Mekong example: 2 adults + 1 child + 1 infant, 4-star, 1 single room.
+      await as('customer')
+      const total = 2 * 1800000 + 1350000 + 400000
+      const [{ q }] = await rows('select public.tour_party_price($1,2,1,1,1,1) as q', [dep])
+      assert.equal(Number(q.total), total)
+      await assert.rejects(db.query("select public.tour_reserve_party($1,2,1,1,1,1,'An','0900000003',gen_random_uuid(),$2)", [dep, total - 1]), /price-changed/)
+      await assert.rejects(db.query("select public.tour_reserve_party($1,2,1,1,null,0,'An','0900000003',gen_random_uuid(),$2)", [dep, total]), /lodging-required/)
+      await assert.rejects(db.query("select public.tour_reserve_party($1,1,0,2,0,0,'An','0900000003',gen_random_uuid(),1600000)", [dep]), /too-many-infants/)
+      const [{ id: res }] = await rows("select public.tour_reserve_party($1,2,1,1,1,1,'An','0900000003',gen_random_uuid(),$2) as id", [dep, total])
+      await db.exec('reset role')
+      assert.deepEqual(await rows('select seats, adults, children, infants, lodging_option, single_rooms, total_price::bigint as total from public.tour_reservations where id=$1', [res]),
+        [{ seats: 3, adults: 2, children: 1, infants: 1, lodging_option: 'Khách sạn 4 sao', single_rooms: 1, total }])
+      // The old entry point still works: adults only, first standard.
+      await as('stranger')
+      const [{ id: old }] = await rows("select public.tour_reserve($1,2,'Binh','0900000004',gen_random_uuid(),3200000) as id", [dep])
+      await db.exec('reset role')
+      assert.deepEqual(await rows('select lodging_option, total_price::bigint as total from public.tour_reservations where id=$1', [old]), [{ lodging_option: 'Khách sạn 3 sao', total: 3200000 }])
+      // Travellers read the pricing on the tour page.
+      await as(null)
+      const [{ detail }] = await rows('select public.tour_detail($1) as detail', [tour])
+      assert.equal(detail.pricing.lodging_options.length, 2)
+    })
+
+    await t.test('community feed: published tours with a departure ahead, stamped when published, readable by guests', async () => {
+      await db.exec('reset role')
+      const [{ id: tour }] = await rows("select id from public.tours where operator_id=$1 and published limit 1", [operator])
+      // Hiding and publishing again stamps a new publication time. (The fixture
+      // tour has no page content, so the publish checklist is set aside here.)
+      await db.exec('alter table public.tours disable trigger tours_publish_guard')
+      await rows('update public.tours set published = false where id=$1', [tour])
+      await rows('update public.tours set published = true where id=$1', [tour])
+      const [{ fresh }] = await rows("select published_at > now() - interval '1 minute' as fresh from public.tours where id=$1", [tour])
+      assert.equal(fresh, true)
+      await as(null)
+      const [{ feed }] = await rows("select public.community_tour_feed(null, null, 30, '') as feed")
+      const entry = feed.find((x) => x.id === tour)
+      assert.ok(entry, 'a guest sees the published tour')
+      assert.ok(entry.from_price > 0 && entry.next_departure, 'with its price and next departure')
+      // Older-than cursor: nothing published after the first entry comes back.
+      const [{ older }] = await rows('select public.community_tour_feed($1::timestamptz, $2::uuid, 30, \'\') as older', [feed[0].created_at, feed[0].id])
+      assert.ok(older.every((x) => x.id !== feed[0].id))
+      // A hidden tour leaves the feed.
+      await db.exec('reset role')
+      await rows('update public.tours set published = false where id=$1', [tour])
+      await as(null)
+      const [{ after }] = await rows("select public.community_tour_feed(null, null, 30, '') as after")
+      assert.ok(after.every((x) => x.id !== tour))
+      await db.exec('reset role')
+      await rows('update public.tours set published = true where id=$1', [tour])
+      await db.exec('alter table public.tours enable trigger tours_publish_guard')
+    })
+
+    await t.test('assistant chat history: the owner only, the latest 30, gone with the account', async () => {
+      const state = { messages: [{ from: 'user', text: 'giữ phòng bao lâu' }], trip: null, pending: null }
+      await as('customer')
+      const [{ id }] = await rows("insert into public.assistant_conversations(title, state) values('giữ phòng bao lâu', $1) returning id, user_id", [state])
+      assert.equal((await rows('select user_id from public.assistant_conversations where id=$1', [id]))[0].user_id, users.customer)
+      // Nobody else reads, changes, deletes or plants one in another account.
+      for (const who of [null, 'stranger', 'admin']) {
+        await as(who)
+        if (who === null) await denied('select id from public.assistant_conversations')
+        else {
+          assert.equal((await rows('select id from public.assistant_conversations where id=$1', [id])).length, 0, who)
+          assert.equal((await rows("update public.assistant_conversations set title='x' where id=$1 returning id", [id])).length, 0)
+          assert.equal((await rows('delete from public.assistant_conversations where id=$1 returning id', [id])).length, 0)
+        }
+      }
+      await as('stranger')
+      await denied("insert into public.assistant_conversations(user_id, title, state) values($1, 't', '{}')", [users.customer])
+      // The owner cannot hand it to someone else either.
+      await as('customer')
+      await rows('update public.assistant_conversations set user_id=$2 where id=$1', [id, users.stranger])
+      assert.equal((await rows('select user_id from public.assistant_conversations where id=$1', [id]))[0].user_id, users.customer)
+      // Only the 30 most recent are kept.
+      for (let i = 0; i < 31; i++) await rows("insert into public.assistant_conversations(title, state) values($1, '{}')", [`q${i}`])
+      const kept = await rows('select title from public.assistant_conversations order by updated_at desc')
+      assert.equal(kept.length, 30)
+      assert.ok(!kept.some((k) => k.title === 'giữ phòng bao lâu'), 'the oldest was dropped')
+      // Deleting the account deletes the history.
+      await db.exec('reset role')
+      const leaving = '00000000-0000-4000-8000-0000000000ee'
+      await rows("insert into auth.users(id,email) values($1,'leaving@example.test')", [leaving])
+      const [{ id: other }] = await rows("insert into public.assistant_conversations(user_id, title, state) values($1, 't', '{}') returning id", [leaving])
+      await rows('delete from auth.users where id=$1', [leaving])
+      assert.equal((await rows('select id from public.assistant_conversations where id=$1', [other])).length, 0)
     })
   } finally {
     await db.close()

@@ -70,7 +70,7 @@ export default function TourPage() {
   }, [chosenId])
 
   const departure = tour?.departures?.find((d) => d.id === chosenId) ?? null
-  const row = departure && { ...departure, tour_id: tour.id, title: tour.title, destination: tour.destination, operator_name: tour.operator_name, meeting_point: tour.meeting_point, cover_url: tour.cover_url }
+  const row = departure && { ...departure, tour_id: tour.id, title: tour.title, destination: tour.destination, operator_name: tour.operator_name, meeting_point: tour.meeting_point, cover_url: tour.cover_url, pricing: tour.pricing }
   // The planner only knows its own destinations; a tour elsewhere can still be reserved here.
   const cityId = useMemo(() => tour && CITIES.find((city) => inDestination(tour, destinationNames(city, city.id)))?.id, [tour])
 

@@ -102,7 +102,8 @@ test('session nhân viên không thấy doanh thu/nhân sự hoặc gọi proper
 test('tài khoản thường bị chặn khỏi /admin', async ({ page }) => {
   const mock = await mockBackend(page, { role: 'customer' })
   await page.goto('/admin', { waitUntil: 'domcontentloaded' })
-  await expect(page.getByRole('heading', { name: 'Tài khoản chưa có quyền truy cập', exact: true })).toBeVisible()
+  // The admin area has its own frame and checks the account itself (AdminLayout, Admin.jsx).
+  await expect(page.getByText('Tài khoản này không có quyền quản trị', { exact: true })).toBeVisible()
   mock.assertNoErrors()
 })
 

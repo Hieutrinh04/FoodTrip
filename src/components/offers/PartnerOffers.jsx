@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Plus, Pause, Play, Trash, PencilSimple } from '@phosphor-icons/react'
 import { CITIES } from '../../data/destinations.js'
 import { deleteOffer, OFFER_TYPES, offerPayload, offerState, partnerOffers, saveOffer, setOfferPaused } from '../../lib/offers.js'
+import { BUTTON } from '../ui/buttonStyles.js'
 
 const C = {
   vi: {
@@ -22,7 +23,6 @@ const C = {
   },
 }
 const STATE_STYLE = { running: 'bg-herb text-herb-ink', scheduled: 'bg-lantern/20 text-lantern', ended: 'bg-paper-2 text-ink-faint', paused: 'bg-paper-2 text-ink-muted', hidden: 'bg-chili/15 text-chili' }
-const BUTTON = 'inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 font-utility text-2xs font-semibold transition-colors hover:border-chili hover:text-chili disabled:opacity-50'
 
 /**
  * A partner's offers in its portal: list for everyone on the team, create,

@@ -4,8 +4,8 @@ import { ArrowsClockwise, Check, EyeSlash, Trash } from '@phosphor-icons/react'
 import { adminEvents, deleteEvent, eventSchedule, eventStatus, setEventStatus, STATUS_LABEL } from '../../lib/foodEvents.js'
 import { getCity } from '../../data/destinations.js'
 import Spinner from '../ui/Spinner.jsx'
+import { BUTTON } from '../ui/buttonStyles.js'
 
-const BUTTON = 'inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 font-utility text-2xs font-semibold transition-colors hover:border-chili hover:text-chili disabled:opacity-50'
 const STATE = { pending: ['Chờ duyệt', 'Awaiting review'], published: ['Đã đăng', 'Published'], hidden: ['Không đăng', 'Not published'] }
 
 /** Admin → Sự kiện: review what partners proposed; publish, hide or delete. */

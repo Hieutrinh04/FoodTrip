@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Bell } from '@phosphor-icons/react'
 import { listNotifications, markNotificationsRead, timeAgo } from '../../lib/notifications.js'
+import { useAccess } from '../../auth/AccessContext.jsx'
 
 const ICON_BUTTON = 'relative flex h-10 w-10 items-center justify-center rounded-full border-[1.5px] border-line-strong transition-colors hover:border-chili hover:text-chili'
 
@@ -17,6 +18,7 @@ export default function NotificationBell({ lang }) {
   const navigate = useNavigate()
   const location = useLocation()
   const t = (vi, en) => (lang === 'vi' ? vi : en)
+  const access = useAccess()
 
   const load = useCallback(() => { listNotifications().then(setItems).catch(() => {}) }, [])
   useEffect(() => {
@@ -44,6 +46,9 @@ export default function NotificationBell({ lang }) {
   function openItem(n) {
     if (!n.read_at) markRead([n.id])
     setOpen(false)
+    // A role was granted or taken away: the menus must reflect it before the
+    // link is followed, not on the next sign-in.
+    if (/^(team|partner|operator)\./.test(n.kind ?? '')) access.refresh()
     if (n.link) navigate(n.link)
   }
 

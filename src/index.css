@@ -24,7 +24,8 @@
   --line: rgba(36, 26, 18, 0.14);
   --line-strong: rgba(36, 26, 18, 0.28);
 
-  --chili: #d8481f;
+  /* Dark enough that cream text on a chili button reads at 5.4:1 (AA). */
+  --chili: #b83a14;
   --chili-ink: #fff7ee;
   --lantern: #b87b1f;
   --lantern-ink: #241a12;
@@ -89,7 +90,8 @@
   --ink-faint: #9a8a72;
   --line: rgba(36, 26, 18, 0.14);
   --line-strong: rgba(36, 26, 18, 0.28);
-  --chili: #d8481f;
+  /* Dark enough that cream text on a chili button reads at 5.4:1 (AA). */
+  --chili: #b83a14;
   --chili-ink: #fff7ee;
   --lantern: #b87b1f;
   --lantern-ink: #241a12;
@@ -216,6 +218,15 @@ body {
    the same six utility classes repeated on every page. `.eyebrow-tick` adds
    the short leading rule; colour defaults to chili and a `text-*` utility
    still overrides it (both live in the components layer, utilities win). */
+/* Outlined buttons drawn with the faint hairline read as plain text; buttons get
+   the stronger line. Utilities layer, so hover:border-chili still wins. */
+@layer utilities {
+  :is(button, [role="button"]).border-line,
+  a.rounded-full.border-line {
+    border-color: var(--line-strong);
+  }
+}
+
 @layer components {
   .eyebrow {
     font-family: var(--font-utility);

@@ -297,11 +297,22 @@ export async function listRefunds() {
     .select('id, hotel_name, guest_name, guest_phone, guest_email, total_price, refund_amount, refund_bank, refund_account, refund_holder, fulfillment_status, cancel_reason, hotel_note, cancelled_at, payment_code')
     .eq('refund_status', 'pending').order('cancelled_at', { ascending: true }).limit(200)
   if (error) throw error
-  return { rows: data, count: data.length }
+  // Tour refunds (20261119090000_tour_payments). Without that migration there are none.
+  const tours = await supabase.from('tour_reservations')
+    .select('id, guest_name, phone, total_price, refund_amount, refund_bank, refund_account, refund_holder, note, created_at, payment_code, tour_snapshot')
+    .eq('refund_status', 'pending').order('created_at', { ascending: true }).limit(200)
+  const tourRows = tours.error ? [] : tours.data.map((r) => ({
+    ...r, kind: 'tour', hotel_name: r.tour_snapshot?.title ?? 'Tour', guest_phone: r.phone,
+    fulfillment_status: 'tour_cancelled', cancel_reason: r.note, cancelled_at: r.created_at,
+  }))
+  const rows = [...data.map((b) => ({ ...b, kind: 'stay' })), ...tourRows]
+  return { rows, count: rows.length }
 }
 
-export async function completeRefund(id, reference) {
-  const { error } = await supabase.rpc('admin_complete_refund', { p_booking: id, p_reference: reference })
+export async function completeRefund(id, reference, kind = 'stay') {
+  const { error } = kind === 'tour'
+    ? await supabase.rpc('admin_complete_tour_refund', { p_reservation: id, p_reference: reference })
+    : await supabase.rpc('admin_complete_refund', { p_booking: id, p_reference: reference })
   if (error) throw error
 }
 

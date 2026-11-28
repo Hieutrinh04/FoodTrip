@@ -6,6 +6,7 @@ import { acceptTourTerms, tourError, tourReadiness, updateOperatorProfile, uploa
 import { usePortalResource } from '../../hooks/usePortalResource.js'
 import PortalLoadState from '../portal/PortalLoadState.jsx'
 import { useLanguage } from '../../i18n/LanguageContext.jsx'
+import { BUTTON } from '../ui/buttonStyles.js'
 
 function useT() {
   const { lang } = useLanguage()
@@ -14,7 +15,6 @@ function useT() {
 
 const INPUT = 'mt-1 block w-full rounded-xl border border-line-strong bg-paper px-3.5 py-2.5 text-md focus:border-chili'
 const SAVE = 'inline-flex items-center gap-1.5 rounded-full bg-chili px-4 py-2 font-utility text-sm font-semibold text-chili-ink disabled:opacity-50'
-const BUTTON = 'inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 font-utility text-2xs font-semibold transition-colors hover:border-chili hover:text-chili disabled:opacity-50'
 
 const Check = ({ ok, children, hint }) => (
   <li className={`flex items-start gap-2 text-sm ${ok ? 'text-herb' : 'text-ink-muted'}`}>
@@ -39,10 +39,12 @@ export function OperatorChecklist({ operator, onSaved }) {
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
-  const [saved, setSaved] = useState({ description: operator.description ?? '', terms: operator.terms_accepted_at })
+  const [saved, setSaved] = useState({ description: operator.description ?? '', terms: operator.terms_accepted_at, termsVersion: operator.terms_version ?? 0 })
 
   const profileOk = saved.description.trim().length >= 30
+  // Accepting an older version still counts; a newer one is offered below it.
   const termsOk = Boolean(saved.terms)
+  const termsOutdated = termsOk && terms && saved.termsVersion < terms.version
 
   async function run(key, fn, after) {
     setBusy(key); setError('')
@@ -102,12 +104,15 @@ export function OperatorChecklist({ operator, onSaved }) {
         </form>
       )}
 
-      {!termsOk && (
+      {(!termsOk || termsOutdated) && (
         terms ? (
           <div className="!mt-4 grid gap-3">
-            <p className="text-sm">{t(`Hoa hồng ${Number(terms.commission_pct)}% trên mỗi đơn hoàn thành · đơn vị tự thu tiền tour, đối soát hằng tháng.`, `${Number(terms.commission_pct)}% commission per completed booking · you collect tour payments, commission settled monthly.`)}</p>
+            {termsOutdated && <p className="text-sm font-semibold text-lantern">{t(`Có điều khoản mới (v${terms.version}): FoodTrip thu hộ tiền tour. Đồng ý và khai báo tài khoản nhận tiền để khách thanh toán trực tuyến.`, `New terms (v${terms.version}): FoodTrip collects tour payments. Accept them and add a payout account so travellers can pay online.`)}</p>}
+            <p className="text-sm">{terms.version >= 3
+              ? t(`Hoa hồng ${Number(terms.commission_pct)}% trên mỗi đơn hoàn thành · khách thanh toán qua FoodTrip, FoodTrip chuyển tiền cho đơn vị sau khi trừ hoa hồng.`, `${Number(terms.commission_pct)}% commission per completed booking · travellers pay FoodTrip, which pays you the price less commission.`)
+              : t(`Hoa hồng ${Number(terms.commission_pct)}% trên mỗi đơn hoàn thành · đơn vị tự thu tiền tour, đối soát hằng tháng.`, `${Number(terms.commission_pct)}% commission per completed booking · you collect tour payments, commission settled monthly.`)}</p>
             <div className="max-h-[160px] overflow-y-auto rounded-xl border border-line bg-paper px-4 py-3 text-sm text-ink-muted">{terms.summary}</div>
-            <div><button type="button" className={SAVE} disabled={Boolean(busy)} onClick={() => run('terms', () => acceptTourTerms(operator.id, terms.version), () => setSaved((s) => ({ ...s, terms: new Date().toISOString() })))}>{t('Tôi đồng ý điều khoản', 'I accept the terms')}</button></div>
+            <div><button type="button" className={SAVE} disabled={Boolean(busy)} onClick={() => run('terms', () => acceptTourTerms(operator.id, terms.version), () => setSaved((s) => ({ ...s, terms: new Date().toISOString(), termsVersion: terms.version })))}>{t('Tôi đồng ý điều khoản', 'I accept the terms')}</button></div>
           </div>
         ) : termsResource.status !== 'ready'
           ? <PortalLoadState status={termsResource.status} onRetry={termsResource.reload} />

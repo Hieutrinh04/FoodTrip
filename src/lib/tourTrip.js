@@ -23,6 +23,16 @@ const CITY_ALIASES = {
   phuquoc: ['phu quoc'],
   nhatrang: ['nha trang'],
   sapa: ['sa pa', 'sapa'],
+  halong: ['ha long', 'halong', 'quang ninh'],
+  haiphong: ['hai phong', 'haiphong', 'cat ba'],
+  hagiang: ['ha giang', 'hagiang'],
+  quangbinh: ['quang binh', 'dong hoi', 'phong nha'],
+  quynhon: ['quy nhon', 'quynhon', 'binh dinh'],
+  phuyen: ['phu yen', 'tuy hoa'],
+  buonmathuot: ['buon ma thuot', 'buon me thuot', 'dak lak', 'daklak'],
+  vungtau: ['vung tau', 'vungtau'],
+  chaudoc: ['chau doc', 'an giang'],
+  condao: ['con dao', 'condao'],
 }
 
 /** The words a tour's destination may use for this city. */

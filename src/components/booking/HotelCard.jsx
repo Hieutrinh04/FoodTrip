@@ -7,6 +7,7 @@ import RemoteImage from '../ui/RemoteImage.jsx'
 import HotelExternalLinks from './HotelExternalLinks.jsx'
 import { useLanguage } from '../../i18n/LanguageContext.jsx'
 import { PROPERTY_TYPES } from '../../lib/partner.js'
+import { bookingHref } from '../../lib/bookingStay.js'
 
 const C = {
   vi: {
@@ -40,7 +41,7 @@ const money = (n) => n.toLocaleString('vi-VN') + 'đ'
  * otherwise it is the same deterministic estimate the booking page uses, so
  * the two screens never disagree.
  */
-export default function HotelCard({ hotel, cityName, selected = false, onSelect, showCompareLinks = true }) {
+export default function HotelCard({ hotel, cityName, selected = false, onSelect, showCompareLinks = true, stay = null }) {
   const { lang } = useLanguage()
   const c = C[lang]
   const badge = hotelScoreBadge(hotel.rating)
@@ -126,7 +127,7 @@ export default function HotelCard({ hotel, cityName, selected = false, onSelect,
               Hotelbeds prices a stay, not a property — the booking page cannot
               look this rate up again from the id alone. */}
           <Link
-            to={`/booking/${hotel.id}`}
+            to={bookingHref(hotel.id, stay)}
             state={{ hotel }}
             onClick={(e) => {
               e.stopPropagation()

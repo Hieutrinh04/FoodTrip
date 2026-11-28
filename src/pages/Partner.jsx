@@ -25,10 +25,10 @@ import { normalizeVi } from '../lib/text.js'
 import { usePortalResource } from '../hooks/usePortalResource.js'
 import PortalLoadState from '../components/portal/PortalLoadState.jsx'
 import { selectedBusiness } from '../lib/portalView.js'
+import { BUTTON } from '../components/ui/buttonStyles.js'
 
 const LocationPicker = lazy(() => import('../components/map/LocationPicker.jsx'))
 
-const BUTTON = 'inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 font-utility text-2xs font-semibold transition-colors hover:border-chili hover:text-chili disabled:opacity-50'
 const PRIMARY_SM = 'inline-flex items-center gap-1.5 rounded-full bg-chili px-3.5 py-1.5 font-utility text-2xs font-semibold text-chili-ink disabled:opacity-50'
 const DANGER = 'inline-flex items-center gap-1.5 rounded-full border border-chili/40 px-3 py-1.5 font-utility text-2xs font-semibold text-chili transition-colors hover:bg-chili hover:text-chili-ink disabled:opacity-50'
 const INPUT = 'w-full rounded-xl border border-line-strong bg-paper px-3.5 py-2.5 text-md focus:border-chili'

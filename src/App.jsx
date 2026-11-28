@@ -28,8 +28,10 @@ const BookingRoom = lazy(() => import('./pages/BookingRoom.jsx'))
 const BookingReturn = lazy(() => import('./pages/BookingReturn.jsx'))
 const MyBookings = lazy(() => import('./pages/MyBookings.jsx'))
 const InfoPage = lazy(() => import('./pages/InfoPage.jsx'))
+const PhotoCredits = lazy(() => import('./pages/PhotoCredits.jsx'))
 const Admin = lazy(() => import('./pages/Admin.jsx'))
 const BookingPayment = lazy(() => import('./pages/BookingPayment.jsx'))
+const TourPayment = lazy(() => import('./pages/TourPayment.jsx'))
 const Partner = lazy(() => import('./pages/Partner.jsx'))
 const TourPartner = lazy(() => import('./pages/TourPartner.jsx'))
 const PartnerLanding = lazy(() => import('./pages/PartnerLanding.jsx'))
@@ -37,7 +39,10 @@ const NotFound = lazy(() => import('./pages/NotFound.jsx'))
 const PasswordRecovery = lazy(() => import('./pages/PasswordRecovery.jsx'))
 const TourPage = lazy(() => import('./pages/TourPage.jsx'))
 const Permissions = lazy(() => import('./pages/Permissions.jsx'))
+const AdminLayout = lazy(() => import('./components/admin/AdminLayout.jsx'))
 const Account = lazy(() => import('./pages/Account.jsx'))
+const AuthConfirmation = lazy(() => import('./pages/AuthConfirmation.jsx'))
+const AuthCallback = lazy(() => import('./pages/AuthCallback.jsx'))
 
 function PageFallback() {
   return <div role="status" className="mx-auto max-w-[1180px] px-5 py-16 text-center font-utility text-sm text-ink-muted">Đang tải… / Loading…</div>
@@ -53,8 +58,15 @@ function App() {
           <RecoveryRedirect />
           <Suspense fallback={<PageFallback />}>
             <Routes>
+              {/* The administration area has its own frame, apart from the traveller
+                  site; the admin page checks the account against the database. */}
+              <Route element={<AdminLayout />}>
+                <Route path="/admin" element={<Admin />} />
+              </Route>
               <Route element={<Layout />}>
                 <Route path="/forgot-password" element={<PasswordRecovery key="forgot" />} />
+                <Route path="/auth/confirm" element={<AuthConfirmation />} />
+                <Route path="/auth/callback" element={<AuthCallback />} />
                 <Route path="/reset-password" element={<PasswordRecovery key="reset" reset />} />
                 <Route path="/" element={<Landing />} />
                 <Route path="/explore" element={<Explore />} />
@@ -73,9 +85,11 @@ function App() {
                 <Route path="/booking/return" element={<BookingReturn />} />
                 <Route path="/booking/:placeId" element={<BookingRoom />} />
                 <Route path="/pay/:bookingId" element={<RequireAccess><BookingPayment /></RequireAccess>} />
+                <Route path="/pay/tour/:reservationId" element={<RequireAccess><TourPayment /></RequireAccess>} />
                 <Route path="/share" element={<ShareVideo />} />
                 <Route path="/community" element={<Community />} />
                 <Route path="/community/:postId" element={<Community />} />
+                <Route path="/community/video/:videoId" element={<Community />} />
                 <Route path="/about" element={<InfoPage page="about" />} />
                 <Route path="/careers" element={<InfoPage page="careers" />} />
                 <Route path="/blog" element={<InfoPage page="blog" />} />
@@ -83,9 +97,9 @@ function App() {
                 <Route path="/contact" element={<InfoPage page="contact" />} />
                 <Route path="/terms" element={<InfoPage page="terms" />} />
                 <Route path="/privacy" element={<InfoPage page="privacy" />} />
+                <Route path="/ghi-cong-anh" element={<PhotoCredits />} />
                 <Route path="/permissions" element={<Permissions />} />
                 <Route path="/account" element={<RequireAccess><Account /></RequireAccess>} />
-                <Route path="/admin" element={<RequireAccess capability="admin"><Admin /></RequireAccess>} />
                 <Route path="/partner" element={<RequireAccess><Partner /></RequireAccess>} />
                 {/* Tours are chosen inside the planner and listed with the
                     other bookings; the old addresses still lead there. */}

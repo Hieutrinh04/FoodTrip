@@ -93,6 +93,12 @@ export async function loadMapStyle({ lightweight = false } = {}) {
       const res = await fetchWithKey((key) => `${STYLE_URL}?key=${key}`, STYLE_TIMEOUT_MS)
       if (!res.ok) throw new Error(`track-asia style ${res.status}`)
       const style = await res.json()
+      // The tile server keeps its own quota: a key can still fetch the style
+      // while every tile answers 429, leaving maps with markers on a blank
+      // background. Ask for one small tile so a refused key is swapped for the
+      // backup before any map starts loading tiles. A network failure here is
+      // not a refusal: the maps then try with the key they have.
+      await fetchWithKey((key) => `${TILE_TEMPLATE.replace('{z}/{x}/{y}', '0/0/0')}?key=${key}`, STYLE_TIMEOUT_MS).catch(() => null)
       for (const source of Object.values(style.sources ?? {})) {
         if (source.type !== 'vector') continue
         delete source.url

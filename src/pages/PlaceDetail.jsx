@@ -158,10 +158,10 @@ export default function PlaceDetail() {
           <motion.div variants={fadeUp} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 font-utility font-bold text-md text-lantern">
             {/* The curated rating is invented for the demo dataset; it says so
                 next to the number rather than passing for a real score. */}
-            <span className="flex items-center gap-2">
+            {place.rating != null && <span className="flex items-center gap-2">
               <Star size={16} weight="fill" /> {place.rating.toFixed(1)}
               <span className="font-normal text-xs text-ink-faint">({c.sampleRating})</span>
-            </span>
+            </span>}
             {enrichment.status === 'ready' && enrichment.data?.rating != null && (
               <span className="flex items-center gap-1.5 text-sm font-semibold text-ink-muted">
                 <Star size={13} weight="fill" className="text-chili" />
@@ -197,7 +197,7 @@ export default function PlaceDetail() {
         </motion.div>
       </div>
 
-      <div className="max-w-[1180px] mx-auto px-5 md:px-8 mt-14">
+      {place.reviews?.length > 0 && <div className="max-w-[1180px] mx-auto px-5 md:px-8 mt-14">
         <motion.h2 initial="hidden" whileInView="show" viewport={viewportOnce} variants={fadeUp} className="text-xl font-bold mb-5">
           {c.reviewsTitle}
         </motion.h2>
@@ -228,7 +228,7 @@ export default function PlaceDetail() {
             </motion.div>
           ))}
         </motion.div>
-      </div>
+      </div>}
 
       <PlaceCommunityReviews placeId={place.id} lang={lang} savedTick={saved ? 1 : 0} />
 

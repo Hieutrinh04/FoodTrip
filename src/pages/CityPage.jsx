@@ -10,6 +10,8 @@ import PlaceCard from '../components/destinations/PlaceCard.jsx'
 import ShareButton from '../components/ui/ShareButton.jsx'
 import NotFound from './NotFound.jsx'
 import { EventCard } from '../components/events/EventCard.jsx'
+import FeaturedTours from '../components/tours/FeaturedTours.jsx'
+import CityPattern from '../components/CityPattern.jsx'
 import { listEvents, withStatus } from '../lib/foodEvents.js'
 
 const PlaceDetailsDrawer = lazy(() => import('../components/map/PlaceDetailsDrawer.jsx'))
@@ -77,7 +79,9 @@ function CityContent({ city }) {
   return (
     <div className="pb-20">
       <section className="relative isolate overflow-hidden">
-        <img src={city.image} alt="" className="absolute inset-0 -z-10 h-full w-full object-cover" loading="eager" referrerPolicy="no-referrer" />
+        {city.image
+          ? <img src={city.image} alt="" className="absolute inset-0 -z-10 h-full w-full object-cover" loading="eager" referrerPolicy="no-referrer" />
+          : <CityPattern pattern={city.pattern} accent={city.accent} className="absolute inset-0 -z-10 h-full w-full" />}
         <div className="absolute inset-0 -z-10 bg-gradient-to-t from-[#17130f]/90 via-[#17130f]/55 to-[#17130f]/20" />
         <div className="mx-auto max-w-[1180px] px-5 pb-10 pt-8 md:px-8 md:pb-14">
           <Link to="/#thanh-pho" className="inline-flex items-center gap-2 font-utility text-sm font-semibold text-white/85 hover:text-white"><ArrowLeft size={16} />{c.back}</Link>
@@ -117,6 +121,8 @@ function CityContent({ city }) {
           ))}
         </ul>}
       </section>
+
+      <FeaturedTours cityId={city.id} cityName={name} lang={lang} className="mx-auto max-w-[1180px] px-5 pt-14 md:px-8" />
 
       {events.length > 0 && <section className="mx-auto max-w-[1180px] px-5 pt-14 md:px-8">
         <div className="flex flex-wrap items-baseline justify-between gap-3"><h2 className="text-2xl font-bold">{c.eventsTitle}</h2><Link to={`/su-kien?city=${city.id}`} className="font-utility text-sm font-semibold text-chili hover:underline">{c.allEvents} →</Link></div>

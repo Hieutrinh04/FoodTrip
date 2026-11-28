@@ -28,16 +28,16 @@
 .community-avatar-small { width: 32px; height: 32px; font-size: 14px; }
 .community-feed-tools, .community-row, .community-post-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .community-tabs { display: flex; gap: 8px; }
-.community-tabs button { padding: 9px 16px; border-radius: 24px; font: 500 12px var(--font-utility); }
-.community-tabs button.active { background: var(--herb); color: var(--herb-ink); }
+.community-tabs button { padding: 9px 18px; border-radius: 24px; border: 1px solid var(--line-strong); font: 600 14px var(--font-utility); }
+.community-tabs button.active { background: var(--herb); border-color: var(--herb); color: var(--herb-ink); }
 .community-tabs button:not(.active):hover { background: var(--paper-2); }
 .community-feed-search { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line-strong); padding: 0 2px 13px; color: var(--ink-muted); }
 .community-feed-search input { min-width: 0; flex: 1; background: transparent; font-size: 15px; outline: none; }
-.community-feed-search button { font: 500 12px var(--font-utility); color: var(--chili); padding: 8px; }
+.community-feed-search button { font: 600 14px var(--font-utility); color: var(--chili); padding: 8px 12px; }
 .community-page button { cursor: pointer; }
 .community-page button:disabled { opacity: .55; cursor: not-allowed; }
 .community-page :is(button, a, input, textarea):focus-visible { outline: 2px solid var(--chili); outline-offset: 3px; }
-.community-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid var(--line-strong); border-radius: 24px; padding: 10px 18px; font: 600 12px/1.5 var(--font-utility); }
+.community-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid var(--line-strong); border-radius: 24px; padding: 10px 18px; font: 600 14px/1.5 var(--font-utility); }
 .community-button:hover:not(:disabled) { border-color: var(--chili); }
 .community-primary { background: var(--chili); border-color: var(--chili); color: var(--chili-ink); }
 .community-icon { display: inline-grid; place-items: center; padding: 9px; border-radius: 50%; flex-shrink: 0; }

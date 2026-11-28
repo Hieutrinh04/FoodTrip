@@ -3,8 +3,11 @@ import {
   ArrowLeft, ArrowSquareOut, CaretDown, CaretLeft, CaretRight, CheckCircle, Compass, XCircle, MapPin, Clock, CalendarBlank, Bus, Flag, Users, Check,
 } from '@phosphor-icons/react'
 import { tourMoney, tourDurationLabel, vnDate, vnTime } from '../../lib/tours.js'
+import { childAgeLabel, priceTable, pricingOf } from '../../lib/tourPricing.js'
 import ReviewList from '../reviews/ReviewList.jsx'
 import { Stars } from '../reviews/Stars.jsx'
+import { destinationPhoto } from '../../lib/tourCover.js'
+import PhotoCredit from '../ui/PhotoCredit.jsx'
 
 const C = {
   vi: {
@@ -121,7 +124,7 @@ export default function TourDetail({ tour, lang, people = 1, fits = () => true, 
 
       <div className="mt-5 grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex min-w-0 flex-col gap-8">
-          <Gallery photos={photos} title={tour.title} c={c} />
+          <Gallery photos={photos} title={tour.title} c={c} place={destinationPhoto(tour)} lang={lang} />
 
           <section id="tour-facts" className="scroll-mt-24">
             <SectionTitle icon={Compass}>{c.facts}</SectionTitle>
@@ -178,6 +181,8 @@ export default function TourDetail({ tour, lang, people = 1, fits = () => true, 
             )}
           </section>
 
+          <PriceTiers tour={tour} departure={shown} lang={lang} />
+
           <section id="tour-schedule" className="scroll-mt-24">
             <SectionTitle icon={Clock}>{c.schedule}</SectionTitle>
             {schedule.length > 0 ? (
@@ -212,7 +217,7 @@ export default function TourDetail({ tour, lang, people = 1, fits = () => true, 
           <div className="overflow-hidden rounded-xl border border-line bg-surface">
             <div className="border-b border-line px-4 py-3 font-bold text-chili">{tour.title}</div>
             <dl className="divide-y divide-line text-sm">
-              {[[c.code, tour.id.slice(0, 8).toUpperCase()], ...facts.slice(1, 5).map(([, label, value]) => [label, value])].map(([label, value]) => (
+              {[[c.code, pricingOf(tour).tourCode ?? tour.id.slice(0, 8).toUpperCase()], ...facts.slice(1, 5).map(([, label, value]) => [label, value])].map(([label, value]) => (
                 <div key={label} className="grid grid-cols-[100px_1fr] gap-2 px-4 py-2"><dt className="text-ink-faint">{label}</dt><dd className="min-w-0 font-medium">{value}</dd></div>
               ))}
             </dl>
@@ -287,8 +292,17 @@ function ScheduleItem({ item, label, open: startOpen }) {
   )
 }
 
-function Gallery({ photos, title, c }) {
+function Gallery({ photos, title, c, place, lang }) {
   const [index, setIndex] = useState(0)
+  if (!photos.length && place) {
+    return (
+      <figure className="relative overflow-hidden rounded-2xl bg-paper-2">
+        <img src={place.src} alt="" className="aspect-[16/9] w-full object-cover" />
+        <figcaption className="absolute bottom-2 left-2 rounded-full bg-black/55 px-3 py-1 text-xs text-white">{lang === 'vi' ? `Ảnh minh hoạ ${place.name.vi}, chưa phải ảnh của tour` : `Illustrative photo of ${place.name.en}, not of this tour`}</figcaption>
+        <PhotoCredit src={place.src} className="px-1 pt-1.5" />
+      </figure>
+    )
+  }
   if (!photos.length) {
     return (
       <div className="flex aspect-[16/9] items-center justify-center rounded-2xl bg-gradient-to-br from-herb/25 via-paper-2 to-chili/20">
@@ -309,6 +323,7 @@ function Gallery({ photos, title, c }) {
           </>
         )}
       </div>
+      <PhotoCredit src={photos[index]} className="mt-1.5" />
       {photos.length > 1 && (
         <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
           {photos.map((src, i) => (
@@ -319,5 +334,50 @@ function Gallery({ photos, title, c }) {
         </div>
       )}
     </div>
+  )
+}
+
+/**
+ * The price per person for each lodging standard, the child price and the
+ * single-room supplement, at the departure on show — as agencies list them.
+ * Nothing when the tour has a single price for everyone.
+ */
+function PriceTiers({ tour, departure, lang }) {
+  const t = (vi, en) => (lang === 'vi' ? vi : en)
+  const pricing = pricingOf(tour)
+  if (!departure || (pricing.childPct == null && !pricing.lodgingOptions.length && !pricing.lodging)) return null
+  const rows = priceTable(departure.price, pricing)
+  const ages = childAgeLabel(pricing, lang)
+  return (
+    <section id="tour-price-tiers" className="scroll-mt-24">
+      <h3 className="mb-2 text-lg font-bold">{t('Bảng giá theo hạng lưu trú', 'Prices by lodging standard')}</h3>
+      {pricing.lodging && <p className="mb-2 text-sm text-ink-muted">{pricing.lodging}</p>}
+      <div className="overflow-x-auto rounded-xl border border-line bg-surface">
+        <table className="w-full min-w-[420px] text-left text-sm">
+          <thead className="bg-paper-2 font-utility text-2xs uppercase tracking-wide text-ink-faint">
+            <tr>
+              {rows[0].name != null && <th className="px-4 py-2.5">{t('Hạng', 'Standard')}</th>}
+              <th className="px-4 py-2.5">{t('Người lớn', 'Adult')}</th>
+              {pricing.childPct != null && <th className="px-4 py-2.5">{t('Trẻ em', 'Child')}{ages ? ` (${ages})` : ''}</th>}
+              {rows.some((r) => r.single) && <th className="px-4 py-2.5">{t('Phụ thu phòng đơn', 'Single supplement')}</th>}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {rows.map((r) => (
+              <tr key={r.name ?? 'all'}>
+                {r.name != null && <td className="px-4 py-2.5 font-medium">{r.name}</td>}
+                <td className="px-4 py-2.5 font-bold tabular text-chili">{tourMoney(r.adult)}</td>
+                {pricing.childPct != null && <td className="px-4 py-2.5 tabular">{tourMoney(r.child)}</td>}
+                {rows.some((x) => x.single) && <td className="px-4 py-2.5 tabular">{r.single ? `+${tourMoney(r.single)}` : '—'}</td>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-2 text-xs text-ink-faint">
+        {t(`Giá cho chuyến ${vnDate(departure.starts_at)}.`, `Prices for the ${vnDate(departure.starts_at)} departure.`)}
+        {pricing.childPct != null && pricing.childAgeMin != null && ` ${t(`Trẻ dưới ${pricing.childAgeMin} tuổi miễn phí, không tính chỗ (tối đa 1 bé / 1 người lớn).`, `Children under ${pricing.childAgeMin} go free without a seat (one per adult).`)}`}
+      </p>
+    </section>
   )
 }

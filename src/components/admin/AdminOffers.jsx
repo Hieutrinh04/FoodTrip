@@ -4,8 +4,8 @@ import { ArrowsClockwise, Eye, EyeSlash } from '@phosphor-icons/react'
 import { adminListOffers, adminSetOfferHidden, OFFER_TYPES, offerState } from '../../lib/offers.js'
 import { getCity } from '../../data/destinations.js'
 import Spinner from '../ui/Spinner.jsx'
+import { BUTTON } from '../ui/buttonStyles.js'
 
-const BUTTON = 'inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 font-utility text-2xs font-semibold transition-colors hover:border-chili hover:text-chili disabled:opacity-50'
 const STATE = { running: ['Đang áp dụng', 'Running'], scheduled: ['Chưa tới ngày', 'Not started'], ended: ['Đã hết hạn', 'Ended'], paused: ['Đối tác tạm dừng', 'Paused'], hidden: ['Đã ẩn', 'Hidden'] }
 
 /** Admin → Ưu đãi: every partner offer; hide one that misleads (the partner cannot undo it). */

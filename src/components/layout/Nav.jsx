@@ -13,6 +13,8 @@ import { useAuth } from '../../auth/AuthContext.jsx'
 import { useLanguage } from '../../i18n/LanguageContext.jsx'
 import { useTheme } from '../../hooks/useTheme.js'
 import { easeOut } from '../../motion/variants.js'
+import { profileOf } from '../../lib/profile.js'
+import { avatarOf } from '../../lib/avatar.js'
 
 const LABELS = {
   vi: {
@@ -104,7 +106,8 @@ function AccountMenu({ user, onSignOut, lang }) {
     }
   }, [open])
 
-  const initial = (user.email?.[0] ?? '?').toUpperCase()
+  const initial = (profileOf(user).name[0] ?? user.email?.[0] ?? '?').toUpperCase()
+  const photo = avatarOf(user)
 
   return (
     <div ref={ref} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false) }} className="relative hidden sm:block">
@@ -117,7 +120,9 @@ function AccountMenu({ user, onSignOut, lang }) {
         title={user.email}
         className={`${ICON_BUTTON} pl-1 pr-2.5`}
       >
-        <span className="grid h-7 w-7 place-items-center rounded-full bg-chili text-2xs text-chili-ink">{initial}</span>
+        {photo
+          ? <img src={photo} alt="" referrerPolicy="no-referrer" className="h-7 w-7 rounded-full object-cover" />
+          : <span className="grid h-7 w-7 place-items-center rounded-full bg-chili text-2xs text-chili-ink">{initial}</span>}
         <CaretDown size={12} weight="bold" className={`transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
 

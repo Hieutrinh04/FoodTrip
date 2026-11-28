@@ -16,6 +16,16 @@ const CITY_CENTRES = {
   cantho: { lat: 10.0452, lng: 105.7469 },
   sapa: { lat: 22.3364, lng: 103.8438 },
   phanthiet: { lat: 10.9289, lng: 108.1021 },
+  halong: { lat: 20.9599, lng: 107.0425 },
+  haiphong: { lat: 20.8449, lng: 106.6881 },
+  hagiang: { lat: 22.8233, lng: 104.9836 },
+  quangbinh: { lat: 17.4689, lng: 106.6223 },
+  quynhon: { lat: 13.7829, lng: 109.2196 },
+  phuyen: { lat: 13.0955, lng: 109.3209 },
+  buonmathuot: { lat: 12.6667, lng: 108.05 },
+  vungtau: { lat: 10.346, lng: 107.0843 },
+  chaudoc: { lat: 10.7009, lng: 105.1167 },
+  condao: { lat: 8.6833, lng: 106.6 },
 }
 
 const CITY_REGION = {
@@ -23,6 +33,9 @@ const CITY_REGION = {
   hue: 'central', danang: 'central', hoian: 'central',
   nhatrang: 'southCentral', phanthiet: 'southCentral',
   hcmc: 'south', cantho: 'south', phuquoc: 'south', dalat: 'highlands',
+  halong: 'north', haiphong: 'north', hagiang: 'north', quangbinh: 'central',
+  quynhon: 'southCentral', phuyen: 'southCentral', buonmathuot: 'highlands',
+  vungtau: 'south', chaudoc: 'south', condao: 'south',
 }
 
 const SEASON_BY_REGION = {

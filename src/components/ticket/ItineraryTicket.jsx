@@ -10,6 +10,7 @@ import { placePrice, knownClosingTime } from '../../lib/pricing.js'
 import { PRICE_LEVEL_LABEL, hotelMapsUrl, hasRealPrice } from '../../lib/hotelSearch.js'
 import { applyReorder, replaceStopPlace, getReplacementCandidates, usedPlaceIdsIn, recomputeDistances } from '../../lib/itineraryEdit.js'
 import { tourDays, tourMoney, vnTime } from '../../lib/tours.js'
+import { bookingHref, stayForTrip } from '../../lib/bookingStay.js'
 import { useLanguage } from '../../i18n/LanguageContext.jsx'
 import { fadeUp, staggerContainer } from '../../motion/variants.js'
 
@@ -353,7 +354,7 @@ export default function ItineraryTicket({
                     </div>
                     <div className="no-print flex items-center gap-3 mt-2.5">
                       <Link
-                        to={`/booking/${hotel.id}`}
+                        to={bookingHref(hotel.id, stayForTrip({ startDate, duration: days.length, people }))}
                         state={{ hotel }}
                         className={`font-utility text-xs font-semibold px-3 py-1.5 rounded-full hover:shadow-soft transition-shadow ${hotel.bookable ? 'text-chili-ink bg-chili' : 'border border-line-strong text-ink-muted'}`}
                       >

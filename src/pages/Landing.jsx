@@ -13,6 +13,8 @@ import { CITIES, ITINERARY_TEMPLATES } from '../data/destinations.js'
 import { fetchCityCounts } from '../lib/cityStats.js'
 import { useLanguage } from '../i18n/LanguageContext.jsx'
 import { fadeUp, staggerContainer, viewportOnce } from '../motion/variants.js'
+import FeaturedTours from '../components/tours/FeaturedTours.jsx'
+import CityPattern from '../components/CityPattern.jsx'
 
 const CITY_VISUALS = {
   hanoi: { icon: Buildings, image: '/media/cities/hanoi.jpg' },
@@ -251,7 +253,9 @@ export default function Landing() {
             {CITIES.map((city) => (
               <li key={city.id}>
                 <Link to={`/thanh-pho/${city.id}`} className="group relative isolate flex h-32 flex-col justify-end overflow-hidden rounded-xl p-3 text-white">
-                  <img src={city.image} alt="" loading="lazy" className="absolute inset-0 -z-10 h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
+                  {city.image
+                    ? <img src={city.image} alt="" loading="lazy" className="absolute inset-0 -z-10 h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
+                    : <CityPattern pattern={city.pattern} accent={city.accent} className="absolute inset-0 -z-10 h-full w-full" />}
                   <span className="absolute inset-0 -z-10 bg-gradient-to-t from-[#17130f]/85 to-[#17130f]/10" />
                   <span className="font-bold leading-tight">{city.name[lang]}</span>
                   {counts?.[city.id] > 0 && <span className="mt-0.5 font-utility text-2xs font-semibold text-white/85">{c.kept(counts[city.id])}</span>}
@@ -261,6 +265,11 @@ export default function Landing() {
           </ul>
         </div>
       </section>
+
+      {/* FEATURED TOURS */}
+      <div className="max-w-[1180px] mx-auto px-5 md:px-8 pb-16 md:pb-20">
+        <FeaturedTours lang={lang} limit={12} />
+      </div>
 
       {/* REVIEWS & SAVE */}
       <section className="max-w-[1180px] mx-auto px-5 md:px-8 py-16 md:py-24">

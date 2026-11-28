@@ -1,4 +1,5 @@
 import { supabase } from './supabaseClient.js'
+import { templateDetails } from '../data/tourTemplates.js'
 
 export async function tourRpc(name, args = {}) {
   if (!supabase) throw new Error('no-supabase')
@@ -28,6 +29,12 @@ const TOUR_ERRORS = {
   '23505': ['Yêu cầu hoặc thành viên đã tồn tại. Kiểm tra danh sách trước khi gửi lại.', 'That request or member already exists. Check the list before sending again.'],
   'tour-sold-out': ['Chuyến này vừa hết chỗ. Hãy tải lại danh sách.', 'This departure just sold out. Reload the list.'],
   'price-changed': ['Giá đã thay đổi. Hãy tải lại trước khi đặt.', 'The price changed. Reload before reserving.'],
+  'invalid-seats': ['Cần ít nhất 1 người lớn và tối đa 20 người (người lớn + trẻ em).', 'At least 1 adult and at most 20 people (adults + children).'],
+  'too-many-infants': ['Mỗi người lớn chỉ kèm tối đa 1 em bé miễn phí.', 'At most one free infant per adult.'],
+  'lodging-required': ['Hãy chọn hạng lưu trú.', 'Choose a lodging standard.'],
+  'lodging-unavailable': ['Tour này không có lựa chọn lưu trú / phòng đơn.', 'This tour has no lodging choice or single rooms.'],
+  'invalid-single-rooms': ['Số phòng đơn không được nhiều hơn số người lớn.', 'Single rooms cannot exceed the number of adults.'],
+  'invalid-child-ages': ['Tuổi trẻ em "từ" phải nhỏ hơn hoặc bằng "đến".', 'The child age range is reversed.'],
   'departure-unavailable': ['Chuyến này không còn nhận yêu cầu đặt chỗ.', 'This departure no longer takes reservations.'],
   'account-not-found': ['Email này chưa có tài khoản FoodTrip.', 'There is no FoodTrip account with this email.'],
   'owners-only': ['Chỉ chủ đơn vị được thêm thành viên.', 'Only the owner can add members.'],
@@ -41,11 +48,53 @@ const TOUR_ERRORS = {
   'tour-incomplete': ['Tour chưa đủ thông tin để công bố — hoàn thành các mục còn trống trong danh sách kiểm tra.', 'The tour is not ready to publish — complete the open items on the checklist.'],
   'invalid-photo-url': ['Ảnh phải là đường dẫn https hoặc được tải lên từ máy.', 'Photos must be an https link or uploaded from your device.'],
   'tour-not-found': ['Tour này không còn mở bán.', 'This tour is no longer on sale.'],
-  'invalid-dates': ['Ngày khởi hành phải ở tương lai, ngày kết thúc phải sau khởi hành.', 'The start must be in the future and the end after the start.'],
+  'invalid-dates': ['Ngày khởi hành phải ở tương lai, ngày kết thúc phải sau khởi hành; mở hằng ngày tối đa 92 ngày một lần.', 'The start must be in the future and the end after the start; daily openings cover up to 92 days.'],
   'unpublish-before-edit': ['Hãy ẩn tour trước khi sửa thông tin cơ bản.', 'Unpublish the tour before editing its basics.'],
   'tour-has-reservations': ['Tour đã có lịch sử đặt chỗ. Hãy tạo tour mới để giữ nguyên thông tin của đơn cũ.', 'This tour has reservations. Create a new tour so past bookings keep their details.'],
   'departure-dates-locked': ['Lịch khởi hành đã có đơn đặt nên không thể đổi giờ. Hãy tạo lịch khởi hành khác.', 'This departure has bookings, so its times cannot change. Create another departure.'],
   'capacity-below-reserved': ['Số chỗ mới không được thấp hơn số chỗ khách đã giữ.', 'Capacity cannot go below the seats already reserved.'],
+  'paid-cancel-too-late': ['Tour đã thanh toán chỉ huỷ trực tuyến được trước giờ khởi hành 48 giờ. Hãy liên hệ đơn vị tour.', 'A paid tour can only be cancelled online up to 48 hours before it starts. Please contact the operator.'],
+  'refund-account-required': ['Nhập ngân hàng, số tài khoản (6–20 chữ số) và tên chủ tài khoản để nhận hoàn tiền.', 'Enter the bank, account number (6–20 digits) and holder to receive the refund.'],
+  'no-pending-refund': ['Không có khoản hoàn tiền nào đang chờ cho đơn này.', 'There is no refund waiting for this reservation.'],
+}
+
+// ---- paying for a tour (supabase/migrations/20261119090000_tour_payments.sql) ----
+
+/** Hours before the start up to which a paid tour can be cancelled online for a full refund. */
+export const PAID_CANCEL_HOURS = 48
+
+/** The operator has confirmed the seats and nothing has been paid yet. */
+export const tourCanPay = (r, now = new Date()) =>
+  r?.status === 'confirmed' && (r.payment_status ?? 'unpaid') === 'unpaid' && new Date(r.starts_at) > now
+
+/** 'none' | 'free' (cancel without money involved) | 'refund' (paid, full refund) | 'too-late' (paid, contact the operator). */
+export function tourCancelMode(r, now = new Date()) {
+  if (!['requested', 'confirmed'].includes(r?.status) || !(new Date(r.starts_at) > now)) return 'none'
+  if (r.payment_status !== 'paid') return 'free'
+  return new Date(r.starts_at).getTime() - now.getTime() >= PAID_CANCEL_HOURS * 3600 * 1000 ? 'refund' : 'too-late'
+}
+
+const PAYMENT_LABEL = {
+  unpaid: ['Chưa thanh toán', 'Not paid'],
+  paid: ['Đã thanh toán', 'Paid'],
+  refunded: ['Đã hoàn tiền', 'Refunded'],
+  'refund-pending': ['Đang chờ hoàn tiền', 'Refund pending'],
+}
+
+/** The payment state a traveller or operator should see for a reservation. */
+export function tourPaymentLabel(r, lang = 'vi') {
+  const key = r?.refund_status === 'pending' ? 'refund-pending' : (r?.payment_status ?? 'unpaid')
+  return PAYMENT_LABEL[key]?.[lang === 'vi' ? 0 : 1] ?? key
+}
+
+/** Cancels a paid reservation; the refund goes to the account given. */
+export function cancelPaidTour(id, { bank, account, holder }, note = '') {
+  return tourRpc('tour_set_reservation', { p_booking: id, p_status: 'cancelled', p_note: note, p_bank: bank, p_account: account, p_holder: holder })
+}
+
+/** Where to send a refund the operator's cancellation created. */
+export function setTourRefundAccount(id, { bank, account, holder }) {
+  return tourRpc('tour_set_refund_account', { p_reservation: id, p_bank: bank, p_account: account, p_holder: holder })
 }
 
 export function tourError(e, lang = 'vi') {
@@ -75,6 +124,40 @@ export async function tourDetail(tourId) {
 /** Saves the tour page content an operator edits in the partner portal. */
 export function updateTourDetails(tourId, details) {
   return tourRpc('tour_update_details', { p_tour: tourId, p_details: details })
+}
+
+/**
+ * Creates one unpublished draft per chosen template, through the operator's own
+ * account: the tour, then its page content. Each template stands alone, so one
+ * failure does not stop the rest. A tour whose content failed is kept and
+ * reported, since its page can still be filled in by hand.
+ */
+export async function createToursFromTemplates(operatorId, templates, meetingPoint, { rpc = tourRpc } = {}) {
+  const created = [], failed = []
+  for (const template of templates) {
+    let tourId = null
+    try {
+      tourId = await rpc('tour_create', { p_operator: operatorId, p_title: template.title, p_destination: template.destination, p_description: template.description, p_meeting: meetingPoint })
+      await rpc('tour_update_details', { p_tour: tourId, p_details: templateDetails(template) })
+      created.push({ template, tourId })
+    } catch (error) {
+      failed.push({ template, tourId, error })
+    }
+  }
+  return { created, failed }
+}
+
+/** Saves a tour's pricing rules: code, child share and ages, lodging and its standards. */
+export function updateTourPricing(tourId, pricing) {
+  return tourRpc('tour_update_pricing', { p_tour: tourId, p: pricing })
+}
+
+/** Opens a departure every day (or on chosen ISO weekdays) over a date range; returns how many. */
+export function createDailyDepartures(tourId, f) {
+  return tourRpc('tour_create_daily_departures', {
+    p_tour: tourId, p_from: f.from, p_to: f.to, p_time: f.time, p_minutes: Math.round(Number(f.hours) * 60),
+    p_capacity: Number(f.capacity), p_price: Number(f.price), p_guide: f.guide || null, p_weekdays: f.weekdays?.length ? f.weekdays : null,
+  })
 }
 
 const PHOTO_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }

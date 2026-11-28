@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { ArrowDown, ArrowUp, ImageSquare, Plus, Star, Trash } from '@phosphor-icons/react'
 import TourDetail from './TourDetail.jsx'
-import { tourError, updateTourDetails, uploadTourPhoto } from '../../lib/tours.js'
+import { tourError, tourMoney, updateTourDetails, updateTourPricing, uploadTourPhoto } from '../../lib/tours.js'
+import { priceTable, pricingOf } from '../../lib/tourPricing.js'
 import { useLanguage } from '../../i18n/LanguageContext.jsx'
 
 const lines = (text) => text.split('\n').map((line) => line.trim()).filter(Boolean)
@@ -28,6 +29,21 @@ export default function TourContentEditor({ tour, departures, operatorName, onSa
     cancel_policy: tour.cancel_policy ?? '',
     notes: tour.notes ?? '',
   }))
+  // Pricing rules: child share and ages, lodging standards with surcharges.
+  const [pricing, setPricing] = useState(() => {
+    const p = pricingOf(tour)
+    return {
+      tour_code: p.tourCode ?? '', child_price_pct: p.childPct ?? '', child_age_min: p.childAgeMin ?? '', child_age_max: p.childAgeMax ?? '',
+      lodging: p.lodging ?? '', lodging_options: p.lodgingOptions.map((o) => ({ name: o.name, extra: String(o.extra ?? 0), single: String(o.single ?? 0) })),
+    }
+  })
+  const setP = (key) => (e) => { setPricing({ ...pricing, [key]: e.target.value }); setStatus('idle') }
+  const editOption = (i, key, value) => { setPricing((old) => ({ ...old, lodging_options: old.lodging_options.map((o, j) => (j === i ? { ...o, [key]: value } : o)) })); setStatus('idle') }
+  const pricingPayload = () => ({
+    ...pricing,
+    lodging_options: pricing.lodging_options.filter((o) => o.name.trim().length >= 2)
+      .map((o) => ({ name: o.name.trim(), extra: Number(o.extra) || 0, single: Number(o.single) || 0 })),
+  })
   const [schedule, setSchedule] = useState(() => (tour.schedule?.length ? tour.schedule : [{ title: '', meals: '', body: '' }]))
   const [photoUrl, setPhotoUrl] = useState('')
   const [status, setStatus] = useState('idle') // idle | uploading | saving | saved
@@ -71,6 +87,8 @@ export default function TourContentEditor({ tour, departures, operatorName, onSa
     e.preventDefault()
     setStatus('saving'); setError('')
     try {
+      // Pricing first: it does not depend on the photos being accepted.
+      await updateTourPricing(tour.id, pricingPayload())
       await updateTourDetails(tour.id, details())
       setStatus('saved'); onSaved?.()
     } catch (err) {
@@ -78,8 +96,15 @@ export default function TourContentEditor({ tour, departures, operatorName, onSa
     }
   }
 
+  const payload = pricingPayload()
+  const previewPricing = {
+    tour_code: payload.tour_code || null, child_price_pct: payload.child_price_pct === '' ? null : Number(payload.child_price_pct),
+    child_age_min: payload.child_age_min === '' ? null : Number(payload.child_age_min), child_age_max: payload.child_age_max === '' ? null : Number(payload.child_age_max),
+    lodging: payload.lodging || null, lodging_options: payload.lodging_options,
+  }
+  const samplePrice = departures.find((d) => d.status === 'open')?.price
   const previewTour = {
-    ...tour, ...details(), operator_name: operatorName,
+    ...tour, ...details(), operator_name: operatorName, pricing: previewPricing,
     departures: departures.filter((d) => d.status === 'open').map((d) => ({ ...d, available: d.capacity })),
   }
 
@@ -145,6 +170,32 @@ export default function TourContentEditor({ tour, departures, operatorName, onSa
         <label>{t('Tour bao gồm — mỗi dòng một mục', 'Included — one per line')}<textarea rows={5} value={form.includes} onChange={set('includes')} className={FIELD} /></label>
         <label>{t('Tour chưa bao gồm — mỗi dòng một mục', 'Not included — one per line')}<textarea rows={5} value={form.excludes} onChange={set('excludes')} className={FIELD} /></label>
       </div>
+      <fieldset className="grid gap-3 rounded-xl border border-line p-3">
+        <legend className="px-1 font-semibold">{t('Giá & lưu trú', 'Pricing & lodging')}</legend>
+        <p className="text-xs text-ink-muted">{t('Giá người lớn là giá của từng lịch khởi hành. Ở đây đặt giá trẻ em (theo % giá người lớn), các hạng lưu trú cộng thêm vào giá mỗi người và phụ thu phòng đơn. Trẻ dưới độ tuổi tối thiểu đi miễn phí, không tính chỗ (tối đa 1 bé / 1 người lớn).', 'The adult price is each departure price. Set the child price (as a % of it), lodging standards added per person, and the single-room supplement. Children under the minimum age go free without a seat (at most one per adult).')}</p>
+        <div className="grid gap-3 sm:grid-cols-4">
+          <label>{t('Mã tour', 'Tour code')}<input maxLength={30} value={pricing.tour_code} onChange={setP('tour_code')} placeholder="MT-02" /></label>
+          <label>{t('Giá trẻ em (% giá người lớn)', 'Child price (% of adult)')}<input type="number" min={0} max={100} value={pricing.child_price_pct} onChange={setP('child_price_pct')} placeholder="75" /></label>
+          <label>{t('Trẻ em từ (tuổi)', 'Child from (age)')}<input type="number" min={0} max={17} value={pricing.child_age_min} onChange={setP('child_age_min')} placeholder="4" /></label>
+          <label>{t('đến (tuổi)', 'to (age)')}<input type="number" min={1} max={17} value={pricing.child_age_max} onChange={setP('child_age_max')} placeholder="11" /></label>
+        </div>
+        <label>{t('Thông tin lưu trú', 'Accommodation')}<textarea rows={2} maxLength={1000} value={pricing.lodging} onChange={setP('lodging')} className={FIELD} placeholder={t('1 đêm tại Cần Thơ, 2–3 khách/phòng', '1 night in Can Tho, 2–3 guests per room')} /></label>
+        <div className="grid gap-2">
+          <span className="text-sm font-semibold">{t('Hạng lưu trú (tối đa 5) — khách chọn khi giữ chỗ', 'Lodging standards (up to 5) — chosen when reserving')}</span>
+          {pricing.lodging_options.map((o, i) => (
+            <div key={i} className="grid gap-2 sm:grid-cols-[1fr_170px_170px_auto] sm:items-end">
+              <label className="!mt-0">{t('Tên hạng', 'Standard')}<input maxLength={80} value={o.name} onChange={(e) => editOption(i, 'name', e.target.value)} placeholder={t('Khách sạn 4 sao', '4-star hotel')} /></label>
+              <label className="!mt-0">{t('Cộng thêm / người (đ)', 'Extra per person (VND)')}<input type="number" min={0} step={10000} value={o.extra} onChange={(e) => editOption(i, 'extra', e.target.value)} /></label>
+              <label className="!mt-0">{t('Phụ thu phòng đơn (đ)', 'Single supplement (VND)')}<input type="number" min={0} step={10000} value={o.single} onChange={(e) => editOption(i, 'single', e.target.value)} /></label>
+              <button type="button" onClick={() => { setPricing((old) => ({ ...old, lodging_options: old.lodging_options.filter((_, j) => j !== i) })); setStatus('idle') }} className="text-xs text-chili">{t('Xoá', 'Remove')}</button>
+            </div>
+          ))}
+          {pricing.lodging_options.length < 5 && <button type="button" onClick={() => setPricing((old) => ({ ...old, lodging_options: [...old.lodging_options, { name: '', extra: '0', single: '0' }] }))} className="tour-secondary justify-self-start"><Plus size={12} className="mr-1 inline" />{t('Thêm hạng lưu trú', 'Add a lodging standard')}</button>}
+        </div>
+        {samplePrice != null && (
+          <p className="text-xs text-ink-muted">{t('Ví dụ với lịch giá', 'Example at')} {tourMoney(samplePrice)}: {priceTable(samplePrice, pricingOf({ pricing: previewPricing })).map((r) => `${r.name ? `${r.name} — ` : ''}${t('người lớn', 'adult')} ${tourMoney(r.adult)}${r.child != null ? `, ${t('trẻ em', 'child')} ${tourMoney(r.child)}` : ''}${r.single ? `, ${t('phòng đơn', 'single')} +${tourMoney(r.single)}` : ''}`).join(' · ')}</p>
+        )}
+      </fieldset>
       <label>{t('Chính sách trẻ em', 'Children')}<textarea rows={3} maxLength={3000} value={form.child_policy} onChange={set('child_policy')} className={FIELD} /></label>
       <label>{t('Chính sách huỷ tour', 'Cancellation policy')}<textarea rows={3} maxLength={3000} value={form.cancel_policy} onChange={set('cancel_policy')} className={FIELD} /></label>
       <label>{t('Lưu ý khi tham gia', 'Good to know')}<textarea rows={3} maxLength={3000} value={form.notes} onChange={set('notes')} className={FIELD} /></label>
