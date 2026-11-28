@@ -1,6 +1,7 @@
 import { supabase, hasSupabase } from './supabaseClient.js'
 import { parseVideoUrl, reviewPayload } from '../../supabase/functions/_shared/videoUrl.js'
 import { coreName, sameVenue } from '../../supabase/functions/_shared/placeNames.js'
+import { olderThan, isUuid } from './communityValidation.js'
 export { parseVideoUrl }
 
 export const REVIEW_PAGE_SIZE = 12
@@ -58,13 +59,26 @@ function rowToReview(row) {
   }
 }
 
-export async function getVideoReviews({ offset = 0, userId, limit = REVIEW_PAGE_SIZE } = {}) {
+export async function getVideoReviews({ offset = 0, userId, limit = REVIEW_PAGE_SIZE, cursor, search = '', signal } = {}) {
   if (!hasSupabase) throw new Error('unavailable')
   let query = supabase.from('video_reviews').select('*').order('created_at', { ascending: false }).order('id', { ascending: false })
   if (userId) query = query.eq('user_id', userId)
+  if (cursor) query = query.or(olderThan(cursor))
+  if (search.trim()) query = query.ilike('place_name', `%${search.trim().replace(/[\\%_]/g, '\\$&')}%`)
+  if (signal) query = query.abortSignal(signal)
   const { data, error } = await query.range(offset, offset + Math.min(REVIEW_PAGE_SIZE, Math.max(1, limit)) - 1)
   if (error) throw new Error('list-failed')
   return data.map(rowToReview)
+}
+
+export async function getVideoReview(id, signal) {
+  if (!isUuid(id)) return null
+  if (!hasSupabase) throw new Error('unavailable')
+  let query = supabase.from('video_reviews').select('*').eq('id', id).maybeSingle()
+  if (signal) query = query.abortSignal(signal)
+  const { data, error } = await query
+  if (error) throw new Error('list-failed')
+  return data ? rowToReview(data) : null
 }
 
 async function currentUserId() {

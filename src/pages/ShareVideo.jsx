@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { MapPin, FilmSlate, Trash, PencilSimple, ShareNetwork, Info, SpinnerGap, MagnifyingGlass } from '@phosphor-icons/react'
 import { useAuth } from '../auth/AuthContext.jsx'
 import { useLanguage } from '../i18n/LanguageContext.jsx'
@@ -30,6 +31,8 @@ function ReviewMedia({ review, vi, onLogin }) {
 }
 
 export default function ShareVideo() {
+  const navigate = useNavigate()
+  const [params] = useSearchParams()
   const { lang } = useLanguage()
   const vi = lang === 'vi'
   const t = (vn, en) => vi ? vn : en
@@ -60,7 +63,7 @@ export default function ShareVideo() {
   const [listBusy, setListBusy] = useState(true)
   const [listError, setListError] = useState(false)
   const [hasMore, setHasMore] = useState(false)
-  const [mine, setMine] = useState(false)
+  const [mine, setMine] = useState(params.get('mine') === '1')
   const [reload, setReload] = useState(0)
   const [deleteId, setDeleteId] = useState(null)
   // The venue whose details are open: the same panel as on Explore.
@@ -213,7 +216,7 @@ export default function ShareVideo() {
       const said = [...(signalsRef.current?.names ?? []), draft.placeName]
       for (const place of places) rememberSharedPlace(place, { said, city: signalsRef.current?.cities?.[0] ?? null })
       reset()
-      setNotice(t('Đã lưu bài chia sẻ. Mọi người có thể xem trong danh sách bên dưới.', 'Your post has been saved and is visible in the list below.'))
+      navigate('/community', { state: { communityNotice: editing ? t('Đã cập nhật bài video trên Cộng đồng.', 'Your Community video post has been updated.') : t('Đã đăng bài video của bạn lên Cộng đồng.', 'Your video post is published in the Community.') } })
       setReload((n) => n + 1)
     } catch (err) { showError(err) }
     finally { finish() }
@@ -321,7 +324,7 @@ export default function ShareVideo() {
         <label className="block space-y-2"><span>{t('Cảm nhận / món nên thử (không bắt buộc)', 'Your review / recommended dishes (optional)')}</span><textarea rows={3} maxLength={1000} className={field} value={draft.note} onChange={(e) => change('note', e.target.value)} /></label>
         <div className="rounded-xl bg-paper-2 p-4 text-sm">
           {selected.length ? t(`Sẽ đăng ${selected.length} địa điểm đã chọn, kèm video và bản đồ.`, `${selected.length} selected places will be published with the video and map.`) : t('Bài đăng dùng tên và địa chỉ bạn tự nhập; chưa có vị trí trên bản đồ.', 'This post uses your entered name and address; no map location is attached.')}
-          <p className="mt-1">{t('Bài chia sẻ sẽ hiển thị công khai. Chỉ chia sẻ video và nội dung bạn có quyền chia sẻ.', 'Your post will be public. Share only videos and content you are allowed to share.')}</p>
+          <p className="mt-1">{t('Bài chia sẻ sẽ hiển thị công khai trên trang Cộng đồng. Chỉ chia sẻ video và nội dung bạn có quyền chia sẻ.', 'Your post will appear publicly in the Community. Share only videos and content you are allowed to share.')}</p>
         </div>
         <div className="flex flex-wrap gap-3">
           <button type="submit" disabled={authLoading} className={`${button} bg-chili text-chili-ink`}>{!user ? t('Đăng nhập để đăng bài', 'Log in to publish') : editing ? t('Lưu chỉnh sửa', 'Save changes') : t('Đăng bài chia sẻ', 'Publish post')}</button>
@@ -342,7 +345,7 @@ export default function ShareVideo() {
           <p className="text-xs text-ink-faint">{new Date(r.addedAt).toLocaleDateString(vi ? 'vi-VN' : 'en-US')} · {r.location ? t('Có vị trí bản đồ', 'Map attached') : t('Địa chỉ do người đăng cung cấp', 'Address supplied by contributor')}</p>
           {r.note && <p className="whitespace-pre-wrap break-words">{user ? r.note : `${r.note.slice(0, 160)}${r.note.length > 160 ? '…' : ''}`}</p>}
           <ReviewMedia review={r} vi={vi} onLogin={() => setAuthOpen(true)} />
-          <div className="flex flex-wrap gap-2">{r.location && <button className={button} onClick={() => user ? setDetail(toMapPlace({ name: r.placeName, address: r.address, location: r.location, placeId: r.googlePlaceId })) : setAuthOpen(true)}><Info size={16} />{t('Xem chi tiết quán', 'Place details')}</button>}<button className={button} onClick={() => share(r)}><ShareNetwork size={16} />{t('Chia sẻ', 'Share')}</button>{user?.id === r.userId && <><button className={button} disabled={Boolean(busy)} onClick={() => edit(r)}><PencilSimple size={16} />{t('Sửa', 'Edit')}</button><button className={button} disabled={Boolean(busy)} onClick={() => setDeleteId(r.id)}><Trash size={16} />{t('Xóa', 'Delete')}</button></>}</div>
+          <div className="flex flex-wrap gap-2">{r.location && <button className={button} onClick={() => user ? setDetail(toMapPlace({ name: r.placeName, address: r.address, location: r.location, placeId: r.googlePlaceId })) : setAuthOpen(true)}><Info size={16} />{t('Xem chi tiết quán', 'Place details')}</button>}<Link className={button} to={`/community/video/${r.id}`}>{t('Xem trên Cộng đồng', 'View in Community')}</Link><button className={button} onClick={() => share(r)}><ShareNetwork size={16} />{t('Chia sẻ liên kết', 'Share link')}</button>{user?.id === r.userId && <><button className={button} disabled={Boolean(busy)} onClick={() => edit(r)}><PencilSimple size={16} />{t('Sửa', 'Edit')}</button><button className={button} disabled={Boolean(busy)} onClick={() => setDeleteId(r.id)}><Trash size={16} />{t('Xóa', 'Delete')}</button></>}</div>
           {deleteId === r.id && <div className="rounded-xl border border-chili p-3" role="group" aria-label={t('Xác nhận xóa bài', 'Confirm deletion')}><p>{t('Xóa bài chia sẻ này? Thao tác này không thể hoàn tác.', 'Delete this post? This cannot be undone.')}</p><div className="flex gap-2 mt-2"><button className={button} disabled={Boolean(busy)} onClick={() => remove(r.id)}>{t('Xác nhận xóa', 'Confirm delete')}</button><button className={button} disabled={Boolean(busy)} onClick={() => setDeleteId(null)}>{t('Giữ lại', 'Keep post')}</button></div></div>}
         </article>)}
       </div>}

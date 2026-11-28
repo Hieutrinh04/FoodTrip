@@ -8,7 +8,9 @@
 //   4. known venues named in the caption or description (known_places / place_aliases) — free
 //   5. venue names, a 📍 or an address read by rule (captionSignals.js) →
 //      a map search for each (at most 2 searches in all), the caption's city first
-//   6. nothing of the above → no search at all: { source: 'no-venue-signal' }
+//   6. nothing of the above → a hosted model (Gemini first) reads the video's text for the
+//      venue's name; only a name written in that text is searched (at most 2): { source: 'ai-caption' }
+//   7. still nothing → no search at all: { source: 'no-venue-signal' }
 //
 // Every answer is a suggestion (requiresConfirmation): the person sharing picks
 // the right venue, and that choice is remembered (remember_share_place).
@@ -22,6 +24,7 @@ import { parseVideoUrl } from '../_shared/videoUrl.js'
 import { readPlan } from '../_shared/videoPlan.js'
 import { loadKnown, asCandidate, sharedBefore, saveFound, type Candidate, type FoundPlace } from '../_shared/knownPlacesStore.ts'
 import { readSearchCache, writeSearchCache } from '../_shared/searchCache.ts'
+import { aiVenueNames } from '../_shared/venueNamesAi.js'
 
 const DAY = 24 * 3600e3
 const MAX_SEARCHES = 2
@@ -58,7 +61,8 @@ Deno.serve(async (request) => {
     const tag = videoLocation(body.location)
     const video = typeof videoUrl === 'string' ? parseVideoUrl(videoUrl)?.url ?? null : null
     // v5: comments, names said in passing ("quán nhà kho này") and addresses said aloud are read too.
-    const cacheKey = video ? `share:v5:${video}` : null
+    // v6: a model reads the text when no rule finds a venue.
+    const cacheKey = video ? `share:v6:${video}` : null
 
     const shared = video ? await sharedBefore(video) : []
     if (cacheKey) {
@@ -124,6 +128,22 @@ Deno.serve(async (request) => {
       if (!answered.length) source = 'caption-search'
       if (results.every((r) => r.status === 'rejected') && !answered.length && !shared.length) throw new Error('search-unavailable')
     }
+    // Nothing found by rule, tag or known venue: the model reads the video's own text.
+    let aiNames: { name: string; city: string | null }[] = []
+    if (!signals.hasVenue && !answered.length && !shared.length && budget > 0) {
+      const creatorSaid = comments.filter((c: { by: string; answer: boolean }) => c.by === 'creator' || c.answer).map((c: { text: string }) => c.text)
+      aiNames = (await aiVenueNames([caption, description, screen, transcript, ...creatorSaid], {
+        geminiKey: Deno.env.get('GEMINI_API_KEY'), geminiModel: Deno.env.get('GEMINI_MODEL'),
+        deepseekKey: Deno.env.get('DEEPSEEK_API_KEY'), deepseekModel: Deno.env.get('DEEPSEEK_MODEL'),
+      })).slice(0, Math.min(budget, MAX_SEARCHES))
+      const results = await Promise.allSettled(aiNames.map((n) => sharePlaceSearch([n.name, n.city || signals.cities[0] || area].filter(Boolean).join(', '))))
+      results.forEach((r, k) => {
+        const said = aiNames[k].name
+        const found = (r.status === 'fulfilled' ? r.value : []) as Candidate[]
+        perName.push({ said, places: found.map((p, i) => ({ p, i })).sort((a, b) => score(b.p, said, null) - score(a.p, said, null) || a.i - b.i).map(({ p }) => p) })
+      })
+      if (perName.some((n) => n.places.length)) source = 'ai-caption'
+    }
     // Each name's best venue first (in the video's order), then the other results.
     const searched = [...perName.map((n) => n.places[0]).filter(Boolean), ...perName.flatMap((n) => n.places.slice(1))]
 
@@ -132,7 +152,7 @@ Deno.serve(async (request) => {
       [...tagged, ...matched].find((p) => answers(p, said))?.placeId
       ?? perName.find((n) => n.said === said)?.places.find((p) => sameVenue(said, p.name) || multi)?.placeId
       ?? null
-    const said = tag ? [tag.name, ...signals.names.filter((n: string) => !sameVenue(n, tag.name))] : signals.names
+    const said = tag ? [tag.name, ...signals.names.filter((n: string) => !sameVenue(n, tag.name))] : signals.names.length ? signals.names : aiNames.map((n) => n.name)
     const mentions = said.map((s: string) => ({ said: s, placeId: pick(s), address: addressOf(s) }))
     // Someone's own route ("Huế 2 ngày: … Sáng hôm sau …") → a plan like theirs can be drafted.
     const plan = mentions.length >= 2 ? readPlan([caption, description, transcript].join('\n'), mentions, { title: caption }) : null
@@ -140,7 +160,7 @@ Deno.serve(async (request) => {
     const answer: Answer = {
       places: unique([...tagged, ...matched, ...searched]).slice(0, multi ? 16 : 8),
       source, requiresConfirmation: true,
-      signals: { names: said, cities: signals.cities, hasVenue: signals.hasVenue || answered.length > 0 },
+      signals: { names: said, cities: signals.cities, hasVenue: signals.hasVenue || answered.length > 0 || searched.length > 0 },
       mentions, plan,
     }
     // Venues a search found become FoodTrip's own venue data (details included).
