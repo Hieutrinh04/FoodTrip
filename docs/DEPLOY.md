@@ -4,6 +4,8 @@ Tài liệu vận hành, không tự chạy migration/deploy hoặc thay secret.
 
 ## Build và kiểm tra trước triển khai
 
+Luồng tài khoản/email xác nhận: xem [AUTH-EMAIL.md](AUTH-EMAIL.md) để bật Confirm email, cấu hình SMTP, thêm `/auth/confirm` vào redirect allowlist và kiểm tra thư thật. Code callback đã có không đồng nghĩa SMTP trên project đã được cấu hình.
+
 1. Dùng Node/npm tương thích Vite 8 (đợt kiểm tra dùng Node 24). Chạy `npm ci` từ lockfile.
 2. Cung cấp các biến frontend qua môi trường build/CI. Mọi biến `VITE_*` sẽ công khai trong bundle; chỉ dùng public/anon hoặc browser-restricted keys.
 3. Chạy `npm run lint`, `npm test`, `npm run build`, `npm audit --omit=dev`, `npm run preflight`.
@@ -46,6 +48,10 @@ Nguồn: `src/lib/supabaseClient.js`, `trackAsia.js`, `streetView.js`. Không c�
 | `ASSISTANT_MODEL_TOKEN` | Cùng model URL | Bearer token truy cập mô hình; thiếu thì không gọi model. |
 | `ASSISTANT_GENERATOR_URL` | Tùy chọn, đi cùng token | Endpoint mô hình sinh câu trả lời tự host. Thiếu hoặc lỗi thì giữ câu trả lời có sẵn; không khẳng định mô hình đã triển khai. |
 | `ASSISTANT_GENERATOR_TOKEN` | Cùng generator URL | Token chỉ server, không gửi secret xuống browser. |
+| `GEMINI_API_KEY` | Tùy chọn, dự phòng đầu tiên | Một hoặc nhiều key, cách nhau bằng dấu phẩy (tối đa 5): key hết hạn mức (429), bị thu hồi (401/403) hoặc máy chủ bận (5xx) thì tự chuyển key sau. Google Gemini viết lại câu trả lời FAQ và phân tích quán khi mô hình tự train chưa có. Thứ tự: mô hình tự train → Gemini → DeepSeek → Anthropic → câu trả lời có sẵn. Gửi đi giống DeepSeek: câu hỏi đã lọc email/số điện thoại, tối đa 12 tin gần nhất, FAQ liên quan. Câu tính toán (tìm quán, lịch trình, chi phí, thời tiết, đơn) không bao giờ gửi đi. |
+| `GEMINI_MODEL` | Tùy chọn | Mặc định `gemini-3.5-flash-lite` (trang models của Gemini, đọc ngày 27/11/2026); nếu tên đã ngừng (404) thì thử `gemini-flash-latest`. |
+| `DEEPSEEK_API_KEY` | Tùy chọn, dự phòng | Khi mô hình tự train (Colab → Hugging Face Space) chưa bật, đang ngủ, lỗi hoặc trả lời không hợp lệ, trợ lý gọi DeepSeek để diễn đạt câu trả lời FAQ và phân tích quán. Không có key thì giữ câu trả lời có sẵn. Gửi tới DeepSeek: câu hỏi đã lọc email/số điện thoại, tối đa 12 tin gần nhất, FAQ liên quan; không gửi dữ liệu tài khoản hay đơn. |
+| `DEEPSEEK_MODEL` | Tùy chọn | Mặc định `deepseek-flash` (theo tài liệu DeepSeek đọc ngày 25/11/2026). Có thể đặt `deepseek-v4-pro`. Chế độ thinking luôn tắt để trả lời trong 6,5 giây. |
 | `YOUTUBE_API_KEY` | Tùy chọn, cho YouTube metadata/shorts | `youtube-oembed` có phương án metadata công khai khi không có key; thông tin sâu/Shorts có thể thiếu hoặc báo no-key. Không suy rằng xem toàn bộ video. |
 | `GOOGLE_VISION_KEY` | Tùy chọn | OCR khung ảnh video; thiếu thì thử `GOOGLE_CUSTOM_SEARCH_KEY`; không có cả hai thì không OCR. |
 | `GOOGLE_CUSTOM_SEARCH_KEY` | Tùy chọn / legacy | Hiện được OCR dùng làm key dự phòng và health kiểm tra; discovery web hiện dùng Serper, không phải Custom Search. Key phải được cấp quyền Vision nếu dùng cho OCR. |
@@ -138,3 +144,41 @@ Tất cả chỉ **thêm** hàm và bảng mới, không đổi policy cũ. Fron
 | `20261104100000_partner_offers` | Bảng `partner_offers` (rỗng), RPC `active_offers`, `admin_list_offers` | `/uu-dai` hiện trạng thái rỗng; cổng đối tác có mục Ưu đãi; nhân viên chỉ xem |
 
 Quyền của cả bốn đã được kiểm thử trên PGlite (`test/fullSchemaPermissions.test.js`). Chưa kiểm thử với Supabase thật. `supabase db push --linked --dry-run` phải liệt kê đúng năm migration này (kể cả 20261103090000); nếu có thứ khác thì dừng lại. Sau đó deploy lại function `assistant` để server nhận bộ luật mới.
+
+## Thông báo cho đội ngũ đối tác (21/11) — `20261121090000_partner_team_notifications.sql`
+
+Chỉ thêm trigger và một hàm định kỳ; không đổi bảng, quyền đọc hay RLS. Có thể áp dụng trước hoặc sau frontend.
+
+- Nhân viên khách sạn, quản lý tour, hướng dẫn viên được thông báo khi được thêm vào hoặc gỡ khỏi đội (`team.added` / `team.removed`). Chủ cơ sở/chủ đơn vị không nhận vì đã có thông báo duyệt hồ sơ.
+- Hướng dẫn viên được thông báo khi được phân công hoặc bị gỡ khỏi một chuyến chưa khởi hành (`guide.assigned` / `guide.unassigned`).
+- Cron mới `ft-team-reminders` lúc 08:05 giờ Việt Nam gọi `send_team_reminders()`: báo hướng dẫn viên đoàn ngày mai (`reminder.guide`), báo chủ/quản lý tour chuyến ngày mai có khách mà chưa có hướng dẫn viên (`reminder.unassigned`), báo đội khách sạn danh sách nhận phòng ngày mai (`reminder.arrivals`). Mỗi loại gửi một lần cho mỗi chuyến/cơ sở/ngày.
+- Thông báo cũng đi qua hàng đợi email hiện có (`ft-send-emails`). Đã kiểm thử trên PGlite; chưa chạy trên Supabase thật. Sau khi áp dụng, kiểm tra `select jobname from cron.job where jobname = 'ft-team-reminders'`.
+
+## Giá tour theo trẻ em / hạng lưu trú (25/11) — `20261125090000_tour_pricing_options.sql`
+
+Áp dụng **trước** khi deploy frontend mới (frontend gọi `tour_reserve_party`, `tour_update_pricing`, `tour_create_daily_departures`).
+
+- `tours` thêm `tour_code`, `child_price_pct`, `child_age_min/max`, `lodging`, `lodging_options` (tối đa 5 hạng, mỗi hạng: phụ thu/người và phụ thu phòng đơn).
+- `tour_reservations` thêm `adults`, `children`, `infants`, `lodging_option`, `single_rooms`, `price_breakdown`; đơn cũ được điền `adults = seats`. Ràng buộc `adults + children = seats`; em bé không chiếm chỗ.
+- `tour_reserve_party` tính tổng tiền ở máy chủ và từ chối nếu khác giá khách thấy (`price-changed`). `tour_reserve` cũ vẫn chạy: chỉ người lớn, hạng lưu trú đầu tiên.
+- `tour_detail`, `tour_catalog` trả thêm `pricing`; `tour_catalog` lấy tối đa 500 chuyến (trước là 200) và dùng ảnh đầu tiên khi tour chưa có ảnh bìa, vì danh mục này còn phục vụ ô tìm tour ở trang Khám phá; `tour_guide_manifest` trả thêm thành phần đoàn và hạng lưu trú (vẫn không có SĐT khách).
+- Thanh toán, hoàn tiền, đối soát không đổi: vẫn đọc `total_price`.
+- Đã kiểm thử trên PGlite và Supabase local (Docker); chưa chạy trên project thật.
+
+## Tour trên bảng tin cộng đồng (26/11) — `20261126090000_tour_community_feed.sql`
+
+Áp dụng sau `20261125090000_tour_pricing_options.sql`, trước khi deploy frontend mới. Frontend cũ không bị ảnh hưởng; frontend mới vẫn chạy nếu chưa có hàm (bảng tin bỏ qua phần tour).
+
+- `tours.published_at`: thời điểm công bố, tự ghi khi tour chuyển sang công bố (kể cả công bố lại sau khi ẩn); tour đã công bố trước đó lấy `created_at`.
+- `community_tour_feed(p_before, p_before_id, p_limit, p_search)`: tour đã công bố, đơn vị đã duyệt, còn chuyến sắp tới; ai cũng đọc được (kể cả khách chưa đăng nhập), phân trang theo con trỏ thời gian như bài viết.
+- Bảng tin "Mới nhất" xen thẻ tour giữa bài viết và video theo thời điểm công bố; mục "Bài của tôi" không có tour.
+- Seed demo (`e2e/demo-community-seed.sql`) cần migration này (cột `published_at`).
+
+## Ảnh đại diện và tự xoá tài khoản (27/11) — `20261127090000_avatars_and_account_deletion.sql`
+
+1. Áp dụng migration: tạo bucket `avatars` (công khai, tối đa 1 MB, JPG/PNG/WebP, chỉ ghi vào thư mục của chính người dùng) và hai hàm `account_deletion_blockers`, `prepare_account_deletion`.
+2. Deploy Edge Function `delete-account` (đã khai báo `verify_jwt = false` trong `supabase/config.toml`; hàm tự kiểm tra phiên bằng service role). Function dùng sẵn `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ANON_KEY` của project, không cần secret mới.
+3. Deploy lại `assistant` để câu trả lời FAQ về xoá tài khoản khớp chức năng mới.
+4. Frontend có thể deploy trước hoặc sau; nếu deploy trước, ô ảnh đại diện báo lỗi tải lên và mục xoá tài khoản báo chưa kiểm tra được cho tới khi migration và function có mặt.
+
+Tài khoản không tự xoá được khi còn: quyền admin, vai trò đối tác lưu trú hoặc tour, đơn đang chờ thanh toán, đơn đã thanh toán/hoàn tiền, hoặc yêu cầu giữ chỗ tour. Bảng `bookings` xoá theo tài khoản (cascade), nên các đơn có tiền phải được xử lý bởi người vận hành trước khi xoá.

@@ -1,0 +1,3 @@
+# Cloudflare Pages / Netlify: every app route (/plan, /pay/..., /trip/...) is
+# served by the single-page app. Real files in dist/ are matched first.
+/*    /index.html   200
