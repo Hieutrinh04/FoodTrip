@@ -34,6 +34,16 @@ const CITY_THEMES = {
   cantho: ['song nuoc', 'mien tay', 'cho noi', 'miet vuon', 'mien nam', 'delta', 'song hau', 'lau mam'],
   sapa: ['nui', 'ruong bac thang', 'ban lang', 'trekking', 'lanh', 'mien bac', 'fansipan', 'san may', 'thang co'],
   phanthiet: ['bien', 'doi cat', 'mui ne', 'hai san', 'mien nam', 'cat bay', 'suoi tien'],
+  halong: ['vinh', 'bien', 'di san', 'hai san', 'mien bac', 'du thuyen', 'cha muc', 'quang ninh'],
+  haiphong: ['thanh pho', 'mien bac', 'banh da cua', 'cat ba', 'hai san', 'nem cua be', 'hoa phuong'],
+  hagiang: ['nui', 'cao nguyen da', 'deo', 'mien bac', 'phuot', 'ma pi leng', 'dong van', 'lung cu'],
+  quangbinh: ['hang dong', 'mien trung', 'phong nha', 'bien', 'dong hoi', 'kham pha'],
+  quynhon: ['bien', 'mien trung', 'eo gio', 'ky co', 'hai san', 'binh dinh', 'yen tinh'],
+  phuyen: ['bien', 'mien trung', 'ganh da dia', 'mui dien', 'ca ngu', 'hoa vang co xanh'],
+  buonmathuot: ['ca phe', 'tay nguyen', 'cao nguyen', 'thac', 'buon don', 'dak lak', 'voi'],
+  vungtau: ['bien', 'mien nam', 'banh khot', 'hai san', 'gan sai gon', 'cuoi tuan', 'hai dang'],
+  chaudoc: ['mien tay', 'song nuoc', 'tam linh', 'nui sam', 'rung tram', 'an giang', 'mam'],
+  condao: ['dao', 'bien', 'lich su', 'rua bien', 'hoang so', 'mien nam', 'lan bien'],
 }
 
 // Each city's single signature theme — the one a traveller most strongly
@@ -43,6 +53,9 @@ const PRIMARY_THEME = {
   hanoi: 'pho phuong', hoian: 'pho co', danang: 'cau rong', hcmc: 'sai gon',
   dalat: 'ca phe', hue: 'cung dinh', phuquoc: 'bai sao', nhatrang: 'thap cham',
   ninhbinh: 'trang an', cantho: 'cho noi', sapa: 'ruong bac thang', phanthiet: 'doi cat',
+  halong: 'vinh', haiphong: 'banh da cua', hagiang: 'cao nguyen da', quangbinh: 'hang dong',
+  quynhon: 'eo gio', phuyen: 'ganh da dia', buonmathuot: 'ca phe', vungtau: 'banh khot',
+  chaudoc: 'nui sam', condao: 'rua bien',
 }
 const PRIMARY_THEME_BONUS = 6
 
@@ -204,6 +217,12 @@ export function resolveDestination(query) {
   const ranked = retrieveCities(query, 4)
   const [top, second] = ranked
   const isShort = queryTokens(query).length <= SHORT_QUERY_TOKENS
+  // A short name that only half-matches one of ours ("Mộc Châu" vs "Châu Đốc")
+  // is another place: one of its words means nothing to any city. Searched
+  // live rather than forced onto the city that shares the other word.
+  if (isShort && queryTokens(query).some((token) => !CITY_IDF.has(token))) {
+    return { type: 'custom', name: query.trim(), suggestions: ranked.map((r) => r.city.id) }
+  }
   const minScore = isShort ? MIN_CITY_SCORE_SHORT : MIN_CITY_SCORE_LONG
   const hasLead = !second || top?.score >= second.score * CITY_LEAD_RATIO || isShort
   if (top && top.score >= minScore && hasLead) {

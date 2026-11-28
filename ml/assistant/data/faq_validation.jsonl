@@ -38,7 +38,7 @@
 {"question":"đăng nhầm quán","id":"share-edit-delete"}
 {"question":"đánh giá tour sau khi đi","id":"review-when"}
 {"question":"chủ khách sạn trả lời đánh giá được không","id":"review-name-hidden"}
-{"question":"đổi mật khẩu","id":"account-signin"}
+{"question":"lấy lại mật khẩu","id":"account-signin"}
 {"question":"tại sao phải đăng nhập","id":"account-needed"}
 {"question":"làm sao để khách sạn mình đặt được trên web","id":"partner-stay-signup"}
 {"question":"cần gì để mở bán phòng","id":"partner-checklist"}
@@ -47,3 +47,25 @@
 {"question":"đăng tour thế nào","id":"partner-tour-signup"}
 {"question":"góp ý cho web","id":"contact"}
 {"question":"trợ lý này là gì","id":"assistant-privacy"}
+{"question":"có sắp xếp đường đi không","id":"plan-route-order"}
+{"question":"gỡ thành viên khỏi chuyến đi","id":"trips-live-invite"}
+{"question":"gps not working","id":"trips-live-trouble"}
+{"question":"street view ở đâu","id":"explore-360"}
+{"question":"sao quán ghi dữ liệu mẫu","id":"explore-sample"}
+{"question":"có chỗ nào đi chơi","id":"explore-attractions"}
+{"question":"chỗ ở","id":"book-find-hotel"}
+{"question":"chia sẻ chuyến đi lên cộng đồng","id":"community-post"}
+{"question":"báo cáo bài viết","id":"community-manage"}
+{"question":"đóng tài khoản","id":"account-delete"}
+{"question":"xem công việc của tôi ở đâu","id":"account-page"}
+{"question":"change my profile picture","id":"account-avatar"}
+{"question":"update my name","id":"account-profile"}
+{"question":"đặt lại mật khẩu khi đang đăng nhập","id":"account-password"}
+{"question":"how does this site work","id":"site-how"}
+{"question":"giao diện sáng tối","id":"site-settings"}
+{"question":"privacy policy","id":"site-privacy"}
+{"question":"sửa số lượng phòng","id":"partner-rooms"}
+{"question":"báo cáo doanh thu đối tác","id":"partner-revenue"}
+{"question":"phân quyền nhân viên","id":"partner-team"}
+{"question":"hướng dẫn viên dùng web thế nào","id":"partner-guide"}
+{"question":"bao giờ được duyệt đối tác","id":"partner-approval"}

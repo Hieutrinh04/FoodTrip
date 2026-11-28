@@ -64,13 +64,25 @@ test('the reply is a sure FAQ answer, else the intent answer with related questi
   const sure = composeReply('giữ phòng bao lâu', { intent: 'booking_payment' })
   assert.equal(sure.faq, 'pay-hold-30')
   assert.match(sure.reply.text, /30 phút/)
-  // A trained retriever's hits and threshold are used as given.
-  const unsure = composeReply('thanh toán sao', { intent: 'booking_payment' }, 'vi', { hits: [{ id: 'pay-methods', score: 0.4 }, { id: 'pay-hold-30', score: 0.3 }], threshold: 0.8 })
+  // A trained retriever's hits and threshold are used as given; below its threshold it
+  // answers only when word matching is sure of the same entry (here it is not).
+  const unsure = composeReply('thanh toán sao', { intent: 'booking_payment' }, 'vi', { hits: [{ id: 'pay-hold-30', score: 0.4 }, { id: 'pay-methods', score: 0.3 }], threshold: 0.8 })
   assert.equal(unsure.faq, null)
-  assert.deepEqual(unsure.related.map((r) => r.id), ['pay-methods', 'pay-hold-30'])
+  assert.deepEqual(unsure.related.map((r) => r.id), ['pay-hold-30', 'pay-methods'])
+  const agreed = composeReply('thanh toán sao', { intent: 'booking_payment' }, 'vi', { hits: [{ id: 'pay-methods', score: 0.4 }], threshold: 0.8 })
+  assert.equal(agreed.faq, 'pay-methods')
   // Trip requests and computed answers never come from the FAQ.
   assert.equal(composeReply('lên lịch 2 ngày Huế', { intent: 'plan_trip' }).action.type, 'plan')
   assert.equal(composeReply('chi phí bao nhiêu', { intent: 'estimate_cost' }).faq, null)
   assert.equal(faqReply('refund-policy', 'en').intent, 'booking_cancel_refund')
   assert.equal(faqReply('nope'), null)
+})
+
+test('"chưa thấy" is not a request to swap a place: without accents it reads "thay" and "chùa"', () => {
+  for (const q of ['Chuyển khoản rồi mà chưa thấy xác nhận?', 'chuyen khoan roi ma chua thay xac nhan', 'đã chuyển tiền nhưng chưa thấy đơn đâu', 'chuyển tiền rồi chưa thấy xác nhận']) {
+    assert.equal(ruleIntent(q).intent, 'booking_payment', q)
+  }
+  for (const q of ['đổi quán khác giúp mình', 'doi quan khac', 'bỏ chùa ngày 2', 'thay khách sạn khác', 'thêm taxi từ sân bay', 'đổi sang đi taxi thay vì xe máy']) {
+    assert.equal(ruleIntent(q).intent, 'modify_plan', q)
+  }
 })

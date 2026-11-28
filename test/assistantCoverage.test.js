@@ -80,7 +80,10 @@ const VI = [
   // Account and settings
   ['quên mật khẩu', 'account', 'account-signin'],
   ['đăng ký tài khoản', 'account', 'account-signin'],
-  ['đổi mật khẩu', 'account', 'account-signin'],
+  ['đổi mật khẩu', 'account', 'account-password'],
+  ['đổi ảnh đại diện ở đâu', 'account', 'account-avatar'],
+  ['sửa thông tin cá nhân', 'account', 'account-profile'],
+  ['web này dùng thế nào', 'greeting', null],
   ['xoá tài khoản của tôi', 'account', 'account-delete'],
   ['trang tài khoản ở đâu', 'account', 'account-page'],
   ['thông báo ở đâu', 'booking_status', 'status-notifications'],

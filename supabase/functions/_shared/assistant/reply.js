@@ -37,7 +37,14 @@ export function composeReply(message, reading, lang = 'vi', { hits = null, thres
   const intent = intentById(reading.intent)
   const found = NOT_FAQ.has(intent.id) ? [] : (hits ?? faqRetrieve(withoutCity(message), { top: 3 })).filter((h) => faqById(h.id))
   const best = found[0]
-  const direct = best && best.score >= threshold ? faqById(best.id) : null
+  let direct = best && best.score >= threshold ? faqById(best.id) : null
+  // An unsure trained retriever still answers when word matching is sure of the same entry.
+  // Held-out faq_test (2026-11-27): 17.8% → 28.0% answered outright, still 100% right;
+  // taking words whenever the retriever is unsure was 90% right, so it needs agreement.
+  if (!direct && best && hits) {
+    const words = faqRetrieve(withoutCity(message), { top: 1 })[0]
+    if (words?.id === best.id && words.score >= WORDS_DIRECT) direct = faqById(best.id)
+  }
   const related = found.filter((h) => h.id !== direct?.id && h.score >= RELATED_MIN).slice(0, 2)
     .map((h) => ({ id: h.id, question: faqById(h.id).q[0] }))
 

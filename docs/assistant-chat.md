@@ -140,3 +140,60 @@ before `assistant` is redeployed; server telemetry only follows after deployment
 Payment answers add a note from the live SePay/VNPay status, so test mode and closed
 payment are stated. The new FAQ entries are not in the retriever's training data until
 the dataset is regenerated and the model retrained.
+
+## Train trên Colab, dự phòng bằng DeepSeek (25/11/2026)
+
+Thứ tự trả lời của trợ lý:
+
+1. **Đọc ý định và thông tin trong câu**: mô hình PhoBERT train trên Colab (`ASSISTANT_MODEL_URL`), nếu chưa bật hoặc lỗi thì dùng bộ luật `rules.js`. Bước này không gọi DeepSeek: luật chạy ngay, miễn phí, và đã có bộ test 95 câu.
+2. **Tìm câu trả lời FAQ**: bộ tìm kiếm train trên Colab, nếu không có thì so khớp từ.
+3. **Tính toán bằng dữ liệu thật** (tìm quán, thời tiết, chi phí, giờ mở cửa, đơn): không bao giờ đưa qua mô hình sinh.
+4. **Diễn đạt lại câu trả lời FAQ** (và phân tích quán): mô hình LoRA train trên Colab (`ASSISTANT_GENERATOR_URL`) → **DeepSeek** (`DEEPSEEK_API_KEY`) → Anthropic nếu có cấu hình → giữ nguyên câu trả lời có sẵn. Câu từ mô hình bị bỏ nếu chứa link, bị cắt giữa chừng, hoặc (với mô hình tự train) làm đổi con số.
+
+Chuẩn bị đợt train mới:
+
+```bash
+node scripts/generate-assistant-dataset.js && node scripts/eval-assistant.js && node scripts/generate-faq-dataset.js && node scripts/generate-assistant-sft.js && node scripts/package-assistant-colab.js
+python scripts/package-assistant-generator.py
+node scripts/write-assistant-full-notebook.cjs
+```
+
+Tải `ml/notebooks/train_foodtrip_full.ipynb` lên Colab (GPU T4), upload `ml/foodtrip-assistant-colab.zip` và `ml/foodtrip-generator-colab.zip`, chạy hết. Colab không chạy liên tục, nên mô hình sau khi train phải đưa lên Hugging Face Space (`ml/assistant/space`, `ml/assistant/generator-space`) rồi đặt secret:
+
+```bash
+npx supabase secrets set ASSISTANT_MODEL_URL=... ASSISTANT_MODEL_TOKEN=... ASSISTANT_GENERATOR_URL=... ASSISTANT_GENERATOR_TOKEN=...
+npx supabase secrets set DEEPSEEK_API_KEY=...
+npx supabase functions deploy assistant
+```
+
+Kiểm thử: `node --test test/assistantDeepseek.test.js` (gọi DeepSeek giả lập, không tốn phí).
+
+## Mô hình chạy trên Render (27/11/2026)
+
+Hugging Face không còn cho tài khoản miễn phí chạy Space Docker (lỗi 402). Vì vậy mô hình chạy trên **Render, gói Free** tại `https://foodtrip-assistant.onrender.com`. Mã dịch vụ ở kho công khai `Hieutrinh04/foodtrip-assistant-service`, được dựng từ `ml/assistant/render` bằng `node scripts/prepare-assistant-render.js`.
+
+- **Mô hình nén int8 cho vừa 512 MB RAM:**
+  - Đọc ý định (luật trước): 97,1% / 98,4%, bản đầy đủ là 97,9% / 98,4%.
+  - Bộ tìm FAQ, top-1: 73,8%, bản đầy đủ là 78,6%; so khớp từ chỉ đạt 48,5%.
+  - Dịch vụ dùng khoảng 450 MB RAM.
+- **Cách kết hợp** (`_shared/assistant/combine.js`): luật quyết định trước. Mô hình chỉ thay khi luật < 0,7 và mô hình ≥ 0,8. Câu tìm quán luôn theo luật.
+- **Token:** Supabase giữ `ASSISTANT_MODEL_URL` và `ASSISTANT_MODEL_TOKEN`. Dịch vụ chỉ lưu SHA-256 của token (`token.sha256`), nên kho công khai không chứa bí mật.
+- **Khi dịch vụ ngủ:** gói Free ngủ sau 15 phút không dùng và mất khoảng 1 phút để thức. Trong lúc đó trợ lý trả lời bằng luật (chờ tối đa 6 giây).
+- **Cập nhật mô hình:**
+  1. Train lại trên Colab và lưu bundle vào Drive.
+  2. Nén int8 (per-channel cho bộ tìm FAQ).
+  3. Chạy `prepare-assistant-render.js`.
+  4. Tạo release mới trên kho dịch vụ và đẩy `models.url` / `models.sha256`. Render tự deploy.
+
+## Gemini trong các phần AI của web (27/11/2026)
+
+`GEMINI_API_KEY` có thể chứa tối đa 5 key, cách nhau bằng dấu phẩy. Khi một key hết hạn mức, bị thu hồi hoặc không hợp lệ, hệ thống tự chuyển sang key kế tiếp.
+
+| Phần | AI làm gì | Kiểm soát |
+|---|---|---|
+| Chat trợ lý (`assistant`) | Viết lại câu trả lời FAQ cho tự nhiên. | RAG gồm: mục FAQ đã chọn, các kết quả của bộ tìm FAQ đã train, và câu trả lời của các nhóm câu hỏi liên quan. Câu tính toán (tìm quán, lịch trình, chi phí, thời tiết, đơn) không gửi cho AI. Câu trả lời có link hoặc bị cắt giữa chừng thì bỏ. |
+| "Điền tự động" (`parse-trip-request`) | Đọc mô tả chuyến đi thành các ô của trang lên lịch, ở chế độ JSON, dựa trên thành phố và quán FoodTrip có sẵn. | Từng ô được kiểm tra: chỉ nhận mã có trong danh sách gửi đi, số nằm trong khoảng hợp lệ, phương tiện và sở thích thuộc danh sách có sẵn. Ô nào AI bỏ trống thì lấy từ phần đọc bằng mẫu. Số tiền nêu trần là của mỗi người; chỉ khi nói "cả nhóm" mới chia. Trang hiện cho người dùng thấy AI đã hiểu những gì. |
+| Phân tích quán (`assistant`, `placeAssessment`) | Viết nhận xét từ điểm đánh giá và các bình luận thật. | Không bịa giá, giờ mở cửa hay thông tin còn thiếu. |
+| Chia sẻ quán từ video (`detect-place`) | Chỉ dùng khi luật, thẻ vị trí và danh sách quán đã biết đều không tìm ra gì: đọc caption, lời nói và bình luận của chủ video để tìm tên quán. | Chỉ giữ tên viết nguyên văn trong chính nội dung video. Tìm trên bản đồ tối đa 2 lượt. Người chia sẻ vẫn phải xác nhận. |
+
+Không dùng AI cho các phần: xếp lịch trình (thuật toán dựa trên dữ liệu thật), giá, đặt phòng, thanh toán, hoàn tiền.

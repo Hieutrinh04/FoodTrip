@@ -8,6 +8,7 @@ Both POSTs need  Authorization: Bearer <ASSISTANT_TOKEN>. Only FoodTrip's Edge
 Function `assistant` calls them. The models read the message and find the
 closest FAQ entry; the answer itself is FoodTrip's text, not generated here.
 """
+import hashlib
 import hmac
 import os
 import time
@@ -18,9 +19,13 @@ from pydantic import BaseModel, Field
 
 from assistant_infer import Assistant, Retriever
 
+# Either the token itself (a host secret, e.g. on a Hugging Face Space) or only its
+# SHA-256 (a file in the image, for hosts deployed from a public repo: the hash of a
+# long random token reveals nothing, and no secret has to be typed into the host).
 TOKEN = os.environ.get('ASSISTANT_TOKEN', '')
-if not TOKEN:
-    raise SystemExit('Set the ASSISTANT_TOKEN secret in the Space settings')
+TOKEN_SHA256 = os.environ.get('ASSISTANT_TOKEN_SHA256', '') or (Path('token.sha256').read_text().strip() if Path('token.sha256').exists() else '')
+if not TOKEN and len(TOKEN_SHA256) != 64:
+    raise SystemExit('Set the ASSISTANT_TOKEN secret (or ship token.sha256)')
 
 model = Assistant('model')
 # The answer retriever is optional: a Space can serve the intent model alone.
@@ -33,7 +38,9 @@ class Message(BaseModel):
 
 
 def authorise(header):
-    if not hmac.compare_digest(header.removeprefix('Bearer ').strip(), TOKEN):
+    given = header.removeprefix('Bearer ').strip()
+    ok = hmac.compare_digest(given, TOKEN) if TOKEN else hmac.compare_digest(hashlib.sha256(given.encode()).hexdigest(), TOKEN_SHA256)
+    if not given or not ok:
         raise HTTPException(status_code=401, detail='unauthorized')
 
 
