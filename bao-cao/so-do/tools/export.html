@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><title>Xuất sơ đồ draw.io</title>
+<style>body{font:14px sans-serif;margin:12px}iframe{width:100%;height:80vh;border:1px solid #ccc}#log{white-space:pre-wrap}</style></head>
+<body>
+<p><button id="all">Xuất tất cả</button> <input id="one" placeholder="tên file .drawio"> <button id="go">Mở/xuất một file</button></p>
+<div id="log"></div>
+<iframe id="dio" src="https://embed.diagrams.net/?embed=1&proto=json&spin=1&ui=min&noSaveBtn=1&noExitBtn=1"></iframe>
+<script>
+const dio = document.getElementById('dio'), log = (m) => { document.getElementById('log').textContent += m + '\n' }
+let ready = false, waiters = []
+window.addEventListener('message', (e) => {
+  if (e.source !== dio.contentWindow || typeof e.data !== 'string') return
+  const msg = JSON.parse(e.data)
+  if (msg.event === 'init') { ready = true; log('draw.io sẵn sàng') }
+  const w = waiters.find((x) => x.event === msg.event); if (w) { waiters = waiters.filter((x) => x !== w); w.resolve(msg) }
+})
+const send = (o) => dio.contentWindow.postMessage(JSON.stringify(o), '*')
+const wait = (event) => new Promise((resolve) => waiters.push({ event, resolve }))
+async function exportOne(name) {
+  while (!ready) await new Promise((r) => setTimeout(r, 200))
+  const xml = await (await fetch('/file?name=' + encodeURIComponent(name))).text()
+  send({ action: 'load', xml, autosave: 0 }); await wait('load')
+  send({ action: 'export', format: 'png', scale: 2, border: 16, background: '#ffffff', shadow: false })
+  const res = await wait('export')
+  await fetch('/save?name=' + encodeURIComponent(name), { method: 'POST', body: res.data })
+  log('đã xuất ' + name); return name
+}
+window.exportOne = exportOne
+window.exportAll = async () => { const files = await (await fetch('/list')).json(); for (const f of files) await exportOne(f); log('XONG ' + files.length); return files.length }
+document.getElementById('all').onclick = () => exportAll()
+document.getElementById('go').onclick = () => exportOne(document.getElementById('one').value)
+</script></body></html>
