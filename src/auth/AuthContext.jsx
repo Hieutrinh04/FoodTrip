@@ -1,14 +1,30 @@
 /* oxlint-disable react/only-export-components -- provider and its hook intentionally share one private context */
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
-import { supabase, hasSupabase } from '../lib/supabaseClient.js'
+import { supabase, hasSupabase, supabaseConfig } from '../lib/supabaseClient.js'
+import { enabledProviders, registerWithEmail, resendConfirmation, signInWithProvider } from '../lib/authEmail.js'
+import { AVATAR_BUCKET, avatarOf, ownAvatarPath, squareAvatar } from '../lib/avatar.js'
 
 const AuthContext = createContext(null)
+
+function emailContext() {
+  let storage
+  try { storage = window.localStorage } catch { /* Account email still works without return-page storage. */ }
+  return { origin: window.location.origin, returnTo: window.location.pathname + window.location.search, storage }
+}
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(hasSupabase)
   const [recovery, setRecovery] = useState(false)
   const [authError, setAuthError] = useState(false)
+  // Google / Facebook sign-in is offered only when the project has turned it on.
+  const [providers, setProviders] = useState({ google: false, facebook: false, known: false })
+  useEffect(() => {
+    if (!hasSupabase) return undefined
+    let active = true
+    enabledProviders(supabaseConfig.url, supabaseConfig.anonKey).then((result) => { if (active) setProviders(result) })
+    return () => { active = false }
+  }, [])
 
   useEffect(() => {
     if (!hasSupabase) return
@@ -40,15 +56,20 @@ export function AuthProvider({ children }) {
       recovery,
       authError,
       hasAuth: hasSupabase,
-      async signUp(email, password) {
-        if (!hasSupabase) return { error: 'no-supabase' }
-        const { data, error } = await supabase.auth.signUp({ email, password })
-        return { error: error?.message ?? null, signedIn: Boolean(data.session) }
+      providers,
+      async signInWith(provider) {
+        return signInWithProvider(supabase?.auth, provider, emailContext())
+      },
+      async signUp(email, password, { displayName = '' } = {}) {
+        return registerWithEmail(supabase?.auth, { email, password, displayName, ...emailContext() })
+      },
+      async resendVerification(email) {
+        return resendConfirmation(supabase?.auth, { email, ...emailContext() })
       },
       async signIn(email, password) {
         if (!hasSupabase) return { error: 'no-supabase' }
         const { error } = await supabase.auth.signInWithPassword({ email, password })
-        return { error: error?.message ?? null }
+        return { error: error?.code || error?.message || null }
       },
       async signOut() {
         if (!hasSupabase) return
@@ -65,8 +86,75 @@ export function AuthProvider({ children }) {
         if (!error) setRecovery(false)
         return { error: error?.message ?? null }
       },
+      // The signed-in person's own details. Supabase emits USER_UPDATED, which
+      // refreshes `user` above; the returned user is applied at once as well.
+      async updateProfile(data) {
+        if (!hasSupabase || !user) return { error: 'auth-required' }
+        const { data: result, error } = await supabase.auth.updateUser({ data })
+        if (!error && result?.user) setUser(result.user)
+        return { error: error?.code || error?.message || null }
+      },
+      // Supabase sends a confirmation link; the address changes only once it is opened.
+      async changeEmail(email) {
+        if (!hasSupabase || !user) return { error: 'auth-required' }
+        const { error } = await supabase.auth.updateUser({ email: email.trim() }, { emailRedirectTo: `${window.location.origin}/account` })
+        return { error: error?.code || error?.message || null }
+      },
+      async changePassword(password) {
+        if (!hasSupabase || !user) return { error: 'auth-required' }
+        const { error } = await supabase.auth.updateUser({ password })
+        return { error: error?.code || error?.message || null }
+      },
+      // A new photo replaces the old one; the old file is removed only after
+      // the account points at the new one, so a failure never leaves no photo.
+      async uploadAvatar(file) {
+        if (!hasSupabase || !user) return { error: 'auth-required' }
+        try {
+          const { blob, ext } = await squareAvatar(file)
+          const path = `${user.id}/avatar-${Date.now()}.${ext}`
+          const up = await supabase.storage.from(AVATAR_BUCKET).upload(path, blob, { contentType: blob.type, cacheControl: '31536000' })
+          if (up.error) return { error: 'upload-failed' }
+          const url = supabase.storage.from(AVATAR_BUCKET).getPublicUrl(path).data.publicUrl
+          const previous = ownAvatarPath(avatarOf(user), user.id)
+          const { data: result, error } = await supabase.auth.updateUser({ data: { avatar_url: url } })
+          if (error) { await supabase.storage.from(AVATAR_BUCKET).remove([path]); return { error: error.code || error.message } }
+          if (result?.user) setUser(result.user)
+          if (previous) await supabase.storage.from(AVATAR_BUCKET).remove([previous])
+          return { error: null }
+        } catch {
+          return { error: 'avatar-read' }
+        }
+      },
+      async removeAvatar() {
+        if (!hasSupabase || !user) return { error: 'auth-required' }
+        const previous = ownAvatarPath(avatarOf(user), user.id)
+        const { data: result, error } = await supabase.auth.updateUser({ data: { avatar_url: null, picture: null } })
+        if (error) return { error: error.code || error.message }
+        if (result?.user) setUser(result.user)
+        if (previous) await supabase.storage.from(AVATAR_BUCKET).remove([previous])
+        return { error: null }
+      },
+      // Reasons the account cannot be deleted yet (codes), or [] when it can.
+      async accountDeletionBlockers() {
+        if (!hasSupabase || !user) return { error: 'auth-required', blockers: [] }
+        const { data, error } = await supabase.rpc('account_deletion_blockers')
+        return { error: error ? 'check-failed' : null, blockers: data ?? [] }
+      },
+      async deleteAccount(confirmEmail) {
+        if (!hasSupabase || !user) return { error: 'auth-required' }
+        const { error } = await supabase.functions.invoke('delete-account', { body: { confirmEmail } })
+        if (error) {
+          let body = {}
+          try { body = await error.context?.json?.() ?? {} } catch { /* not JSON */ }
+          return { error: body.error ?? 'delete-failed', blockers: body.blockers ?? [] }
+        }
+        // The user no longer exists on the server: only the local session is left to clear.
+        await supabase.auth.signOut({ scope: 'local' }).catch(() => {})
+        setUser(null)
+        return { error: null }
+      },
     }),
-    [user, loading, recovery, authError],
+    [user, loading, recovery, authError, providers],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

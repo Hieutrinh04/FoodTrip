@@ -36,7 +36,7 @@ export default function PasswordRecovery({ reset = false }) {
   return <section className="mx-auto max-w-lg px-5 py-16"><div className="rounded-2xl border border-line bg-surface p-6 shadow-soft">
     <span className="eyebrow">FoodTrip · {lang === 'en' ? 'Account' : 'Tài khoản'}</span>
     <h1 className="my-4 text-3xl font-bold">{reset ? c.reset : c.forgot}</h1>
-    {done ? <p role="status" className="text-herb">{reset ? c.saved : c.sent}</p>
+    {done ? <><p role="status" className="text-herb">{reset ? c.saved : c.sent}</p>{reset && <Link to="/account" className="mt-5 inline-flex rounded-full bg-chili px-5 py-3 font-semibold text-chili-ink">{lang === 'en' ? 'Continue to my account' : 'Tiếp tục vào tài khoản'}</Link>}</>
       : reset && loading ? <p role="status">{c.loading}</p>
       : reset && !recovery ? <p role="alert">{c.invalid}</p>
       : <form onSubmit={submit} className="space-y-4"><fieldset disabled={busy} className="space-y-4">
