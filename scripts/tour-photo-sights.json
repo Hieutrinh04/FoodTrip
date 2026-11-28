@@ -1,0 +1,727 @@
+{
+  "_note": "Sights the demo tours visit -> a Wikimedia Commons search. Used by scripts/fetch-tour-photos.mjs (photos) and scripts/tour-photo-galleries.mjs (which tour gets which). 'match' are folded title words that pick the sight for a tour.",
+  "sights": [
+    {
+      "key": "condao-prison",
+      "city": "Côn Đảo",
+      "query": "Con Dao prison",
+      "match": [
+        "di tich",
+        "con dao"
+      ]
+    },
+    {
+      "key": "condao-beach",
+      "city": "Côn Đảo",
+      "query": "Côn Đảo beach",
+      "match": [
+        "bien",
+        "hon bay canh",
+        "rua bien"
+      ]
+    },
+    {
+      "key": "condao-turtle",
+      "city": "Côn Đảo",
+      "query": "Côn Đảo National Park",
+      "match": [
+        "rua bien"
+      ]
+    },
+    {
+      "key": "phuyen-muidien",
+      "city": "Phú Yên",
+      "query": "Mũi Điện Phú Yên",
+      "match": [
+        "mui dien"
+      ]
+    },
+    {
+      "key": "phuyen-ganhdadia",
+      "city": "Phú Yên",
+      "query": "Gành Đá Đĩa",
+      "match": [
+        "ganh da dia",
+        "phu yen"
+      ]
+    },
+    {
+      "key": "phuyen-coast",
+      "city": "Phú Yên",
+      "query": "Tuy Hòa Phú Yên",
+      "match": [
+        "xu hoa vang",
+        "phu yen"
+      ]
+    },
+    {
+      "key": "muine-dunes",
+      "city": "Phan Thiết",
+      "query": "Mũi Né sand dunes",
+      "match": [
+        "doi cat",
+        "bau trang",
+        "mui ne"
+      ]
+    },
+    {
+      "key": "muine-fishing",
+      "city": "Phan Thiết",
+      "query": "Mui Ne fishing village boats",
+      "match": [
+        "lang chai",
+        "hai san"
+      ]
+    },
+    {
+      "key": "muine-fairystream",
+      "city": "Phan Thiết",
+      "query": "Fairy Stream Mui Ne",
+      "match": [
+        "suoi tien"
+      ]
+    },
+    {
+      "key": "danang-sontra",
+      "city": "Đà Nẵng",
+      "query": "Sơn Trà Linh Ứng pagoda",
+      "match": [
+        "son tra"
+      ]
+    },
+    {
+      "key": "danang-bana",
+      "city": "Đà Nẵng",
+      "query": "Golden Bridge Bà Nà Hills",
+      "match": [
+        "ba na"
+      ]
+    },
+    {
+      "key": "danang-dragon",
+      "city": "Đà Nẵng",
+      "query": "Dragon Bridge Da Nang night",
+      "match": [
+        "dem",
+        "cau rong",
+        "da nang"
+      ]
+    },
+    {
+      "key": "danang-miquang",
+      "city": "Đà Nẵng",
+      "query": "Mì Quảng",
+      "match": [
+        "mi quang",
+        "food tour"
+      ]
+    },
+    {
+      "key": "cantho-cairang",
+      "city": "Cần Thơ",
+      "query": "Cái Răng floating market",
+      "match": [
+        "cai rang",
+        "cho noi"
+      ]
+    },
+    {
+      "key": "cantho-orchard",
+      "city": "Cần Thơ",
+      "query": "Mekong Delta fruit orchard",
+      "match": [
+        "miet vuon",
+        "phong dien",
+        "ben tre"
+      ]
+    },
+    {
+      "key": "mekong-boat",
+      "city": "Cần Thơ",
+      "query": "Ben Tre coconut",
+      "match": [
+        "mien tay",
+        "my tho",
+        "ben tre"
+      ]
+    },
+    {
+      "key": "chaudoc-trasu",
+      "city": "Châu Đốc",
+      "query": "Trà Sư cajuput forest",
+      "match": [
+        "tra su",
+        "rung tram"
+      ]
+    },
+    {
+      "key": "chaudoc-nuisam",
+      "city": "Châu Đốc",
+      "query": "Núi Sam Châu Đốc",
+      "match": [
+        "nui sam"
+      ]
+    },
+    {
+      "key": "chaudoc-cham",
+      "city": "Châu Đốc",
+      "query": "Cham mosque Chau Doc",
+      "match": [
+        "lang cham"
+      ]
+    },
+    {
+      "key": "hagiang-mapileng",
+      "city": "Hà Giang",
+      "query": "Mã Pí Lèng pass",
+      "match": [
+        "ma pi leng",
+        "cung duong"
+      ]
+    },
+    {
+      "key": "hagiang-dongvan",
+      "city": "Hà Giang",
+      "query": "Đồng Văn market",
+      "match": [
+        "dong van",
+        "cho phien"
+      ]
+    },
+    {
+      "key": "hagiang-lungcu",
+      "city": "Hà Giang",
+      "query": "Lũng Cú flag tower",
+      "match": [
+        "lung cu"
+      ]
+    },
+    {
+      "key": "sapa-fansipan",
+      "city": "Sa Pa",
+      "query": "Fansipan summit",
+      "match": [
+        "fansipan"
+      ]
+    },
+    {
+      "key": "sapa-terraces",
+      "city": "Sa Pa",
+      "query": "Sa Pa rice terraces Lao Chai",
+      "match": [
+        "lao chai",
+        "ta van",
+        "trek"
+      ]
+    },
+    {
+      "key": "sapa-catcat",
+      "city": "Sa Pa",
+      "query": "Cat Cat village Sa Pa",
+      "match": [
+        "cat cat"
+      ]
+    },
+    {
+      "key": "sapa-bacha",
+      "city": "Sa Pa",
+      "query": "Bắc Hà market",
+      "match": [
+        "bac ha",
+        "cho phien"
+      ]
+    },
+    {
+      "key": "halong-bay",
+      "city": "Hạ Long",
+      "query": "Hạ Long Bay karst",
+      "match": [
+        "ha long",
+        "vinh"
+      ]
+    },
+    {
+      "key": "halong-lanha",
+      "city": "Hạ Long",
+      "query": "Lan Ha Bay",
+      "match": [
+        "lan ha",
+        "cat ba",
+        "du thuyen"
+      ]
+    },
+    {
+      "key": "halong-cruise",
+      "city": "Hạ Long",
+      "query": "Ha Long Bay junk boat",
+      "match": [
+        "du thuyen",
+        "ha long"
+      ]
+    },
+    {
+      "key": "vungtau-lighthouse",
+      "city": "Vũng Tàu",
+      "query": "Vũng Tàu lighthouse",
+      "match": [
+        "hai dang"
+      ]
+    },
+    {
+      "key": "vungtau-christ",
+      "city": "Vũng Tàu",
+      "query": "Christ of Vũng Tàu",
+      "match": [
+        "vung tau"
+      ]
+    },
+    {
+      "key": "vungtau-beach",
+      "city": "Vũng Tàu",
+      "query": "Vũng Tàu beach",
+      "match": [
+        "long hai",
+        "vung tau"
+      ]
+    },
+    {
+      "key": "vungtau-banhkhot",
+      "city": "Vũng Tàu",
+      "query": "Bánh khọt",
+      "match": [
+        "banh khot"
+      ]
+    },
+    {
+      "key": "hcmc-cholon",
+      "city": "TP. Hồ Chí Minh",
+      "query": "Chợ Lớn pagoda Thiên Hậu",
+      "match": [
+        "cho lon",
+        "chua"
+      ]
+    },
+    {
+      "key": "hcmc-night",
+      "city": "TP. Hồ Chí Minh",
+      "query": "Ho Chi Minh City night skyline",
+      "match": [
+        "ve dem",
+        "xe may",
+        "sai gon"
+      ]
+    },
+    {
+      "key": "hcmc-benthanh",
+      "city": "TP. Hồ Chí Minh",
+      "query": "Bến Thành market",
+      "match": [
+        "sai gon",
+        "ben thanh"
+      ]
+    },
+    {
+      "key": "hue-citadel",
+      "city": "Huế",
+      "query": "Imperial City Huế",
+      "match": [
+        "cung dinh",
+        "hue"
+      ]
+    },
+    {
+      "key": "hue-tuduc",
+      "city": "Huế",
+      "query": "Tomb of Tự Đức",
+      "match": [
+        "tu duc",
+        "lang"
+      ]
+    },
+    {
+      "key": "hue-dragonboat",
+      "city": "Huế",
+      "query": "Perfume River dragon boat Hue",
+      "match": [
+        "thuyen rong",
+        "song huong",
+        "huong giang"
+      ]
+    },
+    {
+      "key": "hue-bunbo",
+      "city": "Huế",
+      "query": "Bún bò Huế",
+      "match": [
+        "am thuc",
+        "via he"
+      ]
+    },
+    {
+      "key": "haiphong-catba",
+      "city": "Hải Phòng",
+      "query": "Cát Bà island",
+      "match": [
+        "cat ba"
+      ]
+    },
+    {
+      "key": "haiphong-city",
+      "city": "Hải Phòng",
+      "query": "Hai Phong opera house",
+      "match": [
+        "hai phong"
+      ]
+    },
+    {
+      "key": "haiphong-banhdacua",
+      "city": "Hải Phòng",
+      "query": "Bánh đa cua Hải Phòng",
+      "match": [
+        "banh da cua",
+        "an vat"
+      ]
+    },
+    {
+      "key": "quangbinh-phongnha",
+      "city": "Quảng Bình",
+      "query": "Phong Nha cave",
+      "match": [
+        "phong nha",
+        "dong"
+      ]
+    },
+    {
+      "key": "quangbinh-thienduong",
+      "city": "Quảng Bình",
+      "query": "Paradise Cave Quang Binh",
+      "match": [
+        "thien duong"
+      ]
+    },
+    {
+      "key": "quangbinh-son",
+      "city": "Quảng Bình",
+      "query": "Son River Quang Binh",
+      "match": [
+        "song son",
+        "thuyen"
+      ]
+    },
+    {
+      "key": "quangbinh-nhatle",
+      "city": "Quảng Bình",
+      "query": "Nhat Le beach",
+      "match": [
+        "nhat le",
+        "bien"
+      ]
+    },
+    {
+      "key": "ninhbinh-trangan",
+      "city": "Ninh Bình",
+      "query": "Tràng An boat",
+      "match": [
+        "trang an"
+      ]
+    },
+    {
+      "key": "ninhbinh-hangmua",
+      "city": "Ninh Bình",
+      "query": "Hang Múa viewpoint",
+      "match": [
+        "hang mua"
+      ]
+    },
+    {
+      "key": "ninhbinh-baidinh",
+      "city": "Ninh Bình",
+      "query": "Bái Đính temple",
+      "match": [
+        "bai dinh"
+      ]
+    },
+    {
+      "key": "ninhbinh-tamcoc",
+      "city": "Ninh Bình",
+      "query": "Tam Cốc rice fields",
+      "match": [
+        "tam coc",
+        "dap xe"
+      ]
+    },
+    {
+      "key": "ninhbinh-hoalu",
+      "city": "Ninh Bình",
+      "query": "Hoa Lư ancient capital temple",
+      "match": [
+        "hoa lu",
+        "co do"
+      ]
+    },
+    {
+      "key": "hanoi-oldquarter",
+      "city": "Hà Nội",
+      "query": "Hanoi Old Quarter street",
+      "match": [
+        "pho co",
+        "food tour",
+        "old quarter"
+      ]
+    },
+    {
+      "key": "hanoi-westlake",
+      "city": "Hà Nội",
+      "query": "Trấn Quốc pagoda West Lake",
+      "match": [
+        "ho tay",
+        "tay ho"
+      ]
+    },
+    {
+      "key": "hanoi-longbien",
+      "city": "Hà Nội",
+      "query": "Long Biên bridge",
+      "match": [
+        "long bien"
+      ]
+    },
+    {
+      "key": "hanoi-hoankiem",
+      "city": "Hà Nội",
+      "query": "Hoàn Kiếm lake Huc bridge",
+      "match": [
+        "ha noi",
+        "ho guom",
+        "hoan kiem"
+      ]
+    },
+    {
+      "key": "quynhon-kyco",
+      "city": "Quy Nhơn",
+      "query": "Kỳ Co beach Quy Nhơn",
+      "match": [
+        "ky co"
+      ]
+    },
+    {
+      "key": "quynhon-eogio",
+      "city": "Quy Nhơn",
+      "query": "Eo Gió Quy Nhơn",
+      "match": [
+        "eo gio"
+      ]
+    },
+    {
+      "key": "quynhon-ghenhrang",
+      "city": "Quy Nhơn",
+      "query": "Ghềnh Ráng Quy Nhơn",
+      "match": [
+        "ghenh rang",
+        "quy nhon"
+      ]
+    },
+    {
+      "key": "coral-reef",
+      "city": "Phú Quốc",
+      "query": "Phu Quoc coral mountain",
+      "match": [
+        "san ho"
+      ]
+    },
+    {
+      "key": "dalat-langbiang",
+      "city": "Đà Lạt",
+      "query": "Langbiang mountain Da Lat",
+      "match": [
+        "langbiang"
+      ]
+    },
+    {
+      "key": "dalat-caudat",
+      "city": "Đà Lạt",
+      "query": "Cầu Đất tea plantation",
+      "match": [
+        "cau dat",
+        "doi che"
+      ]
+    },
+    {
+      "key": "dalat-datanla",
+      "city": "Đà Lạt",
+      "query": "Datanla waterfall",
+      "match": [
+        "datanla",
+        "thac"
+      ]
+    },
+    {
+      "key": "dalat-market",
+      "city": "Đà Lạt",
+      "query": "Da Lat night market",
+      "match": [
+        "cho am phu",
+        "an dem"
+      ]
+    },
+    {
+      "key": "dalat-strawberry",
+      "city": "Đà Lạt",
+      "query": "strawberry Đà Lạt",
+      "match": [
+        "vuon dau"
+      ]
+    },
+    {
+      "key": "hoian-oldtown",
+      "city": "Hội An",
+      "query": "Hội An ancient town lanterns",
+      "match": [
+        "hoi an",
+        "ve dem",
+        "an vat"
+      ]
+    },
+    {
+      "key": "hoian-culaocham",
+      "city": "Hội An",
+      "query": "Cù Lao Chàm island",
+      "match": [
+        "cu lao cham"
+      ]
+    },
+    {
+      "key": "hoian-traque",
+      "city": "Hội An",
+      "query": "Tra Que village Hoi An",
+      "match": [
+        "tra que",
+        "dap xe"
+      ]
+    },
+    {
+      "key": "hoian-basketboat",
+      "city": "Hội An",
+      "query": "Basket boat Cam Thanh Hoi An",
+      "match": [
+        "thung chai",
+        "bay mau"
+      ]
+    },
+    {
+      "key": "bmt-coffee",
+      "city": "Buôn Ma Thuột",
+      "query": "coffee Buon Ma Thuot",
+      "match": [
+        "ca phe",
+        "ray",
+        "rang xay"
+      ]
+    },
+    {
+      "key": "bmt-buondon",
+      "city": "Buôn Ma Thuột",
+      "query": "Buôn Đôn",
+      "match": [
+        "buon don"
+      ]
+    },
+    {
+      "key": "bmt-draynur",
+      "city": "Buôn Ma Thuột",
+      "query": "Dray Nur waterfall",
+      "match": [
+        "dray nur",
+        "thac"
+      ]
+    },
+    {
+      "key": "bmt-museum",
+      "city": "Buôn Ma Thuột",
+      "query": "World Coffee Museum Buon Ma Thuot",
+      "match": [
+        "bao tang"
+      ]
+    },
+    {
+      "key": "nhatrang-ponagar",
+      "city": "Nha Trang",
+      "query": "Po Nagar Cham towers",
+      "match": [
+        "ponagar"
+      ]
+    },
+    {
+      "key": "nhatrang-islands",
+      "city": "Nha Trang",
+      "query": "Nha Trang bay islands",
+      "match": [
+        "4 dao",
+        "hon mun",
+        "nha trang"
+      ]
+    },
+    {
+      "key": "nhatrang-beach",
+      "city": "Nha Trang",
+      "query": "Nha Trang beach",
+      "match": [
+        "nha trang",
+        "lang chai"
+      ]
+    },
+    {
+      "key": "nhatrang-mudbath",
+      "city": "Nha Trang",
+      "query": "Nha Trang Hon Chong",
+      "match": [
+        "tam bun",
+        "hon chong"
+      ]
+    },
+    {
+      "key": "phuquoc-southisland",
+      "city": "Phú Quốc",
+      "query": "An Thới islands Phú Quốc",
+      "match": [
+        "nam dao",
+        "san ho",
+        "cau ca"
+      ]
+    },
+    {
+      "key": "phuquoc-nightmarket",
+      "city": "Phú Quốc",
+      "query": "Phu Quoc night market Duong Dong",
+      "match": [
+        "cho dem",
+        "duong dong"
+      ]
+    },
+    {
+      "key": "phuquoc-fishsauce",
+      "city": "Phú Quốc",
+      "query": "Phu Quoc fish sauce factory",
+      "match": [
+        "nuoc mam",
+        "nha thung"
+      ]
+    },
+    {
+      "key": "phuquoc-pepper",
+      "city": "Phú Quốc",
+      "query": "pepper plantation Phu Quoc",
+      "match": [
+        "vuon tieu"
+      ]
+    },
+    {
+      "key": "phuquoc-beach",
+      "city": "Phú Quốc",
+      "query": "Sao beach Phu Quoc",
+      "match": [
+        "phu quoc"
+      ]
+    }
+  ]
+}
