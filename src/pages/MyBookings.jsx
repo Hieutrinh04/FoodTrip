@@ -185,6 +185,13 @@ function BookingsForAccount() {
                 <div className="flex items-center gap-1.5 text-md">
                   <Bed size={14} className="text-herb shrink-0" /> {b.room_name}
                 </div>
+                {/* The code the front desk asks for, and whose name the room is under. */}
+                {b.payment_code && (
+                  <div className="font-utility text-xs text-ink-muted">
+                    {lang === 'vi' ? 'Mã đặt phòng' : 'Booking code'}: <span className="font-bold tracking-wide text-ink">{b.payment_code}</span>
+                    {b.guest_name ? ` · ${b.guest_name}` : ''}
+                  </div>
+                )}
                 <div className="font-utility text-sm text-ink-faint">
                   {b.check_in} → {b.check_out} · {c.nights(b.nights)}
                 </div>

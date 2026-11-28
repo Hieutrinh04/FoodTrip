@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { ArrowSquareOut, CalendarBlank, Compass, MapPin, X } from '@phosphor-icons/react'
-import { tourRpc, tourError, tourMoney, tourDate, tourStatusLabel } from '../../lib/tours.js'
+import { ArrowSquareOut, CalendarBlank, Compass, MapPin, QrCode, X } from '@phosphor-icons/react'
+import { tourRpc, tourError, tourMoney, tourDate, tourStatusLabel, tourCanPay, tourCancelMode, tourPaymentLabel, cancelPaidTour, setTourRefundAccount } from '../../lib/tours.js'
 import { tourReviewable } from '../../lib/reviews.js'
 import ReviewForm from '../reviews/ReviewForm.jsx'
+import { partyLabel } from '../../lib/tourPricing.js'
 
 const STATUS_STYLE = {
   requested: 'bg-lantern/20 text-lantern',
@@ -15,7 +16,10 @@ const STATUS_STYLE = {
 const C = {
   vi: {
     title: 'Tour đã giữ chỗ',
-    hint: 'Trạng thái giữ chỗ, chưa phải xác nhận thanh toán — FoodTrip chưa thu tiền tour.',
+    hint: 'Bạn thanh toán sau khi đơn vị tour xác nhận chỗ. Tour đã thanh toán được hoàn đủ nếu đơn vị huỷ, hoặc nếu bạn huỷ trước giờ khởi hành ít nhất 48 giờ.',
+    pay: 'Thanh toán', payOffline: 'Đơn vị tour tự thu tiền — làm theo hướng dẫn của đơn vị.',
+    tooLate: 'Đã thanh toán và còn dưới 48 giờ: liên hệ đơn vị tour để huỷ.',
+    refundTitle: 'Tài khoản nhận hoàn tiền', bank: 'Ngân hàng', account: 'Số tài khoản', holder: 'Chủ tài khoản', sendRefund: 'Huỷ và nhận hoàn tiền', saveAccount: 'Lưu tài khoản', confirmPaidCancel: 'Huỷ tour đã thanh toán? Bạn được hoàn đủ tiền vào tài khoản đã nhập.', refundPending: 'Đang chờ hoàn tiền', needAccount: 'Nhập tài khoản để FoodTrip hoàn tiền cho bạn.', paidCancelNote: 'Khách huỷ tour đã thanh toán',
     empty: 'Chưa giữ chỗ tour nào. Tour được chọn ngay trong bước "Tour & trải nghiệm" khi tạo lịch trình.',
     plan: 'Tạo lịch trình',
     people: (n) => `${n} người`,
@@ -26,7 +30,10 @@ const C = {
   },
   en: {
     title: 'Reserved tours',
-    hint: "Reservation status, not payment — FoodTrip doesn't take payment for tours.",
+    hint: 'You pay once the operator confirms. A paid tour is refunded in full if the operator cancels, or if you cancel at least 48 hours before it starts.',
+    pay: 'Pay', payOffline: 'This operator takes payment itself — follow its instructions.',
+    tooLate: 'Paid and less than 48 hours to go: contact the operator to cancel.',
+    refundTitle: 'Refund account', bank: 'Bank', account: 'Account number', holder: 'Account holder', sendRefund: 'Cancel and get a refund', saveAccount: 'Save account', confirmPaidCancel: 'Cancel this paid tour? You get a full refund to the account entered.', refundPending: 'Refund pending', needAccount: 'Enter an account so FoodTrip can refund you.', paidCancelNote: 'Guest cancelled a paid tour',
     empty: 'No tour reservations yet. Tours are chosen in the "Tours & experiences" step when you plan a trip.',
     plan: 'Plan a trip',
     people: (n) => `${n} people`,
@@ -37,6 +44,33 @@ const C = {
   },
 }
 
+/** Bank, account and holder for a refund; the server validates them again. */
+function RefundAccountForm({ c, submitLabel, hint, onSubmit, onError }) {
+  const [acc, setAcc] = useState({ bank: '', account: '', holder: '' })
+  const [busy, setBusy] = useState(false)
+  const field = (key, label, extra = {}) => (
+    <label className="block text-2xs text-ink-muted">{label}
+      <input value={acc[key]} onChange={(e) => setAcc((a) => ({ ...a, [key]: e.target.value }))} required className="mt-0.5 w-full rounded-lg border border-line bg-paper px-2 py-1.5 text-sm text-ink" {...extra} />
+    </label>
+  )
+  async function submit(e) {
+    e.preventDefault()
+    if (busy) return
+    setBusy(true)
+    try { await onSubmit(acc) } catch (err) { onError(err) } finally { setBusy(false) }
+  }
+  return (
+    <form onSubmit={submit} className="space-y-1.5 rounded-lg border border-line bg-paper-2 p-3">
+      <div className="text-sm font-semibold">{c.refundTitle}</div>
+      {hint && <p className="text-2xs text-ink-muted">{hint}</p>}
+      {field('bank', c.bank, { minLength: 2 })}
+      {field('account', c.account, { inputMode: 'numeric', pattern: '[0-9]{6,20}' })}
+      {field('holder', c.holder, { minLength: 2 })}
+      <button type="submit" disabled={busy} className="rounded-full bg-chili px-4 py-1.5 font-utility text-2xs font-semibold text-chili-ink disabled:opacity-50">{submitLabel}</button>
+    </form>
+  )
+}
+
 /** The signed-in traveller's tour requests, inside "My bookings". */
 export default function MyTourReservations({ lang, reviews = new Map(), onReviewed }) {
   const c = C[lang]
@@ -44,6 +78,7 @@ export default function MyTourReservations({ lang, reviews = new Map(), onReview
   const [error, setError] = useState('')
   const [busyId, setBusyId] = useState(null)
   const [tick, setTick] = useState(0)
+  const [cancelling, setCancelling] = useState(null)
   const { hash } = useLocation()
 
   useEffect(() => {
@@ -98,7 +133,16 @@ export default function MyTourReservations({ lang, reviews = new Map(), onReview
               </div>
               <div className="flex items-center gap-1.5 text-sm text-ink-muted"><CalendarBlank size={14} className="shrink-0 text-herb" />{tourDate(r.starts_at, lang)}</div>
               <div className="flex items-start gap-1.5 text-sm text-ink-muted"><MapPin size={14} className="mt-0.5 shrink-0 text-chili" />{r.meeting_point}</div>
-              <div className="text-sm">{c.people(r.seats)} · <span className="font-bold tabular text-chili">{tourMoney(r.total_price)}</span></div>
+              <div className="text-sm">{partyLabel(r, (vi, en) => (lang === 'vi' ? vi : en))} · <span className="font-bold tabular text-chili">{tourMoney(r.total_price)}</span>
+                {r.status !== 'requested' && <span className={`ml-2 rounded-full px-2 py-0.5 font-utility text-micro font-semibold ${r.payment_status === 'paid' ? 'bg-herb/15 text-herb' : 'bg-paper-2 text-ink-muted'}`}>{tourPaymentLabel(r, lang)}</span>}
+              </div>
+              {tourCanPay(r) && (r.online_payment
+                ? <Link to={`/pay/tour/${r.id}`} className="inline-flex items-center gap-1.5 self-start rounded-full bg-chili px-4 py-2 font-utility text-sm font-semibold text-chili-ink shadow-soft"><QrCode size={14} />{c.pay} {tourMoney(r.total_price)}</Link>
+                : <p className="text-2xs text-ink-muted">{c.payOffline}</p>)}
+              {r.refund_status === 'pending' && !r.refund_account && (
+                <RefundAccountForm c={c} submitLabel={c.saveAccount} hint={c.needAccount}
+                  onSubmit={async (acc) => { await setTourRefundAccount(r.id, acc); setTick((n) => n + 1) }} onError={(e) => setError(tourError(e, lang))} />
+              )}
               {r.note && <p className="text-sm text-ink-muted">{r.note}</p>}
               {r.tour_snapshot && Object.keys(r.tour_snapshot).length > 0 && (
                 <details className="rounded-lg bg-paper-2 px-3 py-2 text-sm text-ink-muted">
@@ -116,7 +160,13 @@ export default function MyTourReservations({ lang, reviews = new Map(), onReview
                 <ReviewForm kind="tour" refId={r.id} review={reviews.get(r.id)} lang={lang} onSaved={onReviewed} />
               )}
               {r.tour_id && <Link to={`/tour/${r.tour_id}`} className="inline-flex items-center gap-1 self-start font-utility text-xs font-semibold text-chili hover:underline">{c.tourPage}<ArrowSquareOut size={12} /></Link>}
-              {['requested', 'confirmed'].includes(r.status) && new Date(r.starts_at) > new Date() && (
+              {tourCancelMode(r) === 'too-late' && <p className="mt-auto text-2xs text-ink-muted">{c.tooLate}</p>}
+              {tourCancelMode(r) === 'refund' && (cancelling === r.id
+                ? <RefundAccountForm c={c} submitLabel={c.sendRefund}
+                    onSubmit={async (acc) => { if (!window.confirm(c.confirmPaidCancel)) return; await cancelPaidTour(r.id, acc, c.paidCancelNote); setCancelling(null); setTick((n) => n + 1) }}
+                    onError={(e) => setError(tourError(e, lang))} />
+                : <button type="button" onClick={() => setCancelling(r.id)} className="mt-auto inline-flex items-center gap-1.5 self-start rounded-full border-[1.5px] border-line-strong px-4 py-2 font-utility text-sm font-semibold transition-colors hover:border-chili hover:text-chili"><X size={13} /> {c.cancel}</button>)}
+              {tourCancelMode(r) === 'free' && (
                 <button
                   type="button"
                   disabled={busyId === r.id}

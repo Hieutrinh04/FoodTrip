@@ -10,6 +10,8 @@ import { sepayConfig, sepayQrUrl } from '../_shared/sepay.ts'
  *                        accountName, qrUrl, booking } for the caller's own
  *                        pending booking; { status: 'paid' | 'cancelled' | … }
  *                        once it is no longer pending.
+ *   { reservationId }    → the same for a confirmed, unpaid tour reservation,
+ *                        with `tour` in place of `booking`.
  *
  * The amount and the transfer note come from the booking row, so what the QR
  * asks for is exactly what the webhook will check the transfer against.
@@ -42,6 +44,45 @@ Deno.serve(async (req) => {
   const { data: userData } = await admin.auth.getUser(token)
   const user = userData?.user
   if (!user) return jsonResponse({ error: 'auth-required' }, { status: 401 })
+
+  // A tour reservation, payable once the operator has confirmed it
+  // (supabase/migrations/20261119090000_tour_payments.sql).
+  if (body.reservationId) {
+    const { data: r, error: tourError } = await admin
+      .from('tour_reservations')
+      .select('id, user_id, status, seats, total_price, payment_status, payment_code, paid_at, tour_snapshot, departure_id, tour_departures(starts_at, tours(title, operator_id))')
+      .eq('id', String(body.reservationId))
+      .maybeSingle()
+    if (tourError || !r) return jsonResponse({ error: 'reservation-not-found' }, { status: 404 })
+    if (r.user_id !== user.id) return jsonResponse({ error: 'not-your-reservation' }, { status: 403 })
+    const dep = (r as Record<string, any>).tour_departures
+    const tour = {
+      id: r.id,
+      title: (r.tour_snapshot as Record<string, any> | null)?.title || dep?.tours?.title || '',
+      startsAt: dep?.starts_at ?? null,
+      seats: r.seats,
+      paidAt: r.paid_at,
+    }
+    if (r.payment_status !== 'unpaid') return jsonResponse({ status: r.payment_status, tour })
+    if (r.status !== 'confirmed') return jsonResponse({ status: 'not-confirmed', tour })
+    // Operators still collecting themselves (terms before version 3) are not paid through FoodTrip.
+    const operatorId = dep?.tours?.operator_id
+    const { data: online } = await admin.rpc('tour_collects_online', { p_operator: operatorId })
+    if (!online) return jsonResponse({ status: 'operator-collects', tour })
+    // The simulator only knows room bookings; a tour is never shown a fake QR.
+    if (mock) return jsonResponse({ status: 'mock-unsupported', tour })
+    const amount = Number(r.total_price)
+    return jsonResponse({
+      status: 'ok',
+      amount,
+      content: r.payment_code,
+      bank: config!.bank,
+      accountNumber: config!.accountNumber,
+      accountName: config!.accountName,
+      qrUrl: sepayQrUrl({ bank: config!.bank, accountNumber: config!.accountNumber, amount, content: r.payment_code }),
+      tour,
+    })
+  }
 
   const bookingId = String(body.bookingId ?? '')
   if (!bookingId) return jsonResponse({ error: 'missing-booking' }, { status: 400 })
