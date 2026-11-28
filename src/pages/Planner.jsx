@@ -10,6 +10,7 @@ import CategoryIcon from '../components/ui/CategoryIcon.jsx'
 import Chip from '../components/ui/Chip.jsx'
 import ItineraryTicket from '../components/ticket/ItineraryTicket.jsx'
 import HotelCard from '../components/booking/HotelCard.jsx'
+import { stayForTrip } from '../lib/bookingStay.js'
 import TripWeatherAdvice from '../components/planner/TripWeatherAdvice.jsx'
 import TourPicker from '../components/planner/TourPicker.jsx'
 import TourReservePanel from '../components/planner/TourReservePanel.jsx'
@@ -98,6 +99,7 @@ const C = {
     quickPlaceholder: 'vd: Lên lịch 3 ngày biển dưới 2 triệu, thích hải sản, đi xe máy…',
     quickSubmit: 'Điền tự động',
     quickParsing: 'Đang đọc yêu cầu của bạn…',
+    quickUnderstood: 'AI đã hiểu:', quickPerPerson: '/người', quickPeople: (n) => `${n} người`, quickMissing: 'Chưa nói rõ, đang để mặc định:', quickMissingNames: { duration: 'số ngày', people: 'số người', budget: 'ngân sách' },
     quickNoKey: 'Chưa đọc được mô tả chuyến đi — bạn chọn thông tin bên dưới nhé.',
     quickErrorText: 'Không đọc được yêu cầu, thử diễn đạt khác xem sao.',
     quickApplied: 'Đã điền tự động theo mô tả của bạn — kiểm tra lại bên dưới nhé!',
@@ -159,11 +161,27 @@ const C = {
     quickPlaceholder: 'e.g. Plan a 3-day beach trip under 2 million, love seafood, on a motorbike…',
     quickSubmit: 'Auto-fill',
     quickParsing: 'Reading your request…',
+    quickUnderstood: 'Understood:', quickPerPerson: '/person', quickPeople: (n) => `${n} ${n === 1 ? 'person' : 'people'}`, quickMissing: 'Not stated, left at the default:', quickMissingNames: { duration: 'days', people: 'people', budget: 'budget' },
     quickNoKey: 'Could not read your trip description — please choose the details below.',
     quickErrorText: "Couldn't parse that request — try rephrasing it.",
     quickApplied: 'Auto-filled from your description — double-check below!',
     quickAppliedLocal: 'Filled in from your description — double-check below!',
   },
+}
+
+function QuickNotice({ notice, c }) {
+  return (
+    <div className="mt-2.5 text-sm" role="status">
+      <p className="text-herb font-medium">{notice.text}</p>
+      {notice.items.length > 0 && (
+        <p className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          <span className="text-ink-muted">{c.quickUnderstood}</span>
+          {notice.items.map((item) => <span key={item} className="rounded-full border border-line-strong px-2.5 py-0.5 text-ink">{item}</span>)}
+        </p>
+      )}
+      {notice.missing.length > 0 && <p className="mt-1.5 text-ink-muted">{c.quickMissing} {notice.missing.join(', ')}.</p>}
+    </div>
+  )
 }
 
 function formatVnd(n) {
@@ -355,6 +373,21 @@ export default function Planner() {
     runQuickFill(quickText.trim())
   }
 
+  /** What the request was read as, shown after Điền tự động so the person can check it at a glance. */
+  function quickSummary(parsed) {
+    const city = parsed.cityId ? CITIES.find((ci) => ci.id === parsed.cityId) : null
+    const items = [
+      city ? (city.name?.[lang] ?? city.name) : parsed.destinationQuery,
+      parsed.duration && durationLabel(Math.min(14, Math.max(1, parsed.duration)), lang),
+      parsed.people && c.quickPeople(Math.min(8, Math.max(1, parsed.people))),
+      parsed.budgetPerPerson && formatVnd(Math.min(15000000, Math.max(500000, parsed.budgetPerPerson))) + c.quickPerPerson,
+      parsed.transport && TRANSPORT[parsed.transport]?.[lang],
+      ...(parsed.prefs ?? []).filter((t) => PREFERENCE_TAGS.includes(t)).map((t) => TAGS[t][lang]),
+    ].filter((v) => typeof v === 'string' && v)
+    const missing = [!parsed.duration && 'duration', !parsed.people && 'people', !parsed.budgetPerPerson && 'budget'].filter(Boolean).map((k) => c.quickMissingNames[k])
+    return { text: parsed.source === 'local' ? c.quickAppliedLocal : c.quickApplied, items, missing }
+  }
+
   async function runQuickFill(text) {
     if (!text) return
     setQuickStatus('parsing')
@@ -377,7 +410,7 @@ export default function Planner() {
       if (parsed.prefs?.length) setPrefs(parsed.prefs.filter((t) => PREFERENCE_TAGS.includes(t)))
 
       setQuickStatus('idle')
-      setQuickNotice(parsed.source === 'local' ? c.quickAppliedLocal : c.quickApplied)
+      setQuickNotice(quickSummary(parsed))
 
       // A grounded cityId from retrieval is authoritative — no re-resolve, and
       // no live city search needed. Only an unrecognised destination falls
@@ -613,6 +646,8 @@ export default function Planner() {
         <StepProgress steps={c.steps} current={step} />
       </div>
 
+      {quickNotice && step > 0 && step < 5 && <div className="mb-6 rounded-xl border border-herb/40 bg-herb/5 px-4 py-3"><QuickNotice notice={quickNotice} c={c} /></div>}
+
       <StepWrap key={step}>
         {step === 0 && (
           <>
@@ -638,7 +673,7 @@ export default function Planner() {
               {quickStatus === 'parsing' && <p className="mt-2.5 text-sm text-ink-muted">{c.quickParsing}</p>}
               {quickStatus === 'no-key' && <p className="mt-2.5 text-sm text-lantern">{c.quickNoKey}</p>}
               {quickStatus === 'error' && <p className="mt-2.5 text-sm text-lantern">{c.quickErrorText}</p>}
-              {quickNotice && quickStatus === 'idle' && <p className="mt-2.5 text-sm text-herb font-medium">{quickNotice}</p>}
+              {quickNotice && quickStatus === 'idle' && <QuickNotice notice={quickNotice} c={c} />}
             </div>
 
             <h2 className="text-xl font-bold mb-5">{c.stepCity}</h2>
@@ -871,6 +906,7 @@ export default function Planner() {
                             cityName={city.name.vi}
                             selected={selectedHotelId === hotel.id}
                             onSelect={() => setSelectedHotelId(selectedHotelId === hotel.id ? null : hotel.id)}
+                            stay={stayForTrip({ startDate, duration, people })}
                           />
                         ))}
                       </div>

@@ -19,7 +19,7 @@ export function resolveDestinationQuery(query) {
   return resolveDestination(query)
 }
 
-const CACHE_PREFIX = 'ft_trip_parse_v1:'
+const CACHE_PREFIX = 'ft_trip_parse_v2:' // v2: read by Gemini, gaps filled locally
 const CACHE_TTL_MS = 1000 * 60 * 60 * 24 // a day — trip requests are rarely re-run, this only catches double-submits and back-navigation
 
 function readCache(key) {
@@ -79,8 +79,9 @@ export async function parseTripRequestText(text) {
   } catch {
     return readLocally()
   }
-  if (data?.error) return readLocally()
+  if (!data || data.error) return readLocally()
 
+  data = withLocalGaps(data, parseTripRequestLocally(text))
   // A grounded cityId is authoritative; otherwise fall back to resolving the
   // model's free-text destinationQuery through the same retrieval layer.
   if (!data.cityId && data.destinationQuery) {
@@ -89,4 +90,24 @@ export async function parseTripRequestText(text) {
   }
   writeCache(cacheKey, data)
   return data
+}
+
+/**
+ * The model's reading, with any field it left empty taken from the pattern reader
+ * (a model can drop a clearly written "xe máy" or "3 ngày"; the patterns rarely do).
+ * Where both read a field, the model's value stands.
+ */
+export function withLocalGaps(model, local) {
+  const out = { ...model, source: model.source ?? 'model' }
+  for (const key of ['duration', 'people', 'budgetPerPerson', 'transport']) {
+    if (out[key] == null && local[key] != null) out[key] = local[key]
+  }
+  if (!out.prefs?.length && local.prefs?.length) out.prefs = local.prefs
+  if (!out.cityId && !out.destinationQuery) {
+    out.cityId = local.cityId ?? null
+    out.destinationQuery = local.destinationQuery ?? null
+  }
+  const found = [out.duration, out.people, out.budgetPerPerson, out.transport, out.cityId ?? out.destinationQuery].filter((v) => v != null).length + (out.prefs?.length ?? 0)
+  out.empty = found === 0
+  return out
 }
