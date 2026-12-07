@@ -69,6 +69,15 @@ export async function partnerHotel(id) {
 }
 
 /**
+ * How far from a destination's centre the planner looks for partner hotels.
+ * A destination is a whole area, not a point: Phan Thiết's hotels sit along
+ * the Mũi Né – Hàm Tiến coast 20 km from the city centre, and at 15 km the
+ * planner offered none of them, so a traveller there could book nothing.
+ * (The database caps the radius at 50 km.)
+ */
+export const TRIP_PARTNER_RADIUS_KM = 30
+
+/**
  * Partner properties taking bookings near a point — including homestays no
  * search finds — nearest first, as hotel cards. Empty when it cannot be told.
  */

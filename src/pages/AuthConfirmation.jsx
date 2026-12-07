@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CheckCircle, EnvelopeSimple } from '@phosphor-icons/react'
 import { useAuth } from '../auth/AuthContext.jsx'
+import { useToast } from '../components/ui/Toast.jsx'
 import { useLanguage } from '../i18n/LanguageContext.jsx'
 import AuthModal from '../components/auth/AuthModal.jsx'
 import { CONFIRM_PATH, consumeAuthReturn } from '../lib/authEmail.js'
@@ -32,6 +33,7 @@ function linkHasError() {
 
 export default function AuthConfirmation() {
   const { user, loading, authError, hasAuth } = useAuth()
+  const toast = useToast()
   const { lang } = useLanguage()
   const c = C[lang]
   const [linkError] = useState(linkHasError)
@@ -46,10 +48,11 @@ export default function AuthConfirmation() {
     window.history.replaceState(window.history.state, '', CONFIRM_PATH)
     if (confirmed && !linkError) {
       handled.current = true
+      toast.success({ vi: 'Xác nhận email thành công. Bạn đã đăng nhập.', en: 'Email confirmed. You are signed in.' })
       try { setDestination(consumeAuthReturn(window.localStorage)) } catch { /* Continue to account if storage is unavailable. */ }
     }
-  }, [loading, confirmed, linkError])
-  return <section className="mx-auto max-w-lg px-5 py-16"><div className="rounded-2xl border border-line bg-surface p-6 shadow-soft">
+  }, [loading, confirmed, linkError, toast])
+  return <section className="mx-auto max-w-lg px-5 py-16"><div className="rise rounded-2xl border border-line bg-surface p-6 shadow-soft">
     {confirmed && !linkError ? <CheckCircle size={36} className="text-herb" /> : <EnvelopeSimple size={36} className="text-chili" />}
     <h1 className="my-4 text-3xl font-bold">{loading ? c.title : confirmed && !linkError ? c.done : c.invalid}</h1>
     {loading ? <p role="status" className="text-ink-muted">{c.checking}</p>

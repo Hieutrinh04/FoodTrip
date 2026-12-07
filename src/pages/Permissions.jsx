@@ -17,7 +17,7 @@ export default function Permissions() {
   const features = FEATURES.filter((f) => (group === 'all' || f.group === group) && `${f.label[lang]} ${f.note[lang]}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))
   const roles = compare ? Object.keys(ROLES) : [role]
   const input = 'min-w-0 rounded-xl border border-line bg-surface px-3 py-2.5 text-sm'
-  return <div className="mx-auto max-w-[1400px] px-5 py-12 md:px-8">
+  return <div className="stagger-in mx-auto max-w-[1400px] px-5 py-12 md:px-8">
     <span className="eyebrow">{t('Tài khoản FoodTrip', 'FoodTrip accounts')}</span>
     <h1 className="mt-3 text-3xl font-bold md:text-4xl">{t('Vai trò & quyền truy cập', 'Roles & permissions')}</h1>
     <p className="mt-4 max-w-3xl text-ink-muted">{t('Tra cứu chức năng bạn được sử dụng và phạm vi dữ liệu được quản lý. Một tài khoản có thể có nhiều vai trò; quyền đối tác chỉ áp dụng tại cơ sở hoặc đơn vị được giao.', 'See the features you can use and the records you can manage. One account can hold multiple roles; partner permissions apply only to assigned properties or operators.')}</p>

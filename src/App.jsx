@@ -1,16 +1,22 @@
 import { lazy, Suspense } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
-import { MotionConfig } from 'framer-motion'
+import { MotionPreferenceProvider } from './motion/MotionPreference.jsx'
 import { LanguageProvider } from './i18n/LanguageContext.jsx'
 import { AuthProvider } from './auth/AuthContext.jsx'
+import { ToastProvider } from './components/ui/Toast.jsx'
+import PointerEffects from './components/ui/PointerEffects.jsx'
+import SceneTransition from './components/ui/SceneTransition.jsx'
+import MfaGate from './components/auth/MfaGate.jsx'
 import { AccessProvider } from './auth/AccessContext.jsx'
 import RequireAccess from './auth/RequireAccess.jsx'
 import { LoginPromptProvider } from './auth/LoginPromptContext.jsx'
 import Layout from './components/layout/Layout.jsx'
 import RecoveryRedirect from './auth/RecoveryRedirect.jsx'
+import Legacy3DRedirect from './components/explore/Legacy3DRedirect.jsx'
 
 const Landing = lazy(() => import('./pages/Landing.jsx'))
-const Explore = lazy(() => import('./pages/Explore.jsx'))
+const ExploreHub = lazy(() => import('./pages/ExploreHub.jsx'))
+const ExplorePlace = lazy(() => import('./pages/ExplorePlace.jsx'))
 const PlaceDetail = lazy(() => import('./pages/PlaceDetail.jsx'))
 const CityPage = lazy(() => import('./pages/CityPage.jsx'))
 const EventsPage = lazy(() => import('./pages/EventsPage.jsx'))
@@ -45,17 +51,21 @@ const AuthConfirmation = lazy(() => import('./pages/AuthConfirmation.jsx'))
 const AuthCallback = lazy(() => import('./pages/AuthCallback.jsx'))
 
 function PageFallback() {
-  return <div role="status" className="mx-auto max-w-[1180px] px-5 py-16 text-center font-utility text-sm text-ink-muted">Đang tải… / Loading…</div>
+  return <div role="status" className="mx-auto max-w-[1180px] px-5 py-16 text-center font-utility text-sm text-ink-muted"><span className="route-bar" aria-hidden="true" />Đang tải… / Loading…</div>
 }
 
 function App() {
   return (
-    <MotionConfig reducedMotion="user">
+    <MotionPreferenceProvider>
       <LanguageProvider>
+        <ToastProvider>
         <AuthProvider>
           <LoginPromptProvider>
           <AccessProvider>
           <RecoveryRedirect />
+          <PointerEffects />
+          <SceneTransition />
+          <MfaGate />
           <Suspense fallback={<PageFallback />}>
             <Routes>
               {/* The administration area has its own frame, apart from the traveller
@@ -69,7 +79,11 @@ function App() {
                 <Route path="/auth/callback" element={<AuthCallback />} />
                 <Route path="/reset-password" element={<PasswordRecovery key="reset" reset />} />
                 <Route path="/" element={<Landing />} />
-                <Route path="/explore" element={<Explore />} />
+                <Route path="/explore" element={<ExploreHub />} />
+                <Route path="/explore/3d/:id" element={<ExplorePlace />} />
+                {/* The 3D explorer's first addresses, kept working for links already shared. */}
+                <Route path="/kham-pha-3d" element={<Legacy3DRedirect />} />
+                <Route path="/kham-pha-3d/:id" element={<Legacy3DRedirect />} />
                 <Route path="/place/:id" element={<PlaceDetail />} />
                 <Route path="/thanh-pho/:cityId" element={<CityPage />} />
                 <Route path="/su-kien" element={<EventsPage />} />
@@ -115,8 +129,9 @@ function App() {
           </AccessProvider>
           </LoginPromptProvider>
         </AuthProvider>
+        </ToastProvider>
       </LanguageProvider>
-    </MotionConfig>
+    </MotionPreferenceProvider>
   )
 }
 

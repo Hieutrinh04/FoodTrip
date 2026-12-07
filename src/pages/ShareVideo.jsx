@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { MapPin, FilmSlate, Trash, PencilSimple, ShareNetwork, Info, SpinnerGap, MagnifyingGlass } from '@phosphor-icons/react'
+import { MapPin, FilmSlate, Trash, PencilSimple, ShareNetwork, Info, SpinnerGap, MagnifyingGlass, LinkSimple, CheckCircle } from '@phosphor-icons/react'
 import { useAuth } from '../auth/AuthContext.jsx'
 import { useLanguage } from '../i18n/LanguageContext.jsx'
 import AuthModal from '../components/auth/AuthModal.jsx'
@@ -15,6 +15,9 @@ import { useElapsed } from '../hooks/useElapsed.js'
 import { sameVenue } from '../../supabase/functions/_shared/placeNames.js'
 import { sameHouse } from '../../supabase/functions/_shared/captionSignals.js'
 import EmptyState from '../components/ui/EmptyState.jsx'
+import SplitHeadline from '../components/ui/SplitHeadline.jsx'
+import { PlatformChips, ShareHeroArt, ShareSteps } from '../components/share/ShareHero.jsx'
+import { PLATFORMS } from '../lib/videoPlatforms.js'
 import { parseVideoUrl, fetchTikTokOEmbed, fetchYoutubeOEmbed, detectPlaceFromContent, verifyPlaceQuery, rememberSharedPlace, getVideoReviews, saveVideoReviews, updateVideoReview, deleteVideoReview, REVIEW_PAGE_SIZE } from '../lib/videoShare.js'
 
 const emptyDraft = { videoUrl: '', placeName: '', address: '', note: '' }
@@ -280,18 +283,34 @@ export default function ShareVideo() {
     return p && sameVenue(m.said, p.name)
   }).map((m) => m.placeId))]
 
-  return <div className="max-w-[1000px] mx-auto px-5 md:px-8 py-12 md:py-16">
+  const detectedPlatform = parseVideoUrl(draft.videoUrl)?.platform ?? null
+  // 1 paste the link · 2 pick the place · 3 ready to publish.
+  const shareStep = candidates.length ? (selected.length ? 3 : 2) : draft.placeName.trim() ? 3 : 1
+
+  return <div className="stagger-in max-w-[1000px] mx-auto px-5 md:px-8 py-12 md:py-16">
+    <header className="grid items-center gap-8 md:grid-cols-[minmax(0,1fr)_260px]"><div>
     <span className="eyebrow eyebrow-tick">{t('Chia sẻ quán từ video', 'Share a place from a video')}</span>
-    <h1 className="text-3xl md:text-4xl font-bold mt-3">{t('Thấy quán hay? Chia sẻ cùng mọi người.', 'Found a great place? Share it with everyone.')}</h1>
+    <SplitHeadline text={t('Thấy quán hay? Chia sẻ cùng mọi người.', 'Found a great place? Share it with everyone.')} className="text-3xl md:text-4xl font-bold mt-3" />
     <p className="text-ink-muted mt-3 max-w-[70ch]">{t('Dán link TikTok, YouTube, Facebook hoặc Instagram. Tìm địa điểm từ tiêu đề, mô tả và thẻ vị trí của video, hoặc nhập tên quán, kiểm tra địa chỉ rồi đăng chia sẻ của bạn.', 'Paste a TikTok, YouTube, Facebook or Instagram link. Find suggestions from the video title, description and location tag, or enter a place name, check the address, then publish your post.')}</p>
     <p className="text-sm text-ink-faint mt-2">{t('Gợi ý từ nội dung video có thể chưa đầy đủ; tính năng này không xem toàn bộ video. Video riêng tư hoặc bị giới hạn có thể không phát được.', 'Suggestions from the video text may be incomplete; this feature does not watch the entire video. Private or restricted videos may not play.')}</p>
+    <div className="mt-5"><PlatformChips active={detectedPlatform} /></div>
+    </div><ShareHeroArt t={t} /></header>
+    {user && <div className="mt-8 rounded-2xl border border-line bg-surface/70 px-4 py-3 sm:px-5"><ShareSteps current={shareStep} t={t} /></div>}
 
     {!anchor && <div className="mt-5 space-y-3"><ActionResult notice={notice} /><ActionResult error={error} /></div>}
-    {user ? <form onSubmit={publish} className="mt-6 rounded-2xl border border-line bg-surface p-5 md:p-7 space-y-4" aria-busy={Boolean(busy)}>
+    {user ? <form onSubmit={publish} className="mt-4 rounded-[24px] border border-line bg-surface p-5 shadow-soft md:p-8 space-y-5" aria-busy={Boolean(busy)}>
       <h2 className="text-xl font-bold">{editing ? t('Chỉnh sửa bài chia sẻ', 'Edit your post') : t('1. Thêm video và tìm quán', '1. Add a video and find the place')}</h2>
       <fieldset disabled={Boolean(busy)} className="space-y-4">
-        <label className="block space-y-2"><span>{t('Link video / bài đăng', 'Video / post link')}</span><input type="url" required maxLength={2048} className={field} value={draft.videoUrl} onChange={(e) => change('videoUrl', e.target.value)} placeholder="https://…" /></label>
-        <button type="button" className={button} onClick={analyze}>{busy === 'analyze' ? <><SpinnerGap size={16} className="animate-spin" />{t('Đang tìm quán…', 'Finding places…')}</> : t('Tìm quán từ video', 'Find places from video')}</button>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+          <label className="block min-w-0 flex-1 space-y-2"><span className="font-semibold">{t('Link video / bài đăng', 'Video / post link')}</span>
+            <span className="relative block">
+              <LinkSimple size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-faint" />
+              <input type="url" required maxLength={2048} className={`${field} py-3.5 pl-11 ${detectedPlatform ? 'pr-32' : ''}`} value={draft.videoUrl} onChange={(e) => change('videoUrl', e.target.value)} placeholder={t('Dán link TikTok, YouTube… vào đây', 'Paste a TikTok, YouTube… link here')} />
+              {detectedPlatform && <span className="rise pointer-events-none absolute right-3 top-1/2 inline-flex -translate-y-1/2 items-center gap-1 rounded-full bg-herb/15 px-2.5 py-1 font-utility text-2xs font-bold text-herb"><CheckCircle size={12} weight="fill" />{PLATFORMS[detectedPlatform]?.label ?? detectedPlatform}</span>}
+            </span>
+          </label>
+          <button type="button" className={`${button} magnetic press shine border-chili bg-chili px-6 py-3.5 text-chili-ink hover:text-chili-ink`} onClick={analyze}>{busy === 'analyze' ? <><SpinnerGap size={16} className="animate-spin" />{t('Đang tìm quán…', 'Finding places…')}</> : <><MagnifyingGlass size={16} weight="bold" />{t('Tìm quán từ video', 'Find places from video')}</>}</button>
+        </div>
         {busy === 'analyze'
           ? <ActionProgress vi={vi} elapsed={elapsed} hint={elapsed >= 6 ? t('video nhắc nhiều quán có thể mất 10–20 giây', 'a video naming many places can take 10–20 seconds') : null} steps={[
               { label: t('Đọc nội dung video: tiêu đề, mô tả, lời nói, thẻ vị trí, bình luận', 'Reading the video: title, description, speech, location tag, comments'), state: step === 'read' ? 'active' : 'done' },
@@ -303,31 +322,32 @@ export default function ShareVideo() {
           <div className="mt-2 flex flex-wrap gap-2">{hints.map((h) => <button key={h} type="button" className={`${button} py-1.5`} onClick={() => search(h)}><MagnifyingGlass size={14} />{h}</button>)}</div>
         </div>}
         {parseVideoUrl(draft.videoUrl) && <ReviewMedia key={draft.videoUrl} review={{ videoUrl: draft.videoUrl, placeName: draft.placeName, platform: parseVideoUrl(draft.videoUrl).platform }} vi={vi} />}
+        <div className="flex items-center gap-3 pt-1 font-utility text-xs font-bold uppercase tracking-wide text-ink-faint"><span className="h-px flex-1 bg-line" />{t('hoặc tự nhập tên quán', 'or type the place yourself')}<span className="h-px flex-1 bg-line" /></div>
         <div className="grid md:grid-cols-2 gap-4">
           <label className="block space-y-2"><span>{t('Tên quán', 'Place name')}</span><input required={!selected.length} maxLength={200} className={field} value={draft.placeName} onChange={(e) => change('placeName', e.target.value)} placeholder={t('Ví dụ: The Orange Coffee', 'Example: The Orange Coffee')} /></label>
           <label className="block space-y-2"><span>{t('Địa chỉ / quận / thành phố', 'Address / district / city')}</span><input maxLength={500} className={field} value={draft.address} onChange={(e) => change('address', e.target.value)} placeholder={t('Nhập khu vực để tránh nhầm chi nhánh', 'Add an area to find the right branch')} /></label>
         </div>
-        <button type="button" className={button} onClick={search}>{busy === 'search' ? <><SpinnerGap size={16} className="animate-spin" />{t('Đang tìm…', 'Searching…')}</> : <><MapPin size={16} />{t('Tìm địa điểm trên bản đồ', 'Search the map')}</>}</button>
+        <button type="button" className={`${button} press`} onClick={search}>{busy === 'search' ? <><SpinnerGap size={16} className="animate-spin" />{t('Đang tìm…', 'Searching…')}</> : <><MapPin size={16} />{t('Tìm địa điểm trên bản đồ', 'Search the map')}</>}</button>
         {busy === 'search'
           ? <ActionProgress vi={vi} elapsed={elapsed} steps={[{ label: t(`Tìm “${draft.placeName}” trên bản đồ`, `Searching the map for “${draft.placeName}”`), state: 'active' }]} />
           : anchor === 'search' && <><ActionResult notice={notice} /><ActionResult error={error} /></>}
-        {candidates.length > 0 && <section className="rounded-xl bg-paper-2 p-4 space-y-3">
+        {candidates.length > 0 && <section className="rise rounded-2xl bg-paper-2 p-4 md:p-5 space-y-3">
           <h3 className="font-bold">{t('2. Chọn đúng địa điểm trong video', '2. Select the correct places in the video')}</h3>
           {!editing && namedMatches.length >= 2 && <div className="flex flex-wrap items-center gap-3 text-sm"><span>{t(`Video nhắc tới ${mentions.length} địa điểm.`, `The video names ${mentions.length} places.`)}</span><button type="button" className={`${button} py-1.5`} onClick={() => setSelected(namedMatches)}>{t(`Chọn ${namedMatches.length} quán khớp tên`, `Select the ${namedMatches.length} name matches`)}</button></div>}
-          {candidates.map((p) => <div key={p.placeId} className="rounded-xl border border-line bg-surface p-3">
-            <label className="flex gap-3 cursor-pointer"><input type={editing ? 'radio' : 'checkbox'} name="place" checked={selected.includes(p.placeId)} onChange={() => setSelected((prev) => editing ? [p.placeId] : prev.includes(p.placeId) ? prev.filter((id) => id !== p.placeId) : [...prev, p.placeId])} /><span>{saidFor(p) && <span className="block text-xs text-ink-faint">{t(`Video nhắc: “${saidFor(p)}”`, `The video says: “${saidFor(p)}”`)}</span>}<span className="block font-semibold">{p.name}</span><span className="text-sm text-ink-muted">{p.address}</span>{otherAddress(p) && <span className="block text-xs text-chili">{t(`Video ghi địa chỉ khác: ${otherAddress(p)} — quán có thể đã chuyển hoặc đây là chi nhánh khác`, `The video gives another address: ${otherAddress(p)} — the place may have moved, or this is another branch`)}</span>}{p.rating != null && <span className="block text-xs text-ink-faint">★ {p.rating}{p.ratingCount ? ` · ${p.ratingCount.toLocaleString(vi ? 'vi-VN' : 'en-US')} ${t('đánh giá', 'reviews')}` : ''}{p.category ? ` · ${p.category}` : ''}</span>}</span></label>
+          {candidates.map((p) => <div key={p.placeId} className={`rounded-xl border bg-surface p-3 transition-[border-color,box-shadow] duration-300 ${selected.includes(p.placeId) ? 'border-chili shadow-soft ring-2 ring-chili/15' : 'border-line hover:border-chili/50'}`}>
+            <label className="flex gap-3 cursor-pointer"><input className="mt-1 h-4 w-4 shrink-0 accent-[var(--chili)]" type={editing ? 'radio' : 'checkbox'} name="place" checked={selected.includes(p.placeId)} onChange={() => setSelected((prev) => editing ? [p.placeId] : prev.includes(p.placeId) ? prev.filter((id) => id !== p.placeId) : [...prev, p.placeId])} /><span>{saidFor(p) && <span className="block text-xs text-ink-faint">{t(`Video nhắc: “${saidFor(p)}”`, `The video says: “${saidFor(p)}”`)}</span>}<span className="block font-semibold">{p.name}</span><span className="text-sm text-ink-muted">{p.address}</span>{otherAddress(p) && <span className="block text-xs text-chili">{t(`Video ghi địa chỉ khác: ${otherAddress(p)} — quán có thể đã chuyển hoặc đây là chi nhánh khác`, `The video gives another address: ${otherAddress(p)} — the place may have moved, or this is another branch`)}</span>}{p.rating != null && <span className="block text-xs text-ink-faint">★ {p.rating}{p.ratingCount ? ` · ${p.ratingCount.toLocaleString(vi ? 'vi-VN' : 'en-US')} ${t('đánh giá', 'reviews')}` : ''}{p.category ? ` · ${p.category}` : ''}</span>}</span></label>
             <button type="button" className={`${button} mt-2 py-1.5`} onClick={() => setDetail(toMapPlace(p))}><Info size={16} />{t('Xem chi tiết quán', 'Place details')}</button>
             {selected.includes(p.placeId) && <div className="mt-3"><PlaceMiniMap location={p.location} title={p.name} className="h-[180px]" /><a className="text-sm underline inline-block mt-2" target="_blank" rel="noreferrer" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${p.name} ${p.address || ''}`)}`}>{t('Đối chiếu trên Google Maps', 'Check on Google Maps')}</a></div>}
           </div>)}
           <button type="button" className={button} onClick={() => { setCandidates([]); setSelected([]) }}>{t('Không đúng, dùng thông tin tự nhập', 'Use manually entered details instead')}</button>
         </section>}
         <label className="block space-y-2"><span>{t('Cảm nhận / món nên thử (không bắt buộc)', 'Your review / recommended dishes (optional)')}</span><textarea rows={3} maxLength={1000} className={field} value={draft.note} onChange={(e) => change('note', e.target.value)} /></label>
-        <div className="rounded-xl bg-paper-2 p-4 text-sm">
+        <div className="flex gap-3 rounded-xl border border-line bg-paper-2/70 p-4 text-sm"><Info size={18} className="mt-0.5 shrink-0 text-lantern" /><div>
           {selected.length ? t(`Sẽ đăng ${selected.length} địa điểm đã chọn, kèm video và bản đồ.`, `${selected.length} selected places will be published with the video and map.`) : t('Bài đăng dùng tên và địa chỉ bạn tự nhập; chưa có vị trí trên bản đồ.', 'This post uses your entered name and address; no map location is attached.')}
           <p className="mt-1">{t('Bài chia sẻ sẽ hiển thị công khai trên trang Cộng đồng. Chỉ chia sẻ video và nội dung bạn có quyền chia sẻ.', 'Your post will appear publicly in the Community. Share only videos and content you are allowed to share.')}</p>
-        </div>
+        </div></div>
         <div className="flex flex-wrap gap-3">
-          <button type="submit" disabled={authLoading} className={`${button} bg-chili text-chili-ink`}>{!user ? t('Đăng nhập để đăng bài', 'Log in to publish') : editing ? t('Lưu chỉnh sửa', 'Save changes') : t('Đăng bài chia sẻ', 'Publish post')}</button>
+          <button type="submit" disabled={authLoading} className={`${button} magnetic press shine border-chili bg-chili px-6 text-chili-ink hover:text-chili-ink`}>{!user ? t('Đăng nhập để đăng bài', 'Log in to publish') : editing ? t('Lưu chỉnh sửa', 'Save changes') : t('Đăng bài chia sẻ', 'Publish post')}</button>
           <button type="button" className={button} onClick={() => { reset(); setNotice('') }}>{editing ? t('Hủy chỉnh sửa', 'Cancel editing') : t('Làm mới nội dung', 'Clear draft')}</button>
         </div>
       </fieldset>
@@ -340,7 +360,7 @@ export default function ShareVideo() {
       <div className="flex flex-wrap gap-3 items-center justify-between mb-5"><h2 className="text-2xl font-bold">{t('Các quán đã chia sẻ', 'Shared places')}</h2><div className="flex gap-2"><button className={button} aria-pressed={!mine || !user} onClick={() => setMine(false)}>{t('Cộng đồng', 'Community')}</button>{user && <button className={button} aria-pressed={mine} onClick={() => setMine(true)}>{t('Bài của tôi', 'My posts')}</button>}<button className={button} disabled={listBusy} onClick={() => setReload((n) => n + 1)}>{t('Tải lại', 'Refresh')}</button></div></div>
       {listError && <p role="alert" className="text-chili mb-4">{t('Không tải được bài chia sẻ. Nhấn Tải lại hoặc Tải thêm để thử lại.', 'Could not load posts. Use Refresh or Load more to retry.')}</p>}
       {listBusy ? <p role="status">{t('Đang tải bài chia sẻ…', 'Loading posts…')}</p> : !listError && !reviews.length ? <EmptyState icon={FilmSlate} title={t('Chưa có bài chia sẻ', 'No posts yet')} body={t('Chia sẻ quán đầu tiên bằng biểu mẫu phía trên.', 'Share your first place using the form above.')} /> : <div className="grid md:grid-cols-2 gap-5">
-        {(user ? reviews : reviews.slice(0, 3)).map((r) => <article key={r.id} className="rounded-xl border border-line bg-surface p-5 space-y-3">
+        {(user ? reviews : reviews.slice(0, 3)).map((r) => <article key={r.id} className="lift rounded-2xl border border-line bg-surface p-5 space-y-3 hover:border-chili/50">
           <h3 className="font-bold text-xl break-words">{r.placeName}</h3><p className="text-sm text-ink-muted break-words">{r.address}</p>
           <p className="text-xs text-ink-faint">{new Date(r.addedAt).toLocaleDateString(vi ? 'vi-VN' : 'en-US')} · {r.location ? t('Có vị trí bản đồ', 'Map attached') : t('Địa chỉ do người đăng cung cấp', 'Address supplied by contributor')}</p>
           {r.note && <p className="whitespace-pre-wrap break-words">{user ? r.note : `${r.note.slice(0, 160)}${r.note.length > 160 ? '…' : ''}`}</p>}

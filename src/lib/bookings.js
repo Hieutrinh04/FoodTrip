@@ -1,7 +1,7 @@
 import { supabase, hasSupabase } from './supabaseClient.js'
 
 export async function createBooking({
-  userId, hotel, room, checkIn, checkOut, nights, guests, guestName, guestEmail, guestPhone, requestKey,
+  userId, hotel, room, checkIn, checkOut, nights, guests, guestName, guestEmail, guestPhone, requestKey, paymentMethod = 'online',
 }) {
   if (!hasSupabase) throw new Error('no-supabase')
   if (room.managed) {
@@ -9,6 +9,8 @@ export async function createBooking({
       p_room: room.key, p_in: checkIn, p_out: checkOut, p_guests: guests,
       p_name: guestName, p_phone: guestPhone, p_email: guestEmail,
       p_total: room.totalPrice, p_key: requestKey,
+      // Sent only when paying at the hotel, so paying now also works on a database without that option.
+      ...(paymentMethod === 'at_property' ? { p_method: 'at_property' } : {}),
     })
     if (error) throw error
     return data
@@ -82,6 +84,18 @@ export async function cancelPaidBooking(id, { reason, bank, account, holder }) {
 export async function setRefundAccount(id, { bank, account, holder }) {
   const { error } = await supabase.rpc('guest_set_refund_account', { p_booking: id, p_bank: bank, p_account: account, p_holder: holder })
   if (error) throw error
+}
+
+/**
+ * The ways a partner hotel lets its guests pay, as its room quote says:
+ * 'online' (pay FoodTrip now) and/or 'at_property' (pay the hotel on arrival).
+ * A quote from before hotels could choose offers paying now only.
+ */
+export function hotelPaymentMethods(quote) {
+  const p = quote?.payment
+  if (!p) return ['online']
+  const methods = [p.online !== false && 'online', p.at_property === true && 'at_property'].filter(Boolean)
+  return methods.length ? methods : ['online']
 }
 
 /** The cancellation policies a guest may meet, as they read them. */

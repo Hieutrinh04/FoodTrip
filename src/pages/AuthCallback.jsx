@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { CircleNotch, WarningCircle } from '@phosphor-icons/react'
 import { useAuth } from '../auth/AuthContext.jsx'
+import { useToast } from '../components/ui/Toast.jsx'
 import { useLanguage } from '../i18n/LanguageContext.jsx'
 import AuthModal from '../components/auth/AuthModal.jsx'
 import { OAUTH_CALLBACK_PATH, consumeAuthReturn } from '../lib/authEmail.js'
@@ -43,6 +44,7 @@ function providerError() {
  */
 export default function AuthCallback() {
   const { user, loading } = useAuth()
+  const toast = useToast()
   const { lang } = useLanguage()
   const c = C[lang]
   const navigate = useNavigate()
@@ -56,12 +58,13 @@ export default function AuthCallback() {
       done.current = true
       let to = '/account'
       try { to = consumeAuthReturn(window.localStorage) } catch { /* fall back to the account page */ }
+      toast.success({ vi: 'Đăng nhập thành công.', en: 'Signed in.' })
       navigate(to, { replace: true })
       return
     }
     // Tokens or codes in the address must not linger in the history.
     window.history.replaceState(window.history.state, '', OAUTH_CALLBACK_PATH)
-  }, [loading, user, error, navigate])
+  }, [loading, user, error, navigate, toast])
 
   const failed = error || (!loading && !user)
   return <section className="mx-auto max-w-lg px-5 py-16"><div className="rounded-2xl border border-line bg-surface p-6 shadow-soft">

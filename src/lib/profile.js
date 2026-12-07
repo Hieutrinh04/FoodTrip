@@ -5,7 +5,9 @@ import { VN_PHONE } from './bookingStay.js'
 // nothing here is shown to other people.
 
 export const NAME_MAX = 60
-export const PASSWORD_MIN = 6
+import { PASSWORD_MIN, passwordProblem } from './passwordPolicy.js'
+
+export { PASSWORD_MIN }
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
 const clean = (value) => String(value ?? '').replace(/\s+/g, ' ').trim()
@@ -38,7 +40,7 @@ export function emailError(email, current) {
 }
 
 export function passwordError(password, confirm) {
-  if (String(password ?? '').length < PASSWORD_MIN) return 'password'
+  if (passwordProblem(password)) return 'password'
   if (password !== confirm) return 'confirm'
   return null
 }

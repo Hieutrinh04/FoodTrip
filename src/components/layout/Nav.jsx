@@ -6,6 +6,7 @@ import {
 } from '@phosphor-icons/react'
 import { useAccess } from '../../auth/AccessContext.jsx'
 import NotificationBell from './NotificationBell.jsx'
+import MotionToggle from './MotionToggle.jsx'
 import LogoMark from '../ui/LogoMark.jsx'
 import Wordmark from '../ui/Wordmark.jsx'
 import AuthModal from '../auth/AuthModal.jsx'
@@ -207,7 +208,7 @@ export default function Nav() {
             squeeze links into the logo and the buttons. */}
         <nav className="hidden flex-1 items-center justify-center gap-4 whitespace-nowrap font-utility text-sm font-semibold xl:flex" aria-label={l.mainNav}>
           {NAV_LINKS.map((link) => {
-            const active = location.pathname === link.to || (link.to === '/community' && location.pathname.startsWith('/community/'))
+            const active = location.pathname === link.to || (['/community', '/explore'].includes(link.to) && location.pathname.startsWith(`${link.to}/`))
             return (
               <NavLink key={link.to} to={link.to} className={`relative py-2 transition-colors hover:text-chili ${active ? 'text-ink' : 'text-ink-muted'}`}>
                 {link.label[lang]}
@@ -238,6 +239,7 @@ export default function Nav() {
           <button onClick={toggleTheme} aria-label={l.theme} className={`${ICON_BUTTON} hidden w-10 sm:flex`}>
             {effectiveTheme === 'dark' ? <MoonStars size={17} /> : <SunDim size={17} />}
           </button>
+          <MotionToggle lang={lang} className={`${ICON_BUTTON} hidden w-10 sm:flex`} />
           {hasAuth && user && <NotificationBell key={user.id} lang={lang} />}
           {hasAuth && (
             user ? (
@@ -252,7 +254,7 @@ export default function Nav() {
           <NavLink
             to="/plan"
             onClick={planTrip}
-            className="hidden h-10 items-center gap-1.5 whitespace-nowrap rounded-full bg-chili px-5 font-utility text-sm font-semibold text-chili-ink shadow-soft transition-shadow hover:shadow-lifted lg:inline-flex"
+            className="magnetic press shine hidden h-10 items-center gap-1.5 whitespace-nowrap rounded-full bg-chili px-5 font-utility text-sm font-semibold text-chili-ink shadow-soft transition-shadow hover:shadow-lifted lg:inline-flex"
           >
             <Sparkle size={14} weight="fill" />
             {CTA[lang]}
@@ -301,6 +303,7 @@ export default function Nav() {
               <button onClick={toggleTheme} aria-label={l.theme} className={`${ICON_BUTTON} w-10`}>
                 {effectiveTheme === 'dark' ? <MoonStars size={17} /> : <SunDim size={17} />}
               </button>
+              <MotionToggle lang={lang} className={`${ICON_BUTTON} w-10`} />
               {hasAuth && (
                 user ? (
                   <button onClick={() => { signOut(); setOpen(false) }} className={`${ICON_BUTTON} ml-auto px-3.5`}>

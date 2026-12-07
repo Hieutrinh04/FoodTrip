@@ -83,3 +83,25 @@ test('link hết hạn không lộ thông tin kỹ thuật và có lối gửi l
   await expect(page).toHaveURL('http://127.0.0.1:4181/auth/confirm')
   mock.assertNoErrors()
 })
+
+test('đăng nhập và đăng xuất hiện thông báo trên màn hình', async ({ page }) => {
+  await mockBackend(page, { authScenario: { confirmed: true } })
+  await page.goto('/account', { waitUntil: 'domcontentloaded' })
+  await page.getByRole('button', { name: 'Đăng nhập / Đăng ký', exact: true }).click()
+  const dialog = page.locator('.ft-auth-dialog')
+  await dialog.locator('#auth-email').fill('traveler@example.test')
+  await dialog.locator('#auth-password').fill(PASSWORD)
+  await dialog.getByRole('button', { name: 'Đăng nhập', exact: true }).click()
+  await expect(page.locator('[data-toast="success"]')).toContainText('Đăng nhập thành công')
+  // Phone: sign-out is in the ☰ menu; desktop: in the account menu.
+  if ((page.viewportSize()?.width ?? 1280) < 640) {
+    await page.getByRole('button', { name: 'Mở menu', exact: true }).click()
+    await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click()
+  } else {
+    await page.getByRole('button', { name: 'Tài khoản', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Đăng xuất' }).click()
+  }
+  await expect(page.locator('[data-toast="success"]').filter({ hasText: 'Đã đăng xuất' })).toBeVisible()
+  await page.getByRole('button', { name: 'Đóng thông báo' }).last().click()
+  await expect(page.locator('[data-toast]').filter({ hasText: 'Đã đăng xuất' })).toHaveCount(0)
+})

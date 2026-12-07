@@ -26,9 +26,9 @@ test('a new email must be valid and different; a new password long enough and re
   assert.equal(emailError('new@example.test', 'old@example.test'), null)
   assert.equal(emailError('OLD@example.test', 'old@example.test'), 'same-email')
   assert.equal(emailError('not-an-email', 'old@example.test'), 'email')
-  assert.equal(passwordError('secret1', 'secret1'), null)
+  assert.equal(passwordError('secret12', 'secret12'), null)
   assert.equal(passwordError('12345', '12345'), 'password')
-  assert.equal(passwordError('secret1', 'secret2'), 'confirm')
+  assert.equal(passwordError('secret12', 'secret13'), 'confirm')
 })
 
 test('only email accounts have a FoodTrip password to change', () => {

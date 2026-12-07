@@ -129,3 +129,122 @@
   .community-comment { gap: 8px; }
   .community-map { height: 240px; }
 }
+
+/* ─── Redesign: a travel-journal feel ───────────────────────────────────── */
+.community-hero {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 400px; align-items: center; gap: 32px;
+  padding: 48px 48px 44px; margin-bottom: 40px; border: 1px solid var(--line); border-radius: 32px; overflow: hidden;
+  background:
+    radial-gradient(circle at 85% 20%, color-mix(in srgb, var(--lantern) 22%, transparent), transparent 45%),
+    radial-gradient(circle at 10% 100%, color-mix(in srgb, var(--chili) 14%, transparent), transparent 50%),
+    var(--surface);
+}
+.community-hero::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .45;
+  background-image: radial-gradient(var(--line-strong) 1px, transparent 1px); background-size: 22px 22px;
+  mask-image: linear-gradient(90deg, transparent, black 60%);
+}
+.community-hero-copy { position: relative; }
+.community-eyebrow { display: inline-flex; align-items: center; gap: 8px; }
+.community-eyebrow-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--chili); box-shadow: 0 0 0 4px color-mix(in srgb, var(--chili) 18%, transparent); }
+.community-hero h1 { font: 700 clamp(36px, 5vw, 58px)/1.04 var(--font-display); letter-spacing: -.04em; margin: 16px 0 14px; max-width: 13ch; }
+.community-hero-copy > p { color: var(--ink-muted); font-size: 19px; max-width: 40ch; }
+.community-hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+.community-hero-actions .community-button { padding: 12px 22px; background: var(--surface); }
+.community-hero-actions .community-primary { background: var(--chili); box-shadow: 0 12px 28px -14px color-mix(in srgb, var(--chili) 80%, transparent); }
+
+/* Postcards pinned to the board. */
+.community-collage { position: relative; height: 300px; }
+.community-postcard {
+  position: absolute; width: 180px; margin: 0; padding: 10px 10px 12px; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 6px; box-shadow: 0 18px 40px -18px rgba(var(--shadow-color), .5);
+  transition: transform .5s cubic-bezier(.16, 1, .3, 1), box-shadow .5s;
+}
+.community-postcard img, .community-stamp { display: grid; place-items: center; width: 100%; aspect-ratio: 1.15; object-fit: cover; border-radius: 3px; }
+.community-postcard figcaption { margin-top: 8px; font: 600 13px/1.3 var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.community-postcard-0 { left: 4px; top: 40px; transform: rotate(-7deg); z-index: 1; }
+.community-postcard-1 { left: 112px; top: 0; transform: rotate(4deg); z-index: 2; }
+.community-postcard-2 { right: 0; top: 96px; transform: rotate(-2deg); z-index: 3; }
+.community-collage:hover .community-postcard-0 { transform: rotate(-10deg) translate(-8px, 4px); }
+.community-collage:hover .community-postcard-1 { transform: rotate(6deg) translateY(-8px); }
+.community-collage:hover .community-postcard-2 { transform: rotate(1deg) translate(8px, 6px); }
+.community-pin { position: absolute; top: -7px; left: 50%; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ff9e6d, var(--chili) 60%); box-shadow: 0 3px 5px rgba(0,0,0,.3); }
+.community-stamp.tone-chili { background: color-mix(in srgb, var(--chili) 16%, var(--paper)); color: var(--chili); }
+.community-stamp.tone-herb { background: color-mix(in srgb, var(--herb) 16%, var(--paper)); color: var(--herb); }
+.community-stamp.tone-lantern { background: color-mix(in srgb, var(--lantern) 20%, var(--paper)); color: var(--lantern); }
+.community-postmark {
+  position: absolute; left: 24px; bottom: 6px; z-index: 4; padding: 10px 14px; border: 2px dashed color-mix(in srgb, var(--chili) 55%, transparent);
+  border-radius: 999px; color: var(--chili); font: 700 10px/1 var(--font-utility); letter-spacing: .16em; transform: rotate(-12deg); background: color-mix(in srgb, var(--surface) 80%, transparent);
+}
+
+/* Sidebar as two small cards. */
+.community-sidebar-intro { padding: 22px; margin-bottom: 14px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); }
+.community-symbol { background: color-mix(in srgb, var(--herb) 10%, var(--surface)); border-color: color-mix(in srgb, var(--herb) 30%, transparent); }
+.community-sidebar nav { border: 0; padding-block: 4px 14px; }
+.community-sidebar nav a { font-size: 13px; transition: background-color .2s, color .2s, transform .25s cubic-bezier(.16, 1, .3, 1); }
+.community-sidebar nav a:hover { transform: translateX(4px); }
+.community-sidebar nav a.active { background: var(--surface); box-shadow: inset 3px 0 0 var(--herb); }
+.community-guidelines { margin-top: 6px; padding: 18px; border-radius: 18px; background: color-mix(in srgb, var(--lantern) 11%, var(--surface)); border: 1px solid color-mix(in srgb, var(--lantern) 30%, transparent); }
+.community-guidelines strong { display: inline-flex; align-items: center; gap: 7px; color: var(--ink); }
+.community-guidelines strong svg { color: var(--lantern); }
+
+/* Avatars: one steady colour per person; videos and tours have their own. */
+.community-avatar.tone-0 { background: var(--chili); color: var(--chili-ink); }
+.community-avatar.tone-1 { background: var(--herb); color: var(--herb-ink); }
+.community-avatar.tone-2 { background: var(--lantern); color: #fff; }
+.community-avatar.tone-3 { background: #3d6b8a; color: #fff; }
+.community-avatar.tone-4 { background: #8a4f9e; color: #fff; }
+.community-avatar.tone-video { background: var(--ink); color: var(--paper); }
+.community-avatar.tone-tour { background: color-mix(in srgb, var(--herb) 16%, var(--surface)); color: var(--herb); border: 1px solid color-mix(in srgb, var(--herb) 35%, transparent); }
+.community-avatar { box-shadow: 0 0 0 3px var(--surface), 0 0 0 4px var(--line); }
+
+/* The composer prompt. */
+.community-start { padding: 20px 22px; }
+.community-start-chips { display: flex !important; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.community-start-chips > span { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; background: var(--paper); border: 1px solid var(--line); color: var(--ink-muted); font: 500 11px/1.4 var(--font-utility); }
+.community-start-plus { display: grid; place-items: center; width: 42px; height: 42px; flex-shrink: 0; border-radius: 50%; background: var(--chili); color: var(--chili-ink); transition: transform .4s cubic-bezier(.16, 1, .3, 1); }
+.community-start:hover .community-start-plus { transform: rotate(90deg) scale(1.06); }
+
+/* Tabs as a segmented control; the highlight slides between them. */
+.community-tabs { gap: 0; padding: 4px; border-radius: 999px; background: var(--paper-2); border: 1px solid var(--line); }
+.community-tabs button { position: relative; border: 0; background: transparent; padding: 8px 18px; color: var(--ink-muted); transition: color .25s; }
+.community-tabs button > span:last-child { position: relative; }
+.community-tabs button.active { background: transparent; color: var(--herb-ink); }
+.community-tabs button:not(.active):hover { background: transparent; color: var(--ink); }
+.community-tab-pill { position: absolute; inset: 0; border-radius: 999px; background: var(--herb); box-shadow: 0 6px 14px -8px var(--herb); }
+
+/* Search as a pill. */
+.community-feed-search { border: 1px solid var(--line-strong); border-radius: 999px; padding: 6px 6px 6px 18px; background: var(--surface); transition: border-color .2s, box-shadow .2s; }
+.community-feed-search:focus-within { border-color: var(--chili); box-shadow: 0 0 0 4px color-mix(in srgb, var(--chili) 12%, transparent); }
+.community-feed-search button { border-radius: 999px; background: var(--chili); color: var(--chili-ink); padding: 8px 18px; }
+
+/* Posts. */
+.community-post { transition-property: transform, box-shadow, border-color; }
+.community-post:hover { border-color: color-mix(in srgb, var(--chili) 35%, var(--line)); }
+.community-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.community-kind { padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--chili) 12%, transparent); color: var(--chili); font-weight: 600; letter-spacing: .04em; }
+.community-kind.kind-video { background: color-mix(in srgb, var(--ink) 10%, transparent); color: var(--ink); }
+.community-kind.kind-tour { background: color-mix(in srgb, var(--herb) 14%, transparent); color: var(--herb); }
+.community-gallery { border-radius: 18px; }
+.community-place {
+  align-items: center; border-radius: 16px; padding: 14px 16px; border-style: dashed; border-color: var(--line-strong);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--paper-2) 70%, var(--surface)), var(--surface));
+}
+.community-place-pin { display: grid; place-items: center; width: 40px; height: 40px; flex-shrink: 0; border-radius: 12px; background: var(--chili); color: var(--chili-ink); box-shadow: 0 8px 18px -10px var(--chili); transform: rotate(-6deg); }
+.community-place h2 a:hover { color: var(--chili); }
+.community-post-actions { gap: 8px; }
+.community-post-actions .community-text-button { padding: 7px 12px; border-radius: 999px; transition: background-color .2s, color .2s; }
+.community-post-actions .community-text-button:hover { background: var(--paper-2); }
+
+@media (max-width: 900px) {
+  .community-hero { grid-template-columns: minmax(0, 1fr); padding: 36px 28px; }
+  .community-collage { height: 240px; max-width: 400px; width: 100%; margin: 0 auto; }
+  .community-postcard { width: 150px; }
+}
+@media (max-width: 520px) {
+  .community-hero { padding: 28px 18px; border-radius: 22px; }
+  .community-hero h1 { font-size: 34px; }
+  .community-collage { display: none; }
+  .community-start-chips { display: none !important; }
+  .community-tabs button { padding: 7px 14px; }
+}

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { useToast } from '../ui/Toast.jsx'
 import { Camera, MapPin, MagnifyingGlass, X } from '@phosphor-icons/react'
 import { useAuth } from '../../auth/AuthContext.jsx'
 import { createCommunityPost, updateCommunityPost, prepareCommunityPhoto, discardCommunityDraft } from '../../lib/community.js'
@@ -9,6 +10,7 @@ import { communityError, readCommunityName, rememberCommunityName, useCommunityT
 const CommunityMap = lazy(() => import('./CommunityMap.jsx'))
 
 export default function PostComposer({ post, onSaved, onCancel, onLogin }) {
+  const toast = useToast()
   const t = useCommunityText()
   const { user } = useAuth()
   const [draft, setDraft] = useState(() => post || { author_name: readCommunityName(user), body: '', place_name: '', address: '', lat: '', lng: '' })
@@ -105,6 +107,7 @@ export default function PostComposer({ post, onSaved, onCancel, onLogin }) {
       const saved = post ? await updateCommunityPost(post.id, draft) : await createCommunityPost({ id: postId.current, draft, photos,
         onProgress: (index, total) => setProgress(t(`Đang tải ảnh ${index}/${total}…`, `Uploading photo ${index}/${total}…`)) })
       rememberCommunityName(user, draft.author_name)
+      toast.success(post ? { vi: 'Đã cập nhật bài viết.', en: 'Post updated.' } : { vi: 'Đã đăng bài viết.', en: 'Post published.' })
       onSaved(saved)
     } catch (err) { if (alive.current) setError(communityError(err, t)) }
     finally { lock.current = false; if (alive.current) { setBusy(false); setProgress('') } }

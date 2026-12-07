@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { Camera, Trash } from '@phosphor-icons/react'
 import { useAuth } from '../../auth/AuthContext.jsx'
+import { useToast } from '../ui/Toast.jsx'
 import { avatarFileError, avatarOf } from '../../lib/avatar.js'
 import { profileOf } from '../../lib/profile.js'
 
@@ -21,6 +22,7 @@ const COPY = {
 export default function AvatarPicker({ lang }) {
   const c = COPY[lang] ?? COPY.vi
   const { user, uploadAvatar, removeAvatar } = useAuth()
+  const toast = useToast()
   const input = useRef(null)
   const [status, setStatus] = useState({ state: 'idle' })
   const photo = avatarOf(user)
@@ -35,12 +37,14 @@ export default function AvatarPicker({ lang }) {
     if (problem) return setStatus({ state: 'error', error: problem })
     setStatus({ state: 'busy' })
     const { error } = await uploadAvatar(file)
-    setStatus(error ? { state: 'error', error } : { state: 'done', text: c.done })
+    setStatus(error ? { state: 'error', error } : { state: 'idle' })
+    if (!error) toast.success(c.done)
   }
   async function remove() {
     setStatus({ state: 'busy' })
     const { error } = await removeAvatar()
-    setStatus(error ? { state: 'error', error } : { state: 'done', text: c.removed })
+    setStatus(error ? { state: 'error', error } : { state: 'idle' })
+    if (!error) toast.success(c.removed)
   }
 
   return (
@@ -57,7 +61,6 @@ export default function AvatarPicker({ lang }) {
         </div>
         <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={choose} />
         <p className="text-xs text-ink-muted">{c.hint}</p>
-        {status.state === 'done' && <p role="status" className="text-sm text-herb">{status.text}</p>}
         {status.state === 'error' && <p role="alert" className="text-sm text-chili">{c.errors[status.error] ?? c.errors.fallback}</p>}
       </div>
     </div>

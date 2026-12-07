@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react'
+import { LANDMARKS } from '../data/landmarks.js'
+import { CubeFocus } from '@phosphor-icons/react'
+import { useToast } from '../components/ui/Toast.jsx'
 import { Link, useParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import {
@@ -22,6 +25,7 @@ import NotFound from './NotFound.jsx'
 import ShareButton from '../components/ui/ShareButton.jsx'
 import PlaceCommunityReviews from '../components/reviews/PlaceCommunityReviews.jsx'
 import { usePageMeta } from '../hooks/usePageMeta.js'
+import { explore3dPath } from '../lib/exploreUrl.js'
 import PlaceAssessment from '../components/assistant/PlaceAssessment.jsx'
 
 const C = {
@@ -72,6 +76,7 @@ function isOpenNow(hours) {
 }
 
 export default function PlaceDetail() {
+  const toast = useToast()
   const { id } = useParams()
   const { lang } = useLanguage()
   const c = C[lang]
@@ -98,12 +103,15 @@ export default function PlaceDetail() {
   const related = getPlacesByCity(place.city).filter((p) => p.id !== place.id).slice(0, 3)
   const open = isOpenNow(place.hours)
 
+  const landmark3d = LANDMARKS.find((l) => l.place === place.id)
+
   async function toggleSave() {
     if (!user) { openLogin(lang === 'vi' ? 'Đăng nhập để lưu địa điểm này' : 'Sign in to save this place'); return }
     const next = !saved
     setSaved(next)
     try {
       await setPlaceSaved({ userId: user?.id, placeId: place.id, saved: next })
+      toast.success(next ? { vi: 'Đã lưu địa điểm.', en: 'Place saved.' } : { vi: 'Đã bỏ lưu địa điểm.', en: 'Place removed from saved.' })
     } catch {
       setSaved(!next)
     }
@@ -141,6 +149,7 @@ export default function PlaceDetail() {
             <div className="flex items-center justify-between gap-3">
               <span className="font-utility text-xs font-bold uppercase tracking-wide text-ink-faint"><Link to={`/thanh-pho/${city.id}`} className="hover:text-chili">{city.name[lang]}</Link> · {CATEGORY_LABEL[place.category][lang]}</span>
               <div className="flex shrink-0 items-center gap-2">
+              {landmark3d && <Link to={explore3dPath(landmark3d.id)} className="press flex items-center gap-2 rounded-full border-[1.5px] border-line-strong px-4 py-2.5 font-utility text-sm font-semibold hover:border-chili hover:text-chili"><CubeFocus size={16} />{lang === 'vi' ? '3D & 360°' : '3D & 360°'}</Link>}
               <ShareButton compact title={place.name[lang]} text={place.shortDesc?.[lang]} />
               <button
                 onClick={toggleSave}

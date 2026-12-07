@@ -23,7 +23,7 @@ export function OfferCard({ offer, lang }) {
   const city = getCity(offer.city_id)
   const target = offer.hotel_place_id ? { to: `/booking/${encodeURIComponent(offer.hotel_place_id)}`, label: c.book } : offer.tour_id ? { to: `/tour/${offer.tour_id}`, label: c.tour } : null
   return (
-    <article className="flex h-full flex-col gap-2 rounded-xl border border-line bg-surface p-4">
+    <article className="lift flex h-full flex-col gap-2 rounded-xl border border-line bg-surface p-4 hover:border-chili/50">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0"><h3 className="font-bold leading-snug">{offer.title}</h3>
           <div className="text-xs text-ink-muted">{[offer.partner_name, offer.tour_title, city?.name[lang]].filter(Boolean).join(' · ')}</div></div>

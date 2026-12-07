@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useToast } from '../ui/Toast.jsx'
 import { ArrowCounterClockwise, X } from '@phosphor-icons/react'
 import { cancelPaidBooking, getRefundQuote, setRefundAccount, CANCELLATION_TEXT } from '../../lib/bookings.js'
 
@@ -32,6 +33,7 @@ function AccountFields({ form, setForm, t }) {
  * a refund goes to, and follow the refund until it is done.
  */
 export default function BookingRefund({ booking: b, lang, onChanged }) {
+  const toast = useToast()
   const t = (vi, en) => (lang === 'vi' ? vi : en)
   const [quote, setQuote] = useState(null)
   const [mode, setMode] = useState('idle') // idle | quoting | cancel | account
@@ -39,15 +41,17 @@ export default function BookingRefund({ booking: b, lang, onChanged }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10)
-  const cancellable = b.payment_status === 'paid' && ['awaiting', 'confirmed'].includes(b.fulfillment_status) && b.check_in >= today
+  // Pay-at-hotel bookings cancel the same way, before the stay, with nothing to refund.
+  const atProperty = b.payment_method === 'at_property'
+  const cancellable = (atProperty ? b.payment_status === 'pending' : b.payment_status === 'paid') && ['awaiting', 'confirmed'].includes(b.fulfillment_status) && b.check_in >= today
 
   async function startCancel() {
     setMode('quoting'); setError('')
     try { setQuote(await getRefundQuote(b.id)); setMode('cancel') } catch (err) { setError(explain(err, t)); setMode('idle') }
   }
-  async function run(fn) {
+  async function run(fn, done) {
     setBusy(true); setError('')
-    try { await fn(); setMode('idle'); onChanged() } catch (err) { setError(explain(err, t)) }
+    try { await fn(); setMode('idle'); toast.success(done); onChanged() } catch (err) { setError(explain(err, t)) }
     setBusy(false)
   }
 
@@ -64,7 +68,7 @@ export default function BookingRefund({ booking: b, lang, onChanged }) {
       {b.refund_status === 'completed' && (
         <p className="rounded-lg bg-herb/10 px-3 py-2 text-xs text-herb">{t(`Đã hoàn ${formatVnd(b.refund_amount)}`, `Refunded ${formatVnd(b.refund_amount)}`)}{b.refund_reference ? ` · ${b.refund_reference}` : ''}</p>
       )}
-      {b.fulfillment_status === 'guest_cancelled' && b.refund_status === 'none' && (
+      {b.fulfillment_status === 'guest_cancelled' && b.refund_status === 'none' && !atProperty && (
         <p className="text-xs text-ink-muted">{t('Bạn đã huỷ đơn này. Theo chính sách huỷ của cơ sở, đơn không được hoàn tiền.', 'You cancelled this booking; under the property’s policy it was not refundable.')}</p>
       )}
       {b.payment_status === 'cancelled' && b.cancel_reason === 'expired' && (
@@ -72,7 +76,7 @@ export default function BookingRefund({ booking: b, lang, onChanged }) {
       )}
 
       {mode === 'account' && (
-        <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); run(() => setRefundAccount(b.id, form)) }}>
+        <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); run(() => setRefundAccount(b.id, form), { vi: 'Đã lưu tài khoản nhận hoàn tiền.', en: 'Refund account saved.' }) }}>
           <AccountFields form={form} setForm={setForm} t={t} />
           <div className="flex gap-2"><button disabled={busy} className="rounded-full bg-chili px-4 py-1.5 font-utility text-xs font-semibold text-chili-ink disabled:opacity-60">{t('Lưu tài khoản', 'Save account')}</button><button type="button" onClick={() => setMode('idle')} className="rounded-full border border-line px-4 py-1.5 font-utility text-xs font-semibold">{t('Huỷ', 'Cancel')}</button></div>
         </form>
@@ -89,11 +93,14 @@ export default function BookingRefund({ booking: b, lang, onChanged }) {
           e.preventDefault()
           // The database checks this too; saying so here saves a round trip.
           if (quote.refund_amount > 0 && (form.bank.trim().length < 2 || !/^[0-9]{6,20}$/.test(form.account.trim()) || form.holder.trim().length < 2)) { setError(t(...ERRORS['refund-account-required'])); return }
-          run(() => cancelPaidBooking(b.id, { ...form, account: form.account.trim() }))
+          run(() => cancelPaidBooking(b.id, { ...form, account: form.account.trim() }), quote.pay_at_property
+            ? { vi: 'Đã huỷ đặt phòng. Khách sạn đã được báo.', en: 'Booking cancelled. The hotel has been told.' }
+            : { vi: 'Đã huỷ đơn và gửi yêu cầu hoàn tiền.', en: 'Booking cancelled and refund requested.' })
         }}>
-          <p className="text-xs text-ink-muted">{CANCELLATION_TEXT[quote.policy]?.[lang] ?? quote.policy} · {t(`còn ${quote.days_before} ngày đến ngày nhận phòng`, `${quote.days_before} days before check-in`)}</p>
+          {!quote.pay_at_property && <p className="text-xs text-ink-muted">{CANCELLATION_TEXT[quote.policy]?.[lang] ?? quote.policy} · {t(`còn ${quote.days_before} ngày đến ngày nhận phòng`, `${quote.days_before} days before check-in`)}</p>}
           <p className="font-semibold">
-            {quote.demo ? t('Đơn thanh toán ở chế độ demo — không có tiền để hoàn.', 'Paid in demo mode — there is no money to refund.')
+            {quote.pay_at_property ? t('Bạn chưa trả tiền (thanh toán tại khách sạn) nên huỷ không mất phí.', 'You pay at the hotel, so nothing has been paid and cancelling is free.')
+              : quote.demo ? t('Đơn thanh toán ở chế độ demo — không có tiền để hoàn.', 'Paid in demo mode — there is no money to refund.')
               : quote.refund_amount > 0 ? t(`Bạn được hoàn ${formatVnd(quote.refund_amount)} (${quote.refund_pct}%).`, `You get ${formatVnd(quote.refund_amount)} back (${quote.refund_pct}%).`)
               : t('Theo chính sách, huỷ lúc này không được hoàn tiền.', 'Under the policy, cancelling now refunds nothing.')}
           </p>

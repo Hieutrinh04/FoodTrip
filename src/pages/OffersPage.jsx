@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import SplitHeadline from '../components/ui/SplitHeadline.jsx'
 import { Link, useSearchParams } from 'react-router-dom'
 import { CITIES, getCity } from '../data/destinations.js'
 import { activeOffers, OFFER_TYPES } from '../lib/offers.js'
@@ -39,17 +40,21 @@ export default function OffersPage() {
     return () => { live = false }
   }, [cityId])
 
+  // From the latest address, not this render's: two quick changes (type, then
+  // city) would otherwise rebuild from the same old one and undo the first.
   const set = (key, value) => {
-    const next = new URLSearchParams(params)
-    if (value) next.set(key, value); else next.delete(key)
-    setParams(next, { replace: true })
+    setParams((current) => {
+      const next = new URLSearchParams(current)
+      if (value) next.set(key, value); else next.delete(key)
+      return next
+    }, { replace: true })
   }
   const shown = state.offers.filter((o) => !type || o.offer_type === type)
 
   return (
-    <div className="mx-auto max-w-[1180px] px-5 py-12 md:px-8 md:py-16">
+    <div className="stagger-in mx-auto max-w-[1180px] px-5 py-12 md:px-8 md:py-16">
       <span className="eyebrow eyebrow-tick">{c.eyebrow}</span>
-      <h1 className="mt-3 text-3xl font-bold leading-[1.15] md:text-4xl">{c.title}</h1>
+      <SplitHeadline text={c.title} className="mt-3 text-3xl font-bold leading-[1.15] md:text-4xl" />
       <p className="mt-3 max-w-[70ch] text-ink-muted">{c.sub}</p>
       <div className="mt-6 flex flex-wrap gap-3">
         <select value={cityId} onChange={(e) => set('city', e.target.value)} aria-label={c.allCities} className="rounded-full border-[1.5px] border-line-strong bg-paper px-4 py-2 font-utility text-sm font-semibold">

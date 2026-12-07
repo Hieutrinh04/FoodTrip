@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useToast } from '../components/ui/Toast.jsx'
 import { Link, useParams, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { OfferStrip } from '../components/offers/OfferCard.jsx'
 import { motion } from 'framer-motion'
-import { MapPin, Star, Users, Bed, CheckCircle, Warning, ArrowLeft } from '@phosphor-icons/react'
+import { MapPin, Star, Users, Bed, CheckCircle, Warning, ArrowLeft, QrCode, Storefront } from '@phosphor-icons/react'
 import { ACCENT_GRADIENT } from '../lib/visualTokens.js'
 import { fetchHotelById, hotelScoreBadge, hotelCardAccent, rememberHotel, hotelMapsUrl } from '../lib/hotelSearch.js'
 import { AMENITY_LABEL, boardLabel } from '../lib/roomTypes.js'
@@ -11,7 +12,7 @@ import { addDaysIso, bookingHref, guestDetailsError, nightsBetween, stayFromPara
 import AuthModal from '../components/auth/AuthModal.jsx'
 import { AMENITIES, CANCELLATION } from '../lib/partner.js'
 import { profileOf } from '../lib/profile.js'
-import { createBooking } from '../lib/bookings.js'
+import { createBooking, hotelPaymentMethods } from '../lib/bookings.js'
 import { inventoryError, quoteRooms } from '../lib/inventory.js'
 import { startVnpayPayment, getPaymentMode } from '../lib/vnpay.js'
 import { getSepayMode } from '../lib/sepay.js'
@@ -41,6 +42,13 @@ const C = {
     guestInfoTitle: 'Thông tin người đặt', guestName: 'Họ tên', guestPhone: 'Số điện thoại', guestEmail: 'Email',
     total: 'Tổng tiền', confirm: 'Xác nhận & Thanh toán', confirming: 'Đang xử lý…',
     confirmTransfer: 'Đặt phòng & chuyển khoản', transferHint: 'Thanh toán bằng chuyển khoản ngân hàng (VietQR). Đơn được xác nhận tự động khi tiền về.',
+    payHow: 'Cách thanh toán',
+    payOptions: {
+      online: { title: 'Thanh toán ngay', body: 'Chuyển khoản QR cho FoodTrip bây giờ. Huỷ được hoàn tiền theo chính sách của cơ sở.' },
+      at_property: { title: 'Thanh toán tại khách sạn', body: 'Không trả trước. Khách sạn xác nhận đơn, bạn trả khi nhận phòng.' },
+    },
+    confirmAtHotel: 'Đặt phòng — trả tại khách sạn',
+    atHotelHint: (amount) => `Bạn trả ${amount} trực tiếp cho khách sạn khi nhận phòng. Huỷ trước khi nhận phòng không mất phí.`,
     checkingPayment: 'Đang kiểm tra cổng thanh toán…',
     bookingError: 'Đặt phòng thất bại, thử lại nhé.',
     guestErrors: { name: 'Nhập họ tên người nhận phòng (ít nhất 2 ký tự).', phone: 'Nhập số điện thoại di động Việt Nam hợp lệ — khách sạn dùng số này để liên hệ bạn.', email: 'Email chưa đúng định dạng.' },
@@ -66,6 +74,13 @@ const C = {
     guestInfoTitle: 'Guest details', guestName: 'Full name', guestPhone: 'Phone number', guestEmail: 'Email',
     total: 'Total', confirm: 'Confirm & Pay', confirming: 'Processing…',
     confirmTransfer: 'Book & pay by transfer', transferHint: 'Pay by bank transfer (VietQR). The booking is confirmed automatically when the money arrives.',
+    payHow: 'How to pay',
+    payOptions: {
+      online: { title: 'Pay now', body: 'QR transfer to FoodTrip now. Cancellations are refunded under the property’s policy.' },
+      at_property: { title: 'Pay at the hotel', body: 'Nothing up front. The hotel confirms; you pay when you check in.' },
+    },
+    confirmAtHotel: 'Book — pay at the hotel',
+    atHotelHint: (amount) => `You pay ${amount} to the hotel when you check in. Cancelling before you check in is free.`,
     checkingPayment: 'Checking the payment gateway…',
     bookingError: 'Booking failed — please try again.',
     guestErrors: { name: 'Enter the guest’s full name (at least 2 characters).', phone: 'Enter a valid Vietnamese mobile number — the hotel uses it to reach you.', email: 'That email address does not look right.' },
@@ -94,6 +109,7 @@ function distanceKm(a, b) {
 }
 
 export default function BookingRoom() {
+  const toast = useToast()
   const { placeId } = useParams()
   const location = useLocation()
   const [searchParams] = useSearchParams()
@@ -139,8 +155,9 @@ export default function BookingRoom() {
   const [quote, setQuote] = useState({ status: 'loading', managed: false, rooms: [] })
   const [quoteRevision, setQuoteRevision] = useState(0)
   const [bookingError, setBookingError] = useState('')
+  const [payChoice, setPayChoice] = useState('online') // online | at_property
   const [requestKey, setRequestKey] = useState(() => crypto.randomUUID())
-  useEffect(() => { setRequestKey(crypto.randomUUID()) }, [selectedRoomKey, checkIn, checkOut, guests, user?.id])
+  useEffect(() => { setRequestKey(crypto.randomUUID()) }, [selectedRoomKey, checkIn, checkOut, guests, user?.id, payChoice])
   useEffect(() => {
     let active = true
     setSelectedRoomKey(null)
@@ -250,6 +267,9 @@ export default function BookingRoom() {
     managed: true, amenities: [],
   })).filter((r) => r.roomsLeft > 0) : []
   const reference = quote.status === 'ready' && !quote.managed
+  // How this hotel lets guests pay: now through FoodTrip, at the hotel, or the guest's pick of both.
+  const payMethods = hotelPaymentMethods(quote)
+  const payMethod = payMethods.includes(payChoice) ? payChoice : payMethods[0]
   const selectedRoom = rooms.find((r) => r.key === selectedRoomKey) ?? null
   const totalPrice = selectedRoom ? (selectedRoom.totalPrice ?? selectedRoom.pricePerNight * nights) : 0
 
@@ -268,7 +288,7 @@ export default function BookingRoom() {
     return () => { active = false }
   }, [reference, hotelLat, hotelLng, placeId])
 
-  // method: 'sepay' | 'vnpay' | 'mock'
+  // method: 'sepay' | 'vnpay' | 'mock' | 'at_property'
   async function handleConfirm(method) {
     if (!user || !selectedRoom || !datesValid) return
     const problem = guestDetailsError({ name: guestName, phone: guestPhone, email: guestEmail })
@@ -292,7 +312,15 @@ export default function BookingRoom() {
         guestEmail: guestEmail.trim(),
         guestPhone: guestPhone.replace(/[\s.-]/g, ''),
         requestKey,
+        paymentMethod: method === 'at_property' ? 'at_property' : 'online',
       })
+      if (method === 'at_property') {
+        // Nothing to pay here: the hotel confirms, the guest pays on arrival.
+        toast.success({ vi: 'Đã gửi đặt phòng. Khách sạn sẽ xác nhận; bạn thanh toán khi nhận phòng.', en: 'Booking sent. The hotel will confirm; you pay when you check in.' })
+        navigate('/bookings')
+        return
+      }
+      toast.success({ vi: 'Đã tạo đơn đặt phòng. Hãy hoàn tất thanh toán để giữ phòng.', en: 'Booking created. Complete the payment to keep the room.' })
 
       if (method === 'sepay' || method === 'mock') {
         // The payment page shows the QR and waits for the SePay webhook.
@@ -575,6 +603,23 @@ export default function BookingRoom() {
             <div className="mt-0.5 text-xs text-ink-faint">{c.policyNote} <Link to="/terms" className="underline hover:text-chili">{lang === 'vi' ? 'điều khoản FoodTrip' : 'FoodTrip terms'}</Link>.</div>
           </div>
 
+          {/* Agoda-style choice: pay now through FoodTrip, or pay the hotel on arrival. */}
+          {payMethods.length > 1 && (
+            <fieldset className="mb-4">
+              <legend className="mb-2 font-utility text-xs font-bold uppercase tracking-wide text-ink-faint">{c.payHow}</legend>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {payMethods.map((m) => (
+                  <label key={m} className={`flex cursor-pointer items-start gap-2.5 rounded-lg border-[1.5px] px-3.5 py-3 transition-colors ${payMethod === m ? 'border-chili bg-chili/5' : 'border-line-strong hover:border-ink-muted'}`}>
+                    <input type="radio" name="pay-method" value={m} checked={payMethod === m} onChange={() => setPayChoice(m)} className="mt-1 accent-chili" />
+                    <span className="min-w-0">
+                      <span className="flex items-center gap-1.5 font-semibold text-md">{m === 'online' ? <QrCode size={15} /> : <Storefront size={15} />}{c.payOptions[m].title}</span>
+                      <span className="mt-0.5 block text-xs text-ink-muted">{c.payOptions[m].body}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
           {!user ? (
             <div className="text-center">
               <button type="button" onClick={() => setAuthOpen(true)} className="w-full inline-flex items-center justify-center gap-2 font-utility font-semibold text-md px-6 py-[14px] rounded-full bg-chili text-chili-ink shadow-soft hover:shadow-lifted transition-shadow">{c.loginCta}</button>
@@ -582,7 +627,19 @@ export default function BookingRoom() {
             </div>
           ) : (
             <>
-              {(paymentMode === 'sepay' || paymentMode === 'mock') && (
+              {payMethod === 'at_property' && (
+                <>
+                  <button
+                    onClick={() => handleConfirm('at_property')}
+                    disabled={bookStatus === 'booking'}
+                    className="w-full inline-flex items-center justify-center gap-2 font-utility font-semibold text-md px-6 py-[14px] rounded-full bg-chili text-chili-ink shadow-soft hover:shadow-lifted transition-shadow disabled:opacity-60"
+                  >
+                    {bookStatus === 'booking' ? c.confirming : c.confirmAtHotel}
+                  </button>
+                  <p className="mt-2 text-center text-2xs text-ink-faint">{c.atHotelHint(formatVnd(totalPrice))}</p>
+                </>
+              )}
+              {payMethod === 'online' && (paymentMode === 'sepay' || paymentMode === 'mock') && (
                 <>
                   <button
                     onClick={() => handleConfirm(paymentMode === 'mock' ? 'mock' : 'sepay')}
@@ -594,7 +651,7 @@ export default function BookingRoom() {
                   <p className="mt-2 text-center text-2xs text-ink-faint">{paymentMode === 'mock' ? (lang === 'vi' ? 'Chế độ mocktest: mô phỏng giao dịch, không chuyển tiền thật.' : 'Mock test mode: simulated transfers, no real money.') : c.transferHint}</p>
                 </>
               )}
-              {paymentMode === 'ready' && (
+              {payMethod === 'online' && paymentMode === 'ready' && (
                 <button
                   onClick={() => handleConfirm('vnpay')}
                   disabled={bookStatus === 'booking'}
@@ -603,12 +660,12 @@ export default function BookingRoom() {
                   {bookStatus === 'booking' ? c.confirming : c.confirm}
                 </button>
               )}
-              {(paymentMode === 'no-key' || paymentMode === 'unknown') && (
+              {payMethod === 'online' && (paymentMode === 'no-key' || paymentMode === 'unknown') && (
                 <p role="status" className="flex items-start gap-2 text-sm text-ink-faint">
                   <Warning size={14} className="shrink-0 mt-0.5" /> {lang === 'vi' ? 'Chưa xác minh được cấu hình thanh toán. Không thể xác nhận đã trả tiền; vui lòng thử lại sau.' : 'Payment configuration could not be verified. Payment cannot be confirmed; please try again later.'}
                 </p>
               )}
-              {paymentMode === 'checking' && <p className="text-center text-sm text-ink-faint">{c.checkingPayment}</p>}
+              {payMethod === 'online' && paymentMode === 'checking' && <p className="text-center text-sm text-ink-faint">{c.checkingPayment}</p>}
               {guestError && <p role="alert" className="text-center text-sm text-chili mt-3">{c.guestErrors[guestError]}</p>}
               {bookStatus === 'error' && <div role="alert" className="text-center text-sm text-chili mt-3"><p>{bookingError || c.bookingError}</p><button className="underline" onClick={() => setQuoteRevision((n) => n + 1)}>{lang === 'vi' ? 'Tải lại giá và phòng trống' : 'Refresh availability'}</button></div>}
             </>

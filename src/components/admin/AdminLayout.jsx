@@ -6,6 +6,7 @@ import { useAuth } from '../../auth/AuthContext.jsx'
 import { useLanguage } from '../../i18n/LanguageContext.jsx'
 import { useTheme } from '../../hooks/useTheme.js'
 import { usePageMeta } from '../../hooks/usePageMeta.js'
+import { useIdleSignOut } from '../../hooks/useIdleSignOut.js'
 import '../portal/Portal.css'
 
 const ICON = 'flex h-9 items-center justify-center gap-1.5 rounded-full border border-white/25 px-3 font-utility text-xs font-semibold text-white/90 transition-colors hover:border-white hover:text-white'
@@ -23,6 +24,8 @@ export default function AdminLayout() {
   const { user, hasAuth, signOut } = useAuth()
   const t = (vi, en) => (lang === 'vi' ? vi : en)
   usePageMeta({ title: t('Quản trị FoodTrip', 'FoodTrip administration') })
+  // An admin tab left open on a shared computer does not stay an admin session.
+  useIdleSignOut()
   return (
     <div className="min-h-dvh bg-paper">
       <a href="#admin-content" className="sr-only z-[60] rounded-xl bg-surface px-5 py-3 font-semibold focus:not-sr-only focus:fixed focus:left-4 focus:top-3">{t('Đến nội dung', 'Skip to content')}</a>

@@ -1,3 +1,14 @@
+# --- security headers (npm run headers) ---
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; font-src 'self' data:; connect-src 'self' https://bnxqxraqmyemxfdunhar.supabase.co wss://bnxqxraqmyemxfdunhar.supabase.co https://maps.track-asia.com https://tiles.track-asia.com https://api.open-meteo.com https://api.openstreetcam.org; frame-src https://www.youtube.com https://www.youtube-nocookie.com https://www.tiktok.com https://www.facebook.com https://www.instagram.com https://www.google.com; worker-src 'self' blob:; child-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: geolocation=(self), camera=(), microphone=(), payment=(), usb=(), magnetometer=(), gyroscope=()
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
+# --- end security headers ---
+
 # Cloudflare Pages / Netlify. Hashed build files never change; the page itself
 # must be re-read so a new deploy reaches open browsers.
 /assets/*

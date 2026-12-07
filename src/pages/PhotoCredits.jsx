@@ -15,7 +15,7 @@ export default function PhotoCredits() {
     return () => { active = false }
   }, [])
   return (
-    <div className="mx-auto max-w-[1100px] px-5 py-10 md:px-8 md:py-14">
+    <div className="stagger-in mx-auto max-w-[1100px] px-5 py-10 md:px-8 md:py-14">
       <span className="eyebrow eyebrow-tick">{t('Giấy phép ảnh', 'Image licences')}</span>
       <h1 className="mb-3 mt-3 text-3xl font-bold md:text-4xl">{t('Nguồn ảnh', 'Photo credits')}</h1>
       <p className="mb-6 max-w-[70ch] text-ink-muted">{t(

@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
+import PasswordStrength from './PasswordStrength.jsx'
+import { PASSWORD_MIN, passwordProblem } from '../../lib/passwordPolicy.js'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { X, EnvelopeSimple, LockSimple, Eye, EyeSlash, ArrowRight, Coffee, ForkKnife, MapPin, BookmarkSimple, CheckCircle, WarningCircle, CircleNotch, GoogleLogo, FacebookLogo } from '@phosphor-icons/react'
 import { useAuth } from '../../auth/AuthContext.jsx'
+import { useToast } from '../ui/Toast.jsx'
 import { useLanguage } from '../../i18n/LanguageContext.jsx'
 import LogoMark from '../ui/LogoMark.jsx'
 import Wordmark from '../ui/Wordmark.jsx'
@@ -19,7 +22,7 @@ const COPY = {
     subIn: 'Những quán ngon và lịch trình đã lưu đang chờ bạn.', subUp: 'Tạo tài khoản để lưu quán và lên lịch trình cùng FoodTrip.',
     email: 'Địa chỉ email', password: 'Mật khẩu', confirm: 'Nhập lại mật khẩu', emailPlaceholder: 'ban@example.com',
     passwordPlaceholder: 'Nhập mật khẩu của bạn', newPasswordPlaceholder: 'Tạo mật khẩu', confirmPlaceholder: 'Nhập lại mật khẩu vừa tạo',
-    passwordHint: 'Dùng ít nhất 6 ký tự.', show: 'Hiện mật khẩu', hide: 'Ẩn mật khẩu',
+    passwordHint: 'Ít nhất 8 ký tự, có chữ cái và chữ số.', policy: 'Mật khẩu chưa đạt yêu cầu: ít nhất 8 ký tự, có chữ cái và chữ số, không phải mật khẩu phổ biến.', show: 'Hiện mật khẩu', hide: 'Ẩn mật khẩu',
     name: 'Tên hiển thị (không bắt buộc)',
     resend: 'Gửi lại email xác nhận', resendWait: (n) => `Gửi lại sau ${n} giây`,
     resent: 'Yêu cầu gửi lại đã được tiếp nhận. Nếu tài khoản cần xác nhận, bạn sẽ nhận được email. Hãy kiểm tra cả thư rác.',
@@ -48,7 +51,7 @@ const COPY = {
     subIn: 'Your favorite places and saved itineraries are waiting.', subUp: 'Create an account to save places and plan trips with FoodTrip.',
     email: 'Email address', password: 'Password', confirm: 'Confirm password', emailPlaceholder: 'you@example.com',
     passwordPlaceholder: 'Enter your password', newPasswordPlaceholder: 'Create a password', confirmPlaceholder: 'Enter your new password again',
-    passwordHint: 'Use at least 6 characters.', show: 'Show password', hide: 'Hide password',
+    passwordHint: 'At least 8 characters, with letters and digits.', policy: 'This password does not meet the rules: at least 8 characters, letters and digits, not a common password.', show: 'Show password', hide: 'Hide password',
     name: 'Display name (optional)',
     resend: 'Resend confirmation email', resendWait: (n) => `Resend in ${n} seconds`,
     resent: 'Your resend request was accepted. If the account needs confirmation, you will receive an email. Please check spam too.',
@@ -86,6 +89,7 @@ export default function AuthModal({ onClose, initialMode = 'signIn', reason = ''
   const { lang } = useLanguage()
   const c = COPY[lang] || COPY.vi
   const { signIn, signUp, resendVerification, signInWith, providers } = useAuth()
+  const toast = useToast()
   const [mode, setMode] = useState(initialMode === 'signUp' ? 'signUp' : 'signIn')
   const [email, setEmail] = useState('')
   const [displayName, setDisplayName] = useState('')
@@ -156,6 +160,7 @@ export default function AuthModal({ onClose, initialMode = 'signIn', reason = ''
     event.preventDefault()
     if (submitting.current) return
     setError(''); setSuccess('')
+    if (isSignUp && passwordProblem(password, { email })) { setError(c.policy); return }
     if (isSignUp && password !== confirmation) {
       setError(c.mismatch); confirmRef.current?.focus(); return
     }
@@ -165,10 +170,14 @@ export default function AuthModal({ onClose, initialMode = 'signIn', reason = ''
       const result = isSignUp ? await signUp(email.trim(), password, { displayName }) : await signIn(email.trim(), password)
       if (!mounted.current) return
       if (result.error) { setError(friendlyError(result.error, c)); if (/email.*not[_ ]confirmed/i.test(result.error)) setNeedsVerification(true); return }
-      if (!isSignUp || result.signedIn) { closeRef.current(); return }
+      if (!isSignUp || result.signedIn) {
+        toast.success(isSignUp ? { vi: 'Tạo tài khoản thành công. Chào mừng bạn đến FoodTrip!', en: 'Account created. Welcome to FoodTrip!' } : { vi: 'Đăng nhập thành công.', en: 'Signed in.' })
+        closeRef.current(); return
+      }
       setMode('signIn'); setPassword(''); setConfirmation(''); setVisible(false)
       setNeedsVerification(true); setRetryIn(60)
       setSuccess(c.success)
+      toast.info({ vi: 'Đã gửi email xác nhận. Mở hộp thư để kích hoạt tài khoản.', en: 'Confirmation email sent. Open it to activate your account.' })
       emailRef.current?.focus()
     } catch {
       if (mounted.current) setError(c.generic)
@@ -203,7 +212,7 @@ export default function AuthModal({ onClose, initialMode = 'signIn', reason = ''
       if (result.error) {
         setError(friendlyError(result.error, c))
         if (/rate|too many/i.test(result.error)) setRetryIn(60)
-      } else { setSuccess(c.resent); setRetryIn(60) }
+      } else { setSuccess(c.resent); setRetryIn(60); toast.info({ vi: 'Đã gửi lại email xác nhận.', en: 'Confirmation email sent again.' }) }
     } catch { if (mounted.current) setError(c.generic) }
     finally { submitting.current = false; if (mounted.current) setBusy(false) }
   }
@@ -243,8 +252,8 @@ export default function AuthModal({ onClose, initialMode = 'signIn', reason = ''
               <div className="ft-auth-input"><EnvelopeSimple size={18} aria-hidden="true" /><input ref={emailRef} id="auth-email" name="email" type="email" autoComplete="email" autoCapitalize="none" spellCheck={false} required disabled={busy} value={email} onChange={(event) => { setEmail(event.target.value); setError('') }} placeholder={c.emailPlaceholder} /></div>
               {isSignUp && <><label className="ft-auth-label" htmlFor="auth-name">{c.name}</label><div className="ft-auth-input"><input id="auth-name" name="name" autoComplete="name" minLength={2} maxLength={60} disabled={busy} value={displayName} onChange={(event) => setDisplayName(event.target.value)} /></div></>}
               <label className="ft-auth-label" htmlFor="auth-password">{c.password}</label>
-              <div className="ft-auth-input"><LockSimple size={18} aria-hidden="true" /><input id="auth-password" name="password" type={visible ? 'text' : 'password'} autoComplete={isSignUp ? 'new-password' : 'current-password'} required minLength={isSignUp ? 6 : undefined} disabled={busy} value={password} onChange={(event) => { setPassword(event.target.value); setError('') }} placeholder={isSignUp ? c.newPasswordPlaceholder : c.passwordPlaceholder} aria-describedby={isSignUp ? 'auth-password-hint' : undefined} /><button type="button" aria-label={visible ? c.hide : c.show} aria-pressed={visible} onClick={() => setVisible(!visible)}>{visible ? <EyeSlash size={19} /> : <Eye size={19} />}</button></div>
-              {isSignUp && <><p id="auth-password-hint" className="ft-auth-hint">{c.passwordHint}</p><label className="ft-auth-label" htmlFor="auth-confirm">{c.confirm}</label><div className="ft-auth-input"><LockSimple size={18} aria-hidden="true" /><input ref={confirmRef} id="auth-confirm" name="confirm-password" type={visible ? 'text' : 'password'} autoComplete="new-password" required minLength={6} disabled={busy} value={confirmation} onChange={(event) => { setConfirmation(event.target.value); setError('') }} placeholder={c.confirmPlaceholder} aria-invalid={error === c.mismatch} aria-describedby={error === c.mismatch ? 'auth-error' : undefined} /></div></>}
+              <div className="ft-auth-input"><LockSimple size={18} aria-hidden="true" /><input id="auth-password" name="password" type={visible ? 'text' : 'password'} autoComplete={isSignUp ? 'new-password' : 'current-password'} required minLength={isSignUp ? PASSWORD_MIN : undefined} disabled={busy} value={password} onChange={(event) => { setPassword(event.target.value); setError('') }} placeholder={isSignUp ? c.newPasswordPlaceholder : c.passwordPlaceholder} aria-describedby={isSignUp ? 'auth-password-hint' : undefined} /><button type="button" aria-label={visible ? c.hide : c.show} aria-pressed={visible} onClick={() => setVisible(!visible)}>{visible ? <EyeSlash size={19} /> : <Eye size={19} />}</button></div>
+              {isSignUp && <><PasswordStrength id="auth-password-hint" password={password} email={email} lang={lang} /><label className="ft-auth-label" htmlFor="auth-confirm">{c.confirm}</label><div className="ft-auth-input"><LockSimple size={18} aria-hidden="true" /><input ref={confirmRef} id="auth-confirm" name="confirm-password" type={visible ? 'text' : 'password'} autoComplete="new-password" required minLength={PASSWORD_MIN} disabled={busy} value={confirmation} onChange={(event) => { setConfirmation(event.target.value); setError('') }} placeholder={c.confirmPlaceholder} aria-invalid={error === c.mismatch} aria-describedby={error === c.mismatch ? 'auth-error' : undefined} /></div></>}
               {!isSignUp && <Link to="/forgot-password" onClick={onClose} className="self-end text-sm text-chili underline">{lang === 'vi' ? 'Quên mật khẩu?' : 'Forgot your password?'}</Link>}
               {error && <div id="auth-error" className="ft-auth-message ft-auth-error" role="alert"><WarningCircle size={19} /><p>{error}</p></div>}
               {success && <div className="ft-auth-message ft-auth-success" role="status"><CheckCircle size={19} /><p>{success}</p></div>}

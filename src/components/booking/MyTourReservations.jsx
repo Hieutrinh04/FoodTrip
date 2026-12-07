@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { ArrowSquareOut, CalendarBlank, Compass, MapPin, QrCode, X } from '@phosphor-icons/react'
-import { tourRpc, tourError, tourMoney, tourDate, tourStatusLabel, tourCanPay, tourCancelMode, tourPaymentLabel, cancelPaidTour, setTourRefundAccount } from '../../lib/tours.js'
+import { ArrowSquareOut, CalendarBlank, Compass, MapPin, QrCode, Storefront, X } from '@phosphor-icons/react'
+import { tourRpc, tourError, tourMoney, tourDate, tourStatusLabel, tourCanPay, tourCancelMode, tourPaymentLabel, cancelPaidTour, setTourRefundAccount, chooseTourPayment } from '../../lib/tours.js'
 import { tourReviewable } from '../../lib/reviews.js'
 import ReviewForm from '../reviews/ReviewForm.jsx'
 import { partyLabel } from '../../lib/tourPricing.js'
@@ -18,6 +18,8 @@ const C = {
     title: 'Tour đã giữ chỗ',
     hint: 'Bạn thanh toán sau khi đơn vị tour xác nhận chỗ. Tour đã thanh toán được hoàn đủ nếu đơn vị huỷ, hoặc nếu bạn huỷ trước giờ khởi hành ít nhất 48 giờ.',
     pay: 'Thanh toán', payOffline: 'Đơn vị tour tự thu tiền — làm theo hướng dẫn của đơn vị.',
+    payDirect: (amount) => `Bạn trả ${amount} trực tiếp cho đơn vị tour (theo hướng dẫn của đơn vị hoặc vào ngày đi).`,
+    toDirect: 'Đổi sang trả trực tiếp cho đơn vị', toOnline: 'Đổi sang thanh toán online qua FoodTrip',
     tooLate: 'Đã thanh toán và còn dưới 48 giờ: liên hệ đơn vị tour để huỷ.',
     refundTitle: 'Tài khoản nhận hoàn tiền', bank: 'Ngân hàng', account: 'Số tài khoản', holder: 'Chủ tài khoản', sendRefund: 'Huỷ và nhận hoàn tiền', saveAccount: 'Lưu tài khoản', confirmPaidCancel: 'Huỷ tour đã thanh toán? Bạn được hoàn đủ tiền vào tài khoản đã nhập.', refundPending: 'Đang chờ hoàn tiền', needAccount: 'Nhập tài khoản để FoodTrip hoàn tiền cho bạn.', paidCancelNote: 'Khách huỷ tour đã thanh toán',
     empty: 'Chưa giữ chỗ tour nào. Tour được chọn ngay trong bước "Tour & trải nghiệm" khi tạo lịch trình.',
@@ -32,6 +34,8 @@ const C = {
     title: 'Reserved tours',
     hint: 'You pay once the operator confirms. A paid tour is refunded in full if the operator cancels, or if you cancel at least 48 hours before it starts.',
     pay: 'Pay', payOffline: 'This operator takes payment itself — follow its instructions.',
+    payDirect: (amount) => `You pay ${amount} directly to the operator (as they explain, or on the day).`,
+    toDirect: 'Switch to paying the operator', toOnline: 'Switch to paying online through FoodTrip',
     tooLate: 'Paid and less than 48 hours to go: contact the operator to cancel.',
     refundTitle: 'Refund account', bank: 'Bank', account: 'Account number', holder: 'Account holder', sendRefund: 'Cancel and get a refund', saveAccount: 'Save account', confirmPaidCancel: 'Cancel this paid tour? You get a full refund to the account entered.', refundPending: 'Refund pending', needAccount: 'Enter an account so FoodTrip can refund you.', paidCancelNote: 'Guest cancelled a paid tour',
     empty: 'No tour reservations yet. Tours are chosen in the "Tours & experiences" step when you plan a trip.',
@@ -109,6 +113,18 @@ export default function MyTourReservations({ lang, reviews = new Map(), onReview
     }
   }
 
+  async function switchPayment(r, method) {
+    setBusyId(r.id)
+    try {
+      await chooseTourPayment(r.id, method)
+      setTick((n) => n + 1)
+    } catch (e) {
+      setError(tourError(e, lang))
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   return (
     <section id="tours" className="mt-14 scroll-mt-24">
       <h2 className="flex items-center gap-2 text-2xl font-bold"><Compass size={22} className="text-herb" />{c.title}</h2>
@@ -138,7 +154,15 @@ export default function MyTourReservations({ lang, reviews = new Map(), onReview
               </div>
               {tourCanPay(r) && (r.online_payment
                 ? <Link to={`/pay/tour/${r.id}`} className="inline-flex items-center gap-1.5 self-start rounded-full bg-chili px-4 py-2 font-utility text-sm font-semibold text-chili-ink shadow-soft"><QrCode size={14} />{c.pay} {tourMoney(r.total_price)}</Link>
-                : <p className="text-2xs text-ink-muted">{c.payOffline}</p>)}
+                : <p className="flex items-start gap-1.5 text-2xs text-ink-muted"><Storefront size={12} className="mt-0.5 shrink-0 text-herb" />{r.payment_method === 'direct' ? c.payDirect(tourMoney(r.total_price)) : c.payOffline}</p>)}
+              {r.status === 'requested' && r.payment_method === 'direct' && <p className="flex items-start gap-1.5 text-2xs text-ink-muted"><Storefront size={12} className="mt-0.5 shrink-0 text-herb" />{c.payDirect(tourMoney(r.total_price))}</p>}
+              {/* While nothing is paid, the traveller may switch between the ways the operator offers. */}
+              {['requested', 'confirmed'].includes(r.status) && (r.payment_status ?? 'unpaid') === 'unpaid' && r.payment_options?.online && r.payment_options?.direct && new Date(r.starts_at) > new Date() && (
+                <button type="button" disabled={busyId === r.id} onClick={() => switchPayment(r, r.online_payment ? 'direct' : 'online')}
+                  className="self-start font-utility text-xs font-semibold text-chili hover:underline disabled:opacity-60">
+                  {r.online_payment ? c.toDirect : c.toOnline}
+                </button>
+              )}
               {r.refund_status === 'pending' && !r.refund_account && (
                 <RefundAccountForm c={c} submitLabel={c.saveAccount} hint={c.needAccount}
                   onSubmit={async (acc) => { await setTourRefundAccount(r.id, acc); setTick((n) => n + 1) }} onError={(e) => setError(tourError(e, lang))} />

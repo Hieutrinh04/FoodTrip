@@ -15,6 +15,8 @@ export default function Layout() {
   const { authError } = useAuth()
   const guestBar = useGuestBarVisible()
   const isExplore = location.pathname === '/explore'
+  // Walking a landmark is full-screen play: its own chat and buttons fill the corners.
+  const isWalk = location.pathname.startsWith('/explore/3d/')
   const mainRef = useRef(null)
 
   useEffect(() => {
@@ -63,9 +65,9 @@ export default function Layout() {
       >
         <Outlet />
       </motion.main>
-      {!isExplore && <Footer />}
+      {!isExplore && !isWalk && <Footer />}
       <GuestLoginBar />
-      <AssistantLauncher />
+      {!isWalk && <AssistantLauncher />}
     </div>
   )
 }

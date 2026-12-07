@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { useToast } from '../components/ui/Toast.jsx'
 import { motion } from 'framer-motion'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
@@ -22,7 +23,7 @@ import { loadPlannerCatalog, plannerPool } from '../lib/plannerCatalog.js'
 import { searchHotelsForCity, groupHotelsByBudgetTier, nightlyRoomBudget, LODGING_SHARE } from '../lib/hotelSearch.js'
 import { withStopIds } from '../lib/itineraryEdit.js'
 import { budgetAfterTours, clearTourHours, destinationNames, toursForTrip } from '../lib/tours.js'
-import { partnerHotelsNear, withBookable } from '../lib/partnerHotels.js'
+import { TRIP_PARTNER_RADIUS_KM, partnerHotelsNear, withBookable } from '../lib/partnerHotels.js'
 import { parseTripRequestText, resolveDestinationQuery } from '../lib/tripRequest.js'
 import { cacheCustomPlaces } from '../lib/customPlacesCache.js'
 import { saveItinerary, setItineraryPublic } from '../lib/itineraries.js'
@@ -203,6 +204,7 @@ function dateInputValue(offsetDays = 0) {
 }
 
 export default function Planner() {
+  const toast = useToast()
   const navigate = useNavigate()
   const { lang } = useLanguage()
   const c = C[lang]
@@ -485,7 +487,7 @@ export default function Planner() {
       let searchFailed = false
       const [results, partners] = await Promise.all([
         searchHotelsForCity({ cityName: city.name.vi, nightlyBudget, adults: people }).catch(() => { searchFailed = true; return [] }),
-        partnerHotelsNear(weatherLocation),
+        partnerHotelsNear(weatherLocation, TRIP_PARTNER_RADIUS_KM),
       ])
       const found = results ?? []
       const extra = partners.filter((p) => !found.some((hotel) => hotel.id === p.id))
@@ -597,6 +599,7 @@ export default function Planner() {
     try {
       await persistTrip(false)
       setSaveTripStatus('saved')
+      toast.success({ vi: 'Đã lưu lịch trình vào Chuyến đi của tôi.', en: 'Trip saved to My trips.' })
     } catch {
       setSaveTripStatus('error')
     }

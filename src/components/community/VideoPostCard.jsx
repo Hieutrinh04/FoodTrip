@@ -17,9 +17,9 @@ export default function VideoPostCard({ entry, detail = false }) {
     setShareLink(url)
     try { await navigator.clipboard.writeText(url) } catch { /* The selectable link remains available. */ }
   }
-  return <article className="community-card community-post">
-    <header className="community-post-header"><span className="community-avatar" aria-hidden="true"><FilmSlate size={22} /></span><div><strong>{t('Chia sẻ quán từ video', 'A place shared from a video')}</strong><div className="community-meta"><time dateTime={review.addedAt}>{new Date(review.addedAt).toLocaleString(t('vi-VN', 'en-US'))}</time></div></div></header>
-    <div className="community-place"><MapPin size={23} /><div><h2>{detail ? review.placeName : <Link to={path}>{review.placeName}</Link>}</h2>{review.address && <p>{review.address}</p>}</div></div>
+  return <article className="community-card community-post lift">
+    <header className="community-post-header"><span className="community-avatar tone-video" aria-hidden="true"><FilmSlate size={22} /></span><div><strong>{t('Chia sẻ quán từ video', 'A place shared from a video')}</strong><div className="community-meta"><span className="community-kind kind-video">Video</span><time dateTime={review.addedAt}>{new Date(review.addedAt).toLocaleString(t('vi-VN', 'en-US'))}</time></div></div></header>
+    <div className="community-place"><span className="community-place-pin"><MapPin size={20} weight="fill" /></span><div><h2>{detail ? review.placeName : <Link to={path}>{review.placeName}</Link>}</h2>{review.address && <p>{review.address}</p>}</div></div>
     {review.note && <p className="community-body">{review.note}</p>}
     <VideoReviewCard review={review} />
     <footer className="community-post-actions"><button type="button" className="community-text-button" onClick={share}><ShareNetwork size={19} />{t('Chia sẻ liên kết', 'Share link')}</button>{user?.id === review.userId && <Link className="community-text-button" to="/share?mine=1">{t('Quản lý bài video của tôi', 'Manage my video posts')}</Link>}</footer>

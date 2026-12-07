@@ -14,7 +14,8 @@ const SUPABASE_STUBS = `
   create table auth.users(id uuid primary key, email text, raw_user_meta_data jsonb default '{}', created_at timestamptz default now(), last_sign_in_at timestamptz, banned_until timestamptz);
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
   create function auth.role() returns text language sql stable as $$ select current_user::text $$;
-  create function auth.jwt() returns jsonb language sql stable as $$ select '{}'::jsonb $$;
+  create function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb $$;
+  create table auth.mfa_factors(id uuid primary key default gen_random_uuid(), user_id uuid references auth.users(id) on delete cascade, factor_type text default 'totp', status text not null default 'unverified');
   create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
   create table storage.objects(id uuid primary key default gen_random_uuid(), bucket_id text, name text, owner uuid);
   alter table storage.objects enable row level security;
@@ -631,6 +632,210 @@ test('all migrations on one schema: tenants, roles and private data', async (t) 
       const [{ id: other }] = await rows("insert into public.assistant_conversations(user_id, title, state) values($1, 't', '{}') returning id", [leaving])
       await rows('delete from auth.users where id=$1', [leaving])
       assert.equal((await rows('select id from public.assistant_conversations where id=$1', [other])).length, 0)
+    })
+
+    await t.test('an admin with two-step sign-in is an admin only in a session that passed it', async () => {
+      await as('admin')
+      assert.equal((await rows('select public.is_admin() as a'))[0].a, true, 'no factor yet: admin as before')
+      const security = (await rows('select public.admin_security_overview() as s'))[0].s
+      assert.equal(security.tables_without_rls.length, 0)
+      assert.ok(security.admins.some((a) => a.email === 'admin@example.test' && a.mfa === false))
+      await db.exec('reset role')
+      await rows("insert into auth.mfa_factors(user_id, status) values($1, 'verified')", [users.admin])
+      await as('admin')
+      assert.equal((await rows('select public.is_admin() as a'))[0].a, false, 'password alone (aal1) is not enough any more')
+      await denied('select public.admin_security_overview()')
+      assert.equal((await rows('select count(*)::int as n from public.bookings')).length, 1)
+      await db.query("select set_config('request.jwt.claims', $1, false)", [JSON.stringify({ aal: 'aal2' })])
+      assert.equal((await rows('select public.is_admin() as a'))[0].a, true, 'after the code (aal2) the admin is back')
+      assert.equal((await rows('select public.admin_security_overview() as s'))[0].s.admins.find((a) => a.email === 'admin@example.test').mfa, true)
+      // An unverified factor (enrolment not finished) changes nothing for another account.
+      await db.exec('reset role')
+      await db.query("select set_config('request.jwt.claims', '', false)")
+      await rows("insert into auth.mfa_factors(user_id, status) values($1, 'unverified')", [users.customer])
+      await rows('delete from auth.mfa_factors where user_id=$1', [users.admin])
+    })
+
+    await t.test('admin manages tour operators: team with emails, always one owner, suspend hides tours and restore brings them back', async () => {
+      await as('admin')
+      const listed = (await rows('select public.admin_list_tour_operators() as l'))[0].l.find((o) => o.id === operator)
+      assert.deepEqual(listed.members.map((m) => [m.email, m.role]),
+        [['tourOwner@example.test', 'owner'], ['tourManager@example.test', 'manager'], ['guide@example.test', 'guide']])
+
+      // Add, promote and remove a member; an unknown email or role is refused.
+      await rows("select public.admin_set_tour_member($1,'STRANGER@example.test','guide')", [operator])
+      await rows("select public.admin_set_tour_member($1,'stranger@example.test','owner')", [operator])
+      await db.exec('reset role')
+      assert.equal((await rows('select role from public.tour_members where operator_id=$1 and user_id=$2', [operator, users.stranger]))[0].role, 'owner')
+      await as('admin')
+      await rows("select public.admin_set_tour_member($1,'stranger@example.test','none')", [operator])
+      await assert.rejects(db.query("select public.admin_set_tour_member($1,'nobody@example.test','guide')", [operator]), /user-not-found/)
+      await assert.rejects(db.query("select public.admin_set_tour_member($1,'guide@example.test','boss')", [operator]), /bad-role/)
+      // The only owner can be neither removed nor demoted.
+      await assert.rejects(db.query("select public.admin_set_tour_member($1,'tourOwner@example.test','none')", [operator]), /last-owner/)
+      await assert.rejects(db.query("select public.admin_set_tour_member($1,'tourOwner@example.test','manager')", [operator]), /last-owner/)
+      // Pending applications are reviewed, not staffed or suspended.
+      await db.exec('reset role')
+      const [{ id: pending }] = await rows("insert into public.tour_operators(applicant_id,name,contact) values($1,'Pending Co','0900000009') returning id", [users.stranger])
+      await as('admin')
+      await assert.rejects(db.query("select public.admin_set_tour_member($1,'guide@example.test','guide')", [pending]), /operator-not-approved/)
+      await assert.rejects(db.query("select public.admin_set_tour_operator_active($1,false,'Vi phạm')", [pending]), /operator-not-approved/)
+
+      // Suspend: a reason is required; published tours are hidden and cannot be republished.
+      await db.exec('reset role')
+      // Fill in what publishing needs, as a tour published from the portal has.
+      await rows("update public.tour_operators set description=repeat('Đơn vị tổ chức tour ẩm thực. ', 2), terms_accepted_at=now() where id=$1", [operator])
+      await rows(`update public.tours set gallery=array['https://example.test/1.jpg','https://example.test/2.jpg','https://example.test/3.jpg'],
+        summary=repeat('Ăn phố cổ buổi tối. ', 3), schedule='[{"title":"Phố cổ"}]', includes=array['Món ăn'], cancel_policy='Huỷ trước 24 giờ' where operator_id=$1`, [operator])
+      const [{ id: second }] = await rows("insert into public.tours(operator_id,title,destination,description,meeting_point) values($1,'Second tour','Hà Nội','Ăn sáng phố cổ Hà Nội cùng hướng dẫn viên','Hồ Hoàn Kiếm') returning id", [operator])
+      await rows("insert into public.tour_departures(tour_id,starts_at,ends_at,capacity,price) values($1,now()+interval '20 days',now()+interval '20 days 4 hours',10,500000)", [second])
+      await rows(`update public.tours set gallery=array['https://example.test/1.jpg','https://example.test/2.jpg','https://example.test/3.jpg'],
+        summary=repeat('Ăn sáng phố cổ. ', 3), schedule='[{"title":"Phố cổ"}]', includes=array['Món ăn'], cancel_policy='Huỷ trước 24 giờ' where id=$1`, [second])
+      await rows('update public.tours set published=true where id=$1', [second])
+      const live = (await rows('select id from public.tours where operator_id=$1 and published order by id', [operator])).map((r) => r.id)
+      const ready = (await rows("select id from public.tours t where operator_id=$1 and published and not exists (select 1 from jsonb_each(public.tour_readiness_internal(t.id)) where value='false'::jsonb) order by id", [operator])).map((r) => r.id)
+      assert.ok(ready.length > 1, 'the operator has published tours ready to sell')
+      const [{ id: dep }] = await rows('select d.id from public.tour_departures d where d.tour_id=any($1) and d.starts_at > now() limit 1', [ready])
+      await as('admin')
+      await assert.rejects(db.query("select public.admin_set_tour_operator_active($1,false,'x')", [operator]), /note-required/)
+      await rows("select public.admin_set_tour_operator_active($1,false,'Khách phản ánh sai lịch trình')", [operator])
+      await db.exec('reset role')
+      assert.equal((await rows('select count(*)::int as n from public.tours where operator_id=$1 and published', [operator]))[0].n, 0)
+      const [op] = await rows('select suspended_at is not null as s, suspension_note, suspended_tours from public.tour_operators where id=$1', [operator])
+      assert.deepEqual([op.s, op.suspension_note, [...op.suspended_tours].sort()], [true, 'Khách phản ánh sai lịch trình', live])
+      await assert.rejects(db.query('update public.tours set published=true where id=$1', [live[0]]), /operator-suspended/)
+      assert.equal((await rows("select count(*)::int as n from public.notifications where user_id=$1 and kind='operator.suspended'", [users.tourOwner]))[0].n, 1)
+      // No new reservation while suspended; the owner still sees the operator and its team.
+      await as('customer')
+      await assert.rejects(db.query("select public.tour_reserve_party($1,1,0,0,null,0,'An','0900000003',gen_random_uuid(),1)", [dep]))
+      await as('tourOwner')
+      assert.equal((await rows('select id from public.tour_operators where id=$1', [operator])).length, 1)
+      await denied("update public.tour_operators set suspended_at=null where id=$1", [operator])
+
+      // Restore: the hidden tours are published again if still ready (one is
+      // emptied meanwhile and stays hidden), and the owner is told.
+      await db.exec('reset role')
+      const [blank] = ready
+      await rows("update public.tours set summary='' where id=$1", [blank])
+      await as('admin')
+      await rows("select public.admin_set_tour_operator_active($1,true,'')", [operator])
+      await db.exec('reset role')
+      assert.deepEqual((await rows('select id from public.tours where operator_id=$1 and published order by id', [operator])).map((r) => r.id), ready.filter((id) => id !== blank))
+      assert.equal((await rows('select published from public.tours where id=$1', [blank]))[0].published, false)
+      const [back] = await rows('select suspended_at, suspension_note, suspended_tours from public.tour_operators where id=$1', [operator])
+      assert.deepEqual([back.suspended_at, back.suspension_note, back.suspended_tours], [null, null, []])
+      assert.equal((await rows("select count(*)::int as n from public.notifications where user_id=$1 and kind='operator.restored'", [users.tourOwner]))[0].n, 1)
+    })
+
+    await t.test('rooms: pay now or pay at the hotel, as the property offers; settlement nets both ways', async () => {
+      await db.exec('reset role')
+      await db.exec('alter table public.properties disable trigger properties_go_live')
+      await db.query('update public.properties set inventory_enabled=true, active=true where id=$1', [property])
+      await db.exec('alter table public.properties enable trigger properties_go_live')
+      const [{ id: room }] = await rows("insert into public.room_inventory(property_id,name,capacity,quantity,nightly_price) values($1,'Deluxe',2,5,500000) returning id", [property])
+      const [{ today }] = await rows("select (now() at time zone 'Asia/Ho_Chi_Minh')::date::text as today")
+      const [{ tomorrow }] = await rows("select ((now() at time zone 'Asia/Ho_Chi_Minh')::date + 1)::text as tomorrow")
+      const reserve = (method, name = 'Lan') => rows('select * from public.reserve_partner_room($1,$2,$3,1,$4,$5,$6,$7,gen_random_uuid(),$8)', [room, today, tomorrow, name, '0901234567', '', 500000, method]).then((x) => x[0])
+      const transfer = (id, code) => rows("select public.apply_sepay_transfer($1::jsonb,'VA-1',false) as r",
+        [JSON.stringify({ id, transferAmount: 500000, transferType: 'in', content: `CK ${code}`, accountNumber: 'MAIN', subAccount: 'VA-1' })]).then((x) => x[0].r)
+
+      await as('customer')
+      await assert.rejects(reserve('at_property'), /payment-method-unavailable/, 'a property offers pay-at-hotel only once it says so')
+      const online = await reserve('online')
+      assert.equal(online.payment_method, 'online')
+      for (const who of ['staff', 'otherOwner', 'customer']) { await as(who); await denied('select public.manager_set_payment_options($1,true,true)', [property]) }
+      await as('owner')
+      await assert.rejects(db.query('select public.manager_set_payment_options($1,false,false)', [property]), /payment-option-required/)
+      await rows('select public.manager_set_payment_options($1,true,true)', [property])
+      await as('customer')
+      const quote = (await rows('select public.hotel_room_quote($1,$2,$3,1) as q', ['hotel-a', today, tomorrow]))[0].q
+      assert.deepEqual(quote.payment, { online: true, at_property: true })
+      const later = await reserve('at_property')
+      assert.deepEqual([later.payment_method, later.payment_status, later.fulfillment_status], ['at_property', 'pending', 'awaiting'])
+      await assert.rejects(db.query("update public.bookings set payment_status='cancelled' where id=$1", [later.id]), /payment status/, 'cancelling goes through the RPC that tells the hotel')
+      await assert.rejects(db.query("update public.bookings set payment_method='online' where id=$1", [later.id]), /cannot be changed/)
+
+      await db.exec('reset role')
+      assert.equal((await transfer(9101, later.payment_code)).outcome, 'pay-at-property', 'FoodTrip never takes the money for a pay-at-hotel stay')
+      assert.equal((await transfer(9102, online.payment_code)).outcome, 'paid')
+      await db.query("update public.bookings set created_at=now()-interval '2 hours' where id = any($1)", [[later.id]])
+      await rows('select public.expire_unpaid_bookings()')
+      assert.equal((await rows('select payment_status from public.bookings where id=$1', [later.id]))[0].payment_status, 'pending', 'it holds the room until the stay')
+      assert.equal((await rows("select count(*)::int as n from public.notifications where kind='booking.new' and ref=$1", [later.id]))[0].n, 1, 'the hotel hears of it at once')
+
+      await as('owner')
+      for (const b of [later, online]) {
+        await rows("select public.manager_set_fulfillment($1,'confirmed','')", [b.id])
+        await rows("select public.manager_set_fulfillment($1,'checked_in','')", [b.id])
+        await rows("select public.manager_set_fulfillment($1,'completed','')", [b.id])
+      }
+      await db.exec('reset role')
+      assert.deepEqual(await rows('select payment_status, payment_provider from public.bookings where id=$1', [later.id]), [{ payment_status: 'paid', payment_provider: 'property' }], 'checking in records the payment at the desk')
+
+      // A second pay-at-hotel guest cancels for free; the hotel is told.
+      await as('customer')
+      const cancelled = await reserve('at_property', 'Minh')
+      const q = (await rows('select public.booking_refund_quote($1) as q', [cancelled.id]))[0].q
+      assert.deepEqual([q.can_cancel, q.refund_amount, q.pay_at_property], [true, 0, true])
+      await rows("select public.guest_cancel_booking($1,'Đổi lịch')", [cancelled.id])
+      await db.exec('reset role')
+      assert.deepEqual(await rows('select payment_status, fulfillment_status from public.bookings where id=$1', [cancelled.id]), [{ payment_status: 'cancelled', fulfillment_status: 'guest_cancelled' }])
+      assert.equal((await rows("select count(*)::int as n from public.notifications where kind='booking.guest_cancelled' and ref=$1", [cancelled.id]))[0].n, 1)
+
+      // Settlement: the stays are over (dates moved back past the inventory guard).
+      await db.exec('alter table public.bookings disable trigger zz_inventory_booking')
+      await db.query("update public.bookings set check_in=check_in-2, check_out=check_out-2 where id = any($1)", [[later.id, online.id]])
+      await db.exec('alter table public.bookings enable trigger zz_inventory_booking')
+      await as('admin')
+      const cand = (await rows('select public.admin_settlement_candidates() as c'))[0].c.stays.find((x) => x.property_id === property)
+      const commission = Math.round(1000000 * Number(cand.pct) / 100)
+      assert.deepEqual([cand.count, cand.gross, cand.paid, cand.commission, cand.net], [2, 1000000, 500000, commission, 500000 - commission])
+      const [{ id: settlement }] = await rows("select public.admin_create_settlement('stay',$1,current_date) as id", [property])
+      await as('owner')
+      const statement = (await rows('select public.property_statement($1) as s', [property]))[0].s
+      assert.deepEqual(statement.payment, { online: true, at_property: true })
+      assert.equal(statement.unsettled.count, 0)
+      await db.exec('reset role')
+      assert.deepEqual(await rows('select gross::int, net::int from public.settlements where id=$1', [settlement]), [{ gross: 1000000, net: 500000 - commission }])
+    })
+
+    await t.test('tours: the traveller pays FoodTrip online or the operator directly, as the operator allows', async () => {
+      await db.exec('reset role')
+      await db.query("update public.tour_operators set status='approved', terms_version=3, pay_online=true, pay_direct=true where id=$1", [operator])
+      const [{ id: tour }] = await rows("insert into public.tours(operator_id,title,destination,description,meeting_point,published) values($1,'Night food tour','Huế','Ăn đêm xứ Huế cùng hướng dẫn viên địa phương','Cầu Trường Tiền',true) returning id", [operator])
+      const [{ id: departure }] = await rows("insert into public.tour_departures(tour_id,starts_at,ends_at,capacity,price) values($1,now()+interval '10 days',now()+interval '10 days 4 hours',10,400000) returning id", [tour])
+      const [res] = await rows("insert into public.tour_reservations(departure_id,user_id,request_key,seats,guest_name,phone,total_price) values($1,$2,gen_random_uuid(),2,'An','0900000000',800000) returning id, payment_code", [departure, users.customer])
+      const transfer = (id) => rows("select public.apply_sepay_transfer($1::jsonb,'VA-1',false) as r",
+        [JSON.stringify({ id, transferAmount: 800000, transferType: 'in', content: `CK ${res.payment_code}`, accountNumber: 'MAIN', subAccount: 'VA-1' })]).then((x) => x[0].r)
+
+      for (const who of ['tourManager', 'guide', 'customer']) { await as(who); await denied('select public.tour_set_payment_options($1,true,false)', [operator]) }
+      await as('tourOwner')
+      await rows('select public.tour_set_payment_options($1,true,false)', [operator])
+      await as('stranger')
+      await denied("select public.tour_choose_payment($1,'online')", [res.id])
+      await as('customer')
+      await assert.rejects(db.query("select public.tour_choose_payment($1,'direct')", [res.id]), /payment-method-unavailable/)
+      await as('tourOwner')
+      await rows('select public.tour_set_payment_options($1,true,true)', [operator])
+      await rows("select public.tour_set_reservation($1,'confirmed','')", [res.id])
+      await as('customer')
+      await rows("select public.tour_choose_payment($1,'direct')", [res.id])
+      const mine = (await rows('select public.tour_my_reservations() as r'))[0].r.find((r) => r.id === res.id)
+      assert.deepEqual([mine.payment_method, mine.online_payment, mine.payment_options], ['direct', false, { online: true, direct: true }])
+      await db.exec('reset role')
+      assert.equal((await transfer(9201)).outcome, 'offline-tour', 'paying the operator directly means FoodTrip takes no transfer')
+      await as('customer')
+      await rows("select public.tour_choose_payment($1,'online')", [res.id])
+      await db.exec('reset role')
+      assert.equal((await transfer(9202)).outcome, 'paid')
+      await as('customer')
+      await assert.rejects(db.query("select public.tour_choose_payment($1,'direct')", [res.id]), /payment-locked/, 'once paid, the choice is fixed')
+
+      // An operator FoodTrip cannot collect for only ever offers paying it directly.
+      await db.exec('reset role')
+      await db.query('update public.tour_operators set terms_version=2 where id=$1', [operator])
+      assert.deepEqual((await rows('select public.tour_payment_options($1) as o', [operator]))[0].o, { online: false, direct: true })
+      await db.query('update public.tour_operators set terms_version=3 where id=$1', [operator])
     })
   } finally {
     await db.close()

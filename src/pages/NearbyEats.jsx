@@ -4,6 +4,7 @@ import { MapPin, NavigationArrow, Star, ArrowsClockwise, Warning, Ruler, Magnify
 import { searchNearbyFood, searchFoodByText, getPosition } from '../lib/nearbySearch.js'
 import { fetchPlaceReviews } from '../lib/placeReviews.js'
 import RemoteImage from '../components/ui/RemoteImage.jsx'
+import SplitHeadline from '../components/ui/SplitHeadline.jsx'
 import ExploreMap from '../components/map/ExploreMap.jsx'
 import MapPlacePreview from '../components/map/MapPlacePreview.jsx'
 import NavigationBanner from '../components/map/NavigationBanner.jsx'
@@ -65,6 +66,7 @@ const C = {
     revealRespin: 'Quay lại',
     customize: 'Tuỳ chỉnh vòng quay',
     customizeClose: 'Đóng',
+    quickTitle: 'Món quen, tìm quanh đây một chạm',
     editorHint: 'Mỗi dòng là một món trên vòng quay (tối thiểu 2 món):',
     editorPlaceholder: 'Cơm tấm\nPhở bò\nBún bò Huế\n...',
     editorSave: 'Lưu vòng quay',
@@ -113,6 +115,7 @@ const C = {
     revealRespin: 'Spin again',
     customize: 'Customize wheel',
     customizeClose: 'Close',
+    quickTitle: 'A favourite dish, near you in one tap',
     editorHint: 'One dish per line on the wheel (at least 2):',
     editorPlaceholder: 'Broken rice\nBeef pho\nHue noodle\n...',
     editorSave: 'Save wheel',
@@ -488,17 +491,20 @@ export default function NearbyEats() {
     <form onSubmit={handleTextSearch} className={`flex w-full flex-col gap-2.5 ${inCard ? '' : 'max-w-[440px] items-center'}`}>
       <p className="text-sm text-ink-faint">{c.textFallbackLabel}</p>
       <div className={`flex w-full gap-2 ${inCard ? 'flex-col' : ''}`}>
-        <input
-          type="text"
-          value={textQuery}
-          onChange={(e) => setTextQuery(e.target.value)}
-          placeholder={c.textPlaceholder}
-          className="flex-1 min-w-0 rounded-full border-[1.5px] border-line-strong bg-surface px-4 py-2.5 text-md outline-none focus:border-chili transition-colors"
-        />
+        <span className="relative min-w-0 flex-1">
+          <MagnifyingGlass size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-faint" />
+          <input
+            type="text"
+            value={textQuery}
+            onChange={(e) => setTextQuery(e.target.value)}
+            placeholder={c.textPlaceholder}
+            className="w-full rounded-full border-[1.5px] border-line-strong bg-surface py-2.5 pl-10 pr-4 text-md outline-none transition-colors focus:border-chili"
+          />
+        </span>
         <button
           type="submit"
           disabled={!textQuery.trim()}
-          className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-chili px-4 py-2.5 font-utility text-md font-semibold text-chili-ink disabled:opacity-50 ${inCard ? 'w-full' : ''}`}
+          className={`press inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-chili px-4 py-2.5 font-utility text-md font-semibold text-chili-ink disabled:opacity-40 ${inCard ? 'w-full' : ''}`}
         >
           <MagnifyingGlass size={15} /> {c.textSubmit}
         </button>
@@ -512,7 +518,7 @@ export default function NearbyEats() {
         <motion.span variants={fadeUp} className="eyebrow eyebrow-tick">
           {c.eyebrow}
         </motion.span>
-        <motion.h1 variants={fadeUp} className="text-2xl md:text-4xl font-bold leading-[1.2] mt-4">{c.title}</motion.h1>
+        <motion.div variants={fadeUp}><SplitHeadline text={c.title} className="text-2xl md:text-4xl font-bold leading-[1.2] mt-4 max-w-[22ch] mx-auto" /></motion.div>
         <motion.p variants={fadeUp} className="text-md text-ink-muted leading-relaxed mt-4 max-w-[46ch] mx-auto">{c.sub}</motion.p>
       </motion.div>
 
@@ -520,7 +526,13 @@ export default function NearbyEats() {
           Stacked in one column they sat below a 460px wheel, so the faster
           route — "just show me what's near" — was only found by scrolling. */}
       {status === 'idle' && !revealPick && (
-        <div className="mx-auto grid max-w-[920px] items-center gap-10 lg:grid-cols-2 lg:gap-12">
+        <div className="rise relative mx-auto max-w-[1000px] overflow-hidden rounded-[32px] border border-line bg-surface/60 px-5 pb-10 pt-14 sm:px-10">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+            <div className="absolute -left-24 -top-24 h-80 w-80 rounded-full bg-chili/15 blur-3xl" />
+            <div className="absolute -bottom-28 -right-20 h-80 w-80 rounded-full bg-lantern/25 blur-3xl" />
+            <div className="absolute inset-0 opacity-40 [background-image:radial-gradient(var(--line-strong)_1px,transparent_1px)] [background-size:22px_22px] [mask-image:radial-gradient(ellipse_at_center,black,transparent_75%)]" />
+          </div>
+        <div className="relative grid items-center gap-12 lg:grid-cols-2">
           <div className="flex flex-col items-center gap-6">
             <p className="font-utility text-sm font-bold uppercase tracking-wide text-ink-faint">{c.wheelTitle}</p>
             <FoodWheel items={wheelItems} onResult={handleWheelResult} spinLabel={c.wheelSpin} spinningLabel={c.wheelSpinning} />
@@ -566,22 +578,33 @@ export default function NearbyEats() {
               )}
           </div>
 
-          <aside className="w-full max-w-[400px] justify-self-center rounded-2xl border border-line bg-surface p-6 shadow-soft">
+          <aside className="w-full max-w-[400px] justify-self-center rounded-[24px] border border-line bg-surface p-6 shadow-lifted">
             <p className="font-utility text-xs font-bold uppercase tracking-wide text-ink-faint">{c.otherWays}</p>
             {/* Dark rather than chili: the wheel's spin button is the page's
                 primary action, and two identical red pills competed for it. */}
             <button
               onClick={handleLocate}
-              className="mt-4 inline-flex w-full items-center justify-center gap-2.5 rounded-full bg-ink px-6 py-3.5 font-utility text-md font-semibold text-paper transition-opacity hover:opacity-90"
+              className="magnetic press mt-4 inline-flex w-full items-center justify-center gap-2.5 rounded-full bg-ink px-6 py-3.5 font-utility text-md font-semibold text-paper hover:opacity-90"
             >
-              <NavigationArrow size={17} weight="fill" /> {c.cta}
+              <span className="relative grid h-5 w-5 place-items-center"><span className="absolute inset-0 animate-ping rounded-full bg-chili/70" /><NavigationArrow size={15} weight="fill" className="relative" /></span> {c.cta}
             </button>
             <div className="my-5 flex items-center gap-3 font-utility text-xs font-bold uppercase tracking-wide text-ink-faint">
               <span className="h-px flex-1 bg-line" />{c.or}<span className="h-px flex-1 bg-line" />
             </div>
             {renderTextForm(true)}
+            <div className="mt-6 border-t border-line pt-5">
+              <p className="font-utility text-xs font-bold uppercase tracking-wide text-ink-faint">{c.quickTitle}</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {wheelItems.slice(0, 6).map((item, i) => (
+                  <button key={`${i}-${wheelItemLabel(item, lang)}`} type="button" onClick={() => searchWheel(item)}
+                    className="press rounded-full border border-line-strong bg-paper px-3.5 py-1.5 font-utility text-xs font-semibold text-ink-muted hover:border-chili hover:bg-chili/5 hover:text-chili">
+                    {wheelItemLabel(item, lang)}
+                  </button>
+                ))}
+              </div>
+            </div>
           </aside>
-        </div>
+        </div></div>
       )}
 
       {status === 'idle' && revealPick && (
@@ -613,11 +636,12 @@ export default function NearbyEats() {
 
       {(status === 'locating' || status === 'searching') && (
         <div className="flex flex-col items-center gap-4 py-16 text-center">
-          <motion.div
-            className="w-9 h-9 rounded-full border-[3px] border-line-strong border-t-chili"
-            animate={{ rotate: 360 }}
-            transition={{ duration: 0.8, repeat: Infinity, ease: 'linear' }}
-          />
+          <div aria-hidden="true" className="relative grid h-32 w-32 place-items-center">
+            <span className="absolute inset-0 animate-ping rounded-full bg-chili/10 [animation-duration:1.8s]" />
+            <span className="absolute inset-5 animate-ping rounded-full bg-chili/15 [animation-delay:0.4s] [animation-duration:1.8s]" />
+            <span className="absolute inset-0 rounded-full border border-dashed border-chili/30" />
+            <span className="relative grid h-14 w-14 place-items-center rounded-full bg-chili text-chili-ink shadow-lifted"><MapPin size={26} weight="fill" /></span>
+          </div>
           <p className="text-ink-muted text-md">
             {loadingText}
           </p>
@@ -657,7 +681,8 @@ export default function NearbyEats() {
               <p className="text-center font-utility text-sm font-bold text-ink-faint mb-1.5">🎡 {c.wheelPicked(wheelItemLabel(wheelPick, lang))}</p>
             )}
             <p className="text-center font-utility text-sm font-bold uppercase tracking-wide text-chili mb-3">{c.featuredLabel}</p>
-            <div className="overflow-hidden rounded-2xl border-2 border-chili bg-surface shadow-lifted">
+            <div className="group overflow-hidden rounded-[24px] border border-chili/60 bg-surface shadow-lifted ring-4 ring-chili/10">
+              <div className="zoom-media relative">
               {/* Eager: this is the hero of the result, and a lazy image that
                   measures 0x0 on first paint is never fetched at all. */}
               <RemoteImage
@@ -665,8 +690,11 @@ export default function NearbyEats() {
                 alt={featured.name}
                 loading="eager"
                 sizeHint="w900-h360-k-no"
-                className="h-48 w-full object-cover md:h-60"
+                className="h-48 w-full object-cover md:h-64"
               />
+              <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent" />
+              {featured.distanceKm != null && <span className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-surface/95 px-3 py-1 font-utility text-xs font-bold text-ink shadow-soft"><Ruler size={13} className="text-chili" />{c.distance(featured.distanceKm)}</span>}
+              </div>
               <div className="p-6">
               <div className="flex items-start justify-between gap-3 flex-wrap mb-2">
                 <h2 className="font-display text-2xl font-bold">{featured.name}</h2>
@@ -689,7 +717,7 @@ export default function NearbyEats() {
                 <button
                   onClick={reroll}
                   disabled={results.length < 2}
-                  className="inline-flex items-center gap-2 font-utility font-semibold text-md px-5 py-2.5 rounded-full bg-chili text-chili-ink disabled:opacity-50"
+                  className="magnetic press shine inline-flex items-center gap-2 font-utility font-semibold text-md px-5 py-2.5 rounded-full bg-chili text-chili-ink disabled:opacity-50"
                 >
                   <ArrowsClockwise size={16} /> {c.reroll}
                 </button>
@@ -783,9 +811,9 @@ export default function NearbyEats() {
                     variants={fadeUp}
                     onClick={() => showOnMap(p.id)}
                     aria-pressed={selectedId === p.id}
-                    className={`grid grid-cols-[96px_1fr] overflow-hidden rounded-xl border bg-surface text-left transition-colors hover:border-chili ${selectedId === p.id ? 'border-chili ring-2 ring-chili/15' : 'border-line'}`}
+                    className={`lift group grid grid-cols-[104px_1fr] overflow-hidden rounded-2xl border bg-surface text-left hover:border-chili ${selectedId === p.id ? 'border-chili ring-2 ring-chili/15' : 'border-line'}`}
                   >
-                    <RemoteImage
+                    <span className="zoom-media block h-full"><RemoteImage
                       src={p.thumbnailUrl}
                       alt={p.name}
                       sizeHint="w192-h240-k-no"
@@ -795,7 +823,7 @@ export default function NearbyEats() {
                           <ForkKnife size={22} />
                         </div>
                       }
-                    />
+                    /></span>
                     <div className="flex min-w-0 flex-col gap-1 p-3.5">
                       <span className="truncate text-md font-semibold">{p.name}</span>
                       {p.rating != null && (

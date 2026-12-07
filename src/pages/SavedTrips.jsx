@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { useToast } from '../components/ui/Toast.jsx'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Trash, MapTrifold, ArrowLeft, ShareNetwork, Check, UserCircle, Compass, FileXls, FilePdf, PlayCircle } from '@phosphor-icons/react'
@@ -97,6 +98,7 @@ export default function SavedTrips() {
 }
 
 function SavedTripsForAccount() {
+  const toast = useToast()
   const navigate = useNavigate()
   // ?open=<id>: a trip just created elsewhere (e.g. from a shared video) opens straight away.
   const [searchParams, setSearchParams] = useSearchParams()
@@ -158,7 +160,7 @@ function SavedTripsForAccount() {
     if (!window.confirm(c.confirmDelete)) return
     if (busyId) return
     setBusyId(id); setActionError(false)
-    try { await deleteItinerary(id); setTrips((prev) => prev.filter((t) => t.id !== id)) }
+    try { await deleteItinerary(id); setTrips((prev) => prev.filter((t) => t.id !== id)); toast.success({ vi: 'Đã xoá lịch trình.', en: 'Trip deleted.' }) }
     catch { setActionError(true) } finally { setBusyId(null) }
   }
 

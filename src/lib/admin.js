@@ -285,6 +285,32 @@ export async function listAllTours() {
   return { rows: data ?? [], count: (data ?? []).length }
 }
 
+/** Who administers FoodTrip and whether they use two-step sign-in, RLS coverage, policies. */
+export async function getSecurityOverview() {
+  const { data, error } = await supabase.rpc('admin_security_overview')
+  if (error) throw error
+  return data
+}
+
+/** Approved and rejected tour operators, each with its team's emails and roles. */
+export async function listTourOperators() {
+  const { data, error } = await supabase.rpc('admin_list_tour_operators')
+  if (error) throw error
+  return { rows: data ?? [], count: (data ?? []).length }
+}
+
+/** role: 'owner' | 'manager' | 'guide' | 'none' (removes them). An operator keeps at least one owner. */
+export async function setTourMember(operatorId, email, role) {
+  const { error } = await supabase.rpc('admin_set_tour_member', { p_operator: operatorId, p_email: email, p_role: role })
+  if (error) throw error
+}
+
+/** Suspends (with a reason) or restores an operator; suspending hides its tours. */
+export async function setTourOperatorActive(id, active, note = '') {
+  const { error } = await supabase.rpc('admin_set_tour_operator_active', { p_operator: id, p_active: active, p_note: note })
+  if (error) throw error
+}
+
 /** Hides a published tour, with a reason kept in the activity log. */
 export async function hideTour(id, note) {
   const { error } = await supabase.rpc('admin_hide_tour', { p_tour: id, p_note: note })

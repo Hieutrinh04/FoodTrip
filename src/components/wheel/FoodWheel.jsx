@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { ForkKnife } from '@phosphor-icons/react'
 import { useLanguage } from '../../i18n/LanguageContext.jsx'
 import { wheelItemLabel } from '../../lib/foodWheelLabel.js'
 
@@ -24,6 +25,7 @@ const SIZE = 300
 const CX = SIZE / 2
 const CY = SIZE / 2
 const R = SIZE / 2 - 6
+const BULBS = 18
 const LABEL_RADIUS = R * 0.66
 const SPIN_DURATION_MS = 3200
 
@@ -86,13 +88,25 @@ export default function FoodWheel({ items, onResult, spinLabel, spinningLabel, d
   }
 
   return (
-    <div className="flex flex-col items-center gap-6">
-      <div className="relative w-[300px] h-[300px] sm:w-[380px] sm:h-[380px] md:w-[460px] md:h-[460px] lg:w-[400px] lg:h-[400px]">
-        <div className="absolute left-1/2 -translate-x-1/2 -top-1.5 z-10 w-0 h-0 border-l-[13px] border-r-[13px] border-t-[24px] border-l-transparent border-r-transparent border-t-chili" />
+    <div className="flex flex-col items-center gap-8">
+      <div data-spinning={spinning || undefined} className="relative w-[280px] h-[280px] sm:w-[360px] sm:h-[360px] md:w-[420px] md:h-[420px] lg:w-[380px] lg:h-[380px]">
+        {/* A dark rim with lights around it, like a fairground wheel. */}
+        <div aria-hidden="true" className="absolute -inset-4 rounded-full bg-[#241a12] shadow-lifted ring-1 ring-white/10" />
+        <div aria-hidden="true" className="absolute -inset-4">
+          {Array.from({ length: BULBS }, (_, i) => {
+            const a = (i / BULBS) * Math.PI * 2
+            return <span key={i} className="wheel-bulb absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#f6c871]" style={{ left: `${50 + Math.cos(a) * 48.2}%`, top: `${50 + Math.sin(a) * 48.2}%` }} />
+          })}
+        </div>
+        {/* The pointer: a map pin aimed at the winning slice. */}
+        <svg aria-hidden="true" width="36" height="44" viewBox="0 0 36 44" className="absolute left-1/2 -top-7 z-10 -translate-x-1/2 drop-shadow-[0_4px_6px_rgba(0,0,0,0.3)]">
+          <path d="M18 43 L5 19 A15 15 0 1 1 31 19 Z" fill="var(--chili)" stroke="var(--surface)" strokeWidth="2.5" strokeLinejoin="round" />
+          <circle cx="18" cy="16" r="5.5" fill="var(--surface)" />
+        </svg>
         <svg
           ref={svgRef}
           viewBox={`0 0 ${SIZE} ${SIZE}`}
-          className="w-full h-full"
+          className="relative w-full h-full"
           style={{ transformOrigin: '50% 50%', transform: `rotate(${rotationRef.current}deg)` }}
         >
           {items.map((item, i) => {
@@ -119,14 +133,17 @@ export default function FoodWheel({ items, onResult, spinLabel, spinningLabel, d
               </g>
             )
           })}
-          <circle cx={CX} cy={CY} r={R * 0.13} fill="var(--surface)" stroke="var(--line-strong)" strokeWidth="2" />
         </svg>
+        {/* The hub stays upright while the wheel turns. */}
+        <div aria-hidden="true" className="absolute left-1/2 top-1/2 grid h-[17%] w-[17%] -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-4 border-[#241a12] bg-surface text-chili shadow-soft">
+          <ForkKnife size={22} weight="fill" />
+        </div>
       </div>
       <button
         type="button"
         onClick={spin}
         disabled={spinning || disabled || n < 2}
-        className="inline-flex items-center gap-2.5 font-utility font-semibold text-md px-7 py-4 rounded-full bg-chili text-chili-ink shadow-soft hover:shadow-lifted transition-shadow disabled:opacity-60"
+        className="magnetic press shine inline-flex items-center gap-2.5 font-utility font-semibold text-md px-8 py-4 rounded-full bg-chili text-chili-ink shadow-soft hover:shadow-lifted disabled:opacity-60"
       >
         {spinning ? spinningLabel : spinLabel}
       </button>

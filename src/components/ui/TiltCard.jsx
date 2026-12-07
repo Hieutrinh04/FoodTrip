@@ -1,9 +1,9 @@
 import { useRef } from 'react'
-import { motion, useMotionValue, useSpring, useTransform, useReducedMotion } from 'framer-motion'
+import { motion, useMotionValue, useSpring, useTransform, useReducedMotionConfig } from 'framer-motion'
 
 export default function TiltCard({ children, className = '', maxTilt = 7 }) {
   const ref = useRef(null)
-  const reduced = useReducedMotion()
+  const reduced = useReducedMotionConfig()
   const x = useMotionValue(0.5)
   const y = useMotionValue(0.5)
   const springX = useSpring(x, { stiffness: 220, damping: 20 })

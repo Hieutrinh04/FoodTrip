@@ -24,9 +24,13 @@ export const tourMoney = (n) => Number(n).toLocaleString('vi-VN') + 'đ'
 export const tourDate = (s, lang = 'vi') => new Date(s).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-GB', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short' })
 
 const TOUR_ERRORS = {
+  'payment-method-unavailable': ['Đơn vị tour không nhận cách thanh toán này. Hãy chọn cách còn lại.', 'The operator does not take that way of paying. Choose the other one.'],
+  'payment-locked': ['Đơn đã thanh toán hoặc đã kết thúc nên không đổi được cách thanh toán.', 'Paid or closed — the way of paying can no longer change.'],
+  'payment-option-required': ['Cần bật ít nhất một cách thanh toán.', 'Keep at least one way to pay.'],
   'PGRST202': ['Tính năng tour đang chờ kích hoạt trên hệ thống. Bạn vẫn có thể sử dụng lịch trình tự túc.', 'Tours are not switched on yet. You can still plan the trip on your own.'],
   '42P01': ['Cổng tour chưa được kích hoạt trên cơ sở dữ liệu. Vui lòng liên hệ quản trị viên.', 'The tour portal is not set up in the database yet. Please contact an administrator.'],
   '23505': ['Yêu cầu hoặc thành viên đã tồn tại. Kiểm tra danh sách trước khi gửi lại.', 'That request or member already exists. Check the list before sending again.'],
+  'operator-suspended': ['Đơn vị đang bị FoodTrip tạm khoá nên chưa công bố được tour. Liên hệ FoodTrip để được mở lại.', 'FoodTrip has suspended this operator, so tours cannot be published. Contact FoodTrip to be restored.'],
   'tour-sold-out': ['Chuyến này vừa hết chỗ. Hãy tải lại danh sách.', 'This departure just sold out. Reload the list.'],
   'price-changed': ['Giá đã thay đổi. Hãy tải lại trước khi đặt.', 'The price changed. Reload before reserving.'],
   'invalid-seats': ['Cần ít nhất 1 người lớn và tối đa 20 người (người lớn + trẻ em).', 'At least 1 adult and at most 20 people (adults + children).'],
@@ -85,6 +89,30 @@ const PAYMENT_LABEL = {
 export function tourPaymentLabel(r, lang = 'vi') {
   const key = r?.refund_status === 'pending' ? 'refund-pending' : (r?.payment_status ?? 'unpaid')
   return PAYMENT_LABEL[key]?.[lang === 'vi' ? 0 : 1] ?? key
+}
+
+/**
+ * How a departure may be paid, from the catalogue: { online, direct } — online
+ * through FoodTrip once the operator confirms, or directly to the operator.
+ * Null when the row predates the choice (it then follows the operator).
+ */
+export function tourPayOptions(tour) {
+  const p = tour?.payment
+  if (!p || typeof p !== 'object') return null
+  return { online: p.online === true, direct: p.direct === true || p.online !== true }
+}
+
+/** The way to record for a tour given the traveller's pick: theirs if the operator offers it, else the one it does. */
+export function tourPayMethodFor(tour, choice) {
+  const options = tourPayOptions(tour)
+  if (!options) return null
+  if (options[choice]) return choice
+  return options.online ? 'online' : 'direct'
+}
+
+/** Records how the traveller pays a reservation (while nothing is paid yet). */
+export function chooseTourPayment(id, method) {
+  return tourRpc('tour_choose_payment', { p_reservation: id, p_method: method })
 }
 
 /** Cancels a paid reservation; the refund goes to the account given. */

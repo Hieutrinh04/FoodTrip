@@ -10,8 +10,11 @@ import TourCardMini from './TourCardMini.jsx'
  * "Tour nổi bật": published tours with departures ahead, for one city or (on
  * the home page) across destinations. Renders nothing when there are none or
  * they cannot be loaded — the page around it does not depend on it.
+ *
+ * layout="grid" lines the cards up with the other three-column sections of a
+ * city page; the default horizontal rail suits the home page's longer list.
  */
-export default function FeaturedTours({ cityId = null, cityName = '', lang, limit = 8, className = '' }) {
+export default function FeaturedTours({ cityId = null, cityName = '', lang, limit = 8, className = '', layout = 'rail' }) {
   const t = (vi, en) => (lang === 'vi' ? vi : en)
   const [tours, setTours] = useState(() => cachedTourCatalogue())
   useEffect(() => {
@@ -32,9 +35,13 @@ export default function FeaturedTours({ cityId = null, cityName = '', lang, limi
         <Link to={searchHref} className="font-utility text-sm font-semibold text-chili hover:underline">{t('Xem tất cả tour', 'See all tours')} →</Link>
       </div>
       <p className="mt-1 text-sm text-ink-muted">{t('Do đơn vị tour đối tác tổ chức — giữ chỗ trên FoodTrip, thanh toán sau khi đơn vị xác nhận.', 'Run by partner operators — reserve on FoodTrip, pay once the operator confirms.')}</p>
-      <ul className="mt-4 flex gap-3 overflow-x-auto pb-2">
-        {shown.map((tour) => <li key={tour.tour_id} className="w-[250px] shrink-0"><TourCardMini tour={tour} lang={lang} className="w-full" /></li>)}
-      </ul>
+      {layout === 'grid'
+        ? <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {shown.map((tour) => <li key={tour.tour_id}><TourCardMini tour={tour} lang={lang} size="large" className="w-full" /></li>)}
+        </ul>
+        : <ul className="mt-4 flex gap-3 overflow-x-auto pb-2">
+          {shown.map((tour) => <li key={tour.tour_id} className="w-[250px] shrink-0"><TourCardMini tour={tour} lang={lang} className="w-full" /></li>)}
+        </ul>}
     </section>
   )
 }

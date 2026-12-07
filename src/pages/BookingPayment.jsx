@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useToast } from '../components/ui/Toast.jsx'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Bed, CheckCircle, Lock, QrCode, SpinnerGap, Warning, XCircle } from '@phosphor-icons/react'
+import { ArrowLeft, Bed, CheckCircle, Lock, QrCode, SpinnerGap, Storefront, Warning, XCircle } from '@phosphor-icons/react'
 import CopyRow from '../components/booking/CopyRow.jsx'
 import { getSepayPayment, getBookingPaymentStatus, mockSepayTransfer } from '../lib/sepay.js'
 import { cancelBooking, getBooking } from '../lib/bookings.js'
@@ -69,6 +70,7 @@ export default function BookingPayment() {
 }
 
 function BookingPaymentForAccount() {
+  const toast = useToast()
   const { bookingId } = useParams()
   const { lang } = useLanguage()
   const c = C[lang]
@@ -83,6 +85,12 @@ function BookingPaymentForAccount() {
   const load = useCallback(async () => {
     setState({ status: 'loading' })
     try {
+      // A pay-at-hotel booking has nothing to pay here, whichever version of the payment function answers.
+      const row = await getBooking(bookingId)
+      if (row?.payment_method === 'at_property' && row.payment_status === 'pending') {
+        setState({ status: 'pay-at-property', booking: { hotelName: row.hotel_name, total: Number(row.total_price), code: row.payment_code } })
+        return
+      }
       const data = await getSepayPayment(bookingId)
       setState(data.status === 'ok' ? { status: 'waiting', payment: data } : { status: data.status, booking: data.booking })
     } catch (error) {
@@ -107,6 +115,7 @@ function BookingPaymentForAccount() {
         const row = await getBookingPaymentStatus(bookingId)
         setLastChecked(new Date())
         if (!stopped && row && row.payment_status !== 'pending') {
+          if (row.payment_status === 'paid') toast.success({ vi: 'Đã nhận thanh toán. Đơn đặt phòng đã được xác nhận!', en: 'Payment received. Your booking is confirmed!' })
           setState((s) => ({ status: row.payment_status, booking: { ...s.payment?.booking, mock:row.payment_txn_ref==='DEMO' } }))
         }
       } catch { /* a missed poll is retried on the next tick */ }
@@ -118,7 +127,7 @@ function BookingPaymentForAccount() {
       clearInterval(pollRef.current)
       document.removeEventListener('visibilitychange', check)
     }
-  }, [state.status, state.payment?.mock, bookingId])
+  }, [state.status, state.payment?.mock, bookingId, toast])
 
   async function handleCancel() {
     if (cancelling) return
@@ -127,6 +136,7 @@ function BookingPaymentForAccount() {
     try {
       await cancelBooking(bookingId)
       setState((s) => ({ status: 'cancelled', booking: s.payment?.booking }))
+      toast.success({ vi: 'Đã huỷ đơn đặt phòng.', en: 'Booking cancelled.' })
     } catch { setCancelError(true) } finally { setCancelling(false) }
   }
 
@@ -148,6 +158,11 @@ function BookingPaymentForAccount() {
         <PaidVoucher bookingId={bookingId} lang={lang} />
       </>
     )
+  } else if (state.status === 'pay-at-property') {
+    const b = state.booking ?? {}
+    body = <EmptyState icon={Storefront} title={lang === 'vi' ? 'Đơn này thanh toán tại khách sạn' : 'This booking is paid at the hotel'}
+      body={lang === 'vi' ? `Không cần chuyển khoản trên FoodTrip. Trả ${b.total ? formatVnd(b.total) : ''} cho ${b.hotelName ?? 'khách sạn'} khi nhận phòng${b.code ? `, đọc mã ${b.code} ở quầy lễ tân` : ''}.` : `No transfer on FoodTrip. Pay ${b.total ? formatVnd(b.total) : ''} to ${b.hotelName ?? 'the hotel'} when you check in${b.code ? ` and give code ${b.code} at the desk` : ''}.`}
+      action={viewBookings} />
   } else if (state.status === 'refunded') {
     body = <EmptyState icon={CheckCircle} title={c.refundedTitle} action={viewBookings} />
   } else if (state.status === 'cancelled' || state.status === 'failed') {
@@ -202,7 +217,7 @@ function BookingPaymentForAccount() {
   }
 
   return (
-    <div className="mx-auto max-w-[920px] px-5 py-10 md:px-8 md:py-14">
+    <div className="stagger-in mx-auto max-w-[920px] px-5 py-10 md:px-8 md:py-14">
       {backLink}
       <span className="eyebrow eyebrow-tick">{c.eyebrow}</span>
       <h1 className="mb-6 mt-3 text-3xl font-bold leading-[1.15] md:text-4xl">{state.payment?.mock ? (lang === 'vi' ? 'Thử thanh toán SePay' : 'Test SePay payment') : c.title}</h1>

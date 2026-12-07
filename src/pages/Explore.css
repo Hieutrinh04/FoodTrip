@@ -77,3 +77,17 @@
   .explore-filter-chips > select { flex: 0 0 auto; }
   .explore-result-actions { padding-left: 6px; }
 }
+
+/* The heading's right side: the view tabs, then the view's own controls. */
+.explore-heading-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; flex-shrink: 0; }
+.explore-tabs { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--paper-2); border: 1px solid var(--line); }
+
+/* The 3D view: the same framed panel as the food map, the scene filling it. */
+.explore-3d-stage { position: relative; overflow: hidden; height: 72dvh; min-height: 520px; background: var(--paper-2); border: 1px solid var(--line); border-radius: 16px; }
+@media (min-width: 1024px) {
+  .explore-3d-stage { flex: 1; height: auto; min-height: 0; }
+}
+@media (max-width: 1023px) {
+  .explore-heading-controls { width: 100%; }
+  .explore-tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+}

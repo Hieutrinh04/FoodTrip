@@ -2,9 +2,10 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ArrowSquareOut, ArrowsClockwise, Bed, ChartBar, ChatCircleText, DownloadSimple, EnvelopeSimple,
-  Lock, MagnifyingGlass, Trash, UserCircle, Users, VideoCamera, WarningCircle, Check, ArrowCounterClockwise, Receipt, CaretDown, ClockCounterClockwise, ShieldCheck, Buildings, Wallet, Compass, Star, Robot, CalendarBlank, Tag, Flag,
+  Lock, LockKey, MagnifyingGlass, Trash, UserCircle, Users, VideoCamera, WarningCircle, Check, ArrowCounterClockwise, Receipt, CaretDown, ClockCounterClockwise, ShieldCheck, Buildings, Wallet, Compass, Star, Robot, CalendarBlank, Tag, Flag,
 } from '@phosphor-icons/react'
 import * as admin from '../lib/admin.js'
+import { ChartCard, HBarList, SegmentedBar, TimeChart } from '../components/charts/Charts.jsx'
 import EmptyState from '../components/ui/EmptyState.jsx'
 import Spinner from '../components/ui/Spinner.jsx'
 import AuthModal from '../components/auth/AuthModal.jsx'
@@ -15,6 +16,7 @@ import { useLanguage } from '../i18n/LanguageContext.jsx'
 import { TourOperatorReview } from './TourPartner.jsx'
 import AdminReviews from '../components/reviews/AdminReviews.jsx'
 import SystemReadiness from '../components/portal/SystemReadiness.jsx'
+import AdminSecurity from '../components/admin/AdminSecurity.jsx'
 import AdminAssistant from '../components/admin/AdminAssistant.jsx'
 import AdminEvents from '../components/admin/AdminEvents.jsx'
 import AdminOffers from '../components/admin/AdminOffers.jsx'
@@ -25,6 +27,7 @@ import { BUTTON } from '../components/ui/buttonStyles.js'
 const TABS = [
   { id: 'overview', icon: ChartBar, vi: 'Tổng quan', en: 'Overview' },
   { id: 'system', icon: ShieldCheck, vi: 'Trạng thái hệ thống', en: 'System readiness' },
+  { id: 'security', icon: LockKey, vi: 'Bảo mật', en: 'Security' },
   { id: 'bookings', icon: Bed, vi: 'Đặt phòng', en: 'Bookings' },
   { id: 'payments', icon: Receipt, vi: 'Giao dịch', en: 'Payments' },
   { id: 'settlements', icon: Wallet, vi: 'Đối soát & hoàn tiền', en: 'Payouts & refunds' },
@@ -127,11 +130,12 @@ export default function Admin() {
         {(tab, setTab) => <div className="space-y-5">
           {tab === 'overview' && <Overview t={t} onOpen={setTab} />}
           {tab === 'system' && <SystemReadiness lang={lang} />}
+          {tab === 'security' && <AdminSecurity t={t} />}
           {tab === 'bookings' && <BookingsTab t={t} lang={lang} />}
           {tab === 'payments' && <PaymentsTab t={t} />}
           {tab === 'partners' && <PartnersTab t={t} />}
           {tab === 'settlements' && <SettlementsTab t={t} />}
-          {tab === 'tour-partners' && <div className="space-y-6"><TourOperatorReview /><AdminTours t={t} /></div>}
+          {tab === 'tour-partners' && <div className="space-y-6"><TourOperatorReview /><AdminTourOperators t={t} /><AdminTours t={t} /></div>}
           {tab === 'reviews' && <AdminReviews t={t} lang={lang} />}
           {tab === 'reports' && <AdminReports t={t} lang={lang} />}
           {tab === 'community' && <CommunityTab t={t} />}
@@ -204,6 +208,10 @@ const ERROR_TEXT = {
   'transaction-already-handled': ['Giao dịch này đã được xử lý.', 'That transfer has already been handled.'],
   'cannot-remove-self': ['Bạn không thể tự gỡ quyền admin của chính mình.', 'You cannot remove your own admin rights.'],
   'not-admin': ['Tài khoản không có quyền quản trị.', 'This account is not an administrator.'],
+  'user-not-found': ['Không có tài khoản FoodTrip nào dùng email này. Người đó cần đăng ký trước.', 'No FoodTrip account uses that email. They need to sign up first.'],
+  'last-owner': ['Đơn vị phải còn ít nhất một chủ. Thêm chủ mới trước khi gỡ hoặc đổi vai trò người này.', 'The operator must keep an owner. Add a new owner before removing or changing this one.'],
+  'operator-not-approved': ['Đơn vị này chưa được duyệt.', 'This operator is not approved.'],
+  'member-not-found': ['Người này không còn trong đơn vị.', 'That person is no longer in the operator.'],
 }
 function explainError(error, t) {
   const key = Object.keys(ERROR_TEXT).find((k) => String(error?.message ?? '').includes(k))
@@ -223,24 +231,6 @@ function useAction(list, t) {
     return ok
   }
   return { busyId, error, run }
-}
-
-/** Bars for one daily series; the tallest bar is the period's peak. */
-function DayBars({ days, value, format = (n) => n, color = 'bg-chili/80', label }) {
-  const peak = Math.max(1, ...days.map(value))
-  return (
-    <div className="flex h-36 items-end gap-1" role="img" aria-label={label}>
-      {days.map((day) => {
-        const n = value(day)
-        return (
-          <div key={day.day} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${formatDate(day.day, false)}: ${format(n)}`}>
-            <div className={`w-full rounded-t-md ${color}`} style={{ height: `${(n / peak) * 100}%`, minHeight: n ? 4 : 1 }} />
-            <span className="font-utility text-micro text-ink-faint">{new Date(day.day).getDate()}</span>
-          </div>
-        )
-      })}
-    </div>
-  )
 }
 
 function ActionError({ error }) {
@@ -272,7 +262,18 @@ function Overview({ t, onOpen }) {
   const bookings = d.bookings ?? {}
   const totalBookings = Object.values(bookings).reduce((a, b) => a + b, 0)
   const days = d.by_day ?? []
-  const shortVnd = (n) => (n >= 1e6 ? `${(n / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}tr` : formatVnd(n))
+  const shortVnd = (n) => (n >= 1e6 ? `${(n / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}tr` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n))
+  const seriesOf = (key) => days.map((day) => { const date = new Date(day.day); return { label: `${date.getDate()}/${date.getMonth() + 1}`, full: formatDate(day.day, false), value: Number(day[key]) || 0 } })
+  const sumOf = (key) => days.reduce((sum, day) => sum + (Number(day[key]) || 0), 0)
+  const dayRows = days.map((day) => [formatDate(day.day, false), formatVnd(day.revenue), day.bookings, day.signups])
+  const statusParts = Object.entries(BOOKING_STATUS).map(([key, s], i) => ({ key, label: t(s.vi, s.en), value: bookings[key] ?? 0, slot: i + 1 }))
+  const contentItems = [
+    { label: t('Bình luận', 'Comments'), value: d.comments ?? 0 },
+    { label: t('Lịch trình đã lưu', 'Saved trips'), value: d.itineraries ?? 0 },
+    { label: t('Bài cộng đồng', 'Community posts'), value: d.posts ?? 0 },
+    { label: t('Video review', 'Video reviews'), value: d.video_reviews ?? 0 },
+    { label: t('Người nhận bản tin', 'Subscribers'), value: d.subscribers ?? 0 },
+  ].sort((a, b) => b.value - a.value)
   const cards = [
     { label: t('Doanh thu 30 ngày', 'Revenue, 30 days'), value: formatVnd(d.revenue_30d), note: t(`Tổng: ${formatVnd(d.revenue_paid)}`, `All time: ${formatVnd(d.revenue_paid)}`), tab: 'bookings' },
     { label: t('Đang chờ thanh toán', 'Awaiting payment'), value: formatVnd(d.pending_amount), note: t(`${bookings.pending ?? 0} đơn`, `${bookings.pending ?? 0} bookings`), tab: 'bookings' },
@@ -300,16 +301,25 @@ function Overview({ t, onOpen }) {
           </button>
         ))}
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title={t('Doanh thu — 14 ngày', 'Revenue — 14 days')}>
-          <DayBars days={days} value={(day) => day.revenue} format={shortVnd} color="bg-herb" label={t('Doanh thu theo ngày', 'Revenue per day')} />
-        </Panel>
-        <Panel title={t('Đơn đặt phòng mới — 14 ngày', 'New bookings — 14 days')}>
-          <DayBars days={days} value={(day) => day.bookings} label={t('Đơn mới theo ngày', 'Bookings per day')} />
-        </Panel>
-        <Panel title={t('Người dùng mới — 14 ngày', 'New users — 14 days')}>
-          <DayBars days={days} value={(day) => day.signups} color="bg-lantern/80" label={t('Người dùng mới theo ngày', 'New users per day')} />
-        </Panel>
+      <h2 className="font-utility text-xs font-bold uppercase tracking-wide text-ink-faint">{t('Biểu đồ — 14 ngày gần nhất', 'Charts — last 14 days')}</h2>
+      <div className="grid gap-4 lg:grid-cols-3">
+        <ChartCard t={t} className="lg:col-span-2" title={t('Doanh thu theo ngày', 'Revenue per day')} value={formatVnd(sumOf('revenue'))} note={t('Đơn đã thanh toán, 14 ngày', 'Paid bookings, 14 days')}
+          columns={[t('Ngày', 'Day'), t('Doanh thu', 'Revenue'), t('Đơn mới', 'Bookings'), t('Người dùng mới', 'New users')]} rows={dayRows}>
+          <TimeChart data={seriesOf('revenue')} kind="area" color="var(--herb)" format={shortVnd} ariaLabel={t('Biểu đồ doanh thu 14 ngày; xem Bảng số liệu để đọc từng ngày', 'Revenue chart for 14 days; open the data table to read each day')} />
+        </ChartCard>
+        <ChartCard t={t} title={t('Tình trạng đơn đặt phòng', 'Bookings by status')} value={totalBookings.toLocaleString('vi-VN')} note={t('Tất cả đơn từ trước tới nay', 'All bookings to date')}
+          columns={[t('Tình trạng', 'Status'), t('Số đơn', 'Bookings')]} rows={statusParts.map((part) => [part.label, part.value])}>
+          <SegmentedBar t={t} parts={statusParts} ariaLabel={statusParts.map((part) => `${part.label}: ${part.value}`).join(', ')} />
+        </ChartCard>
+        <ChartCard t={t} title={t('Đơn đặt phòng mới', 'New bookings')} value={sumOf('bookings').toLocaleString('vi-VN')} note={t('14 ngày', '14 days')} columns={[t('Ngày', 'Day'), t('Đơn mới', 'Bookings')]} rows={days.map((day) => [formatDate(day.day, false), day.bookings])}>
+          <TimeChart data={seriesOf('bookings')} kind="bar" color="var(--chili)" ariaLabel={t('Biểu đồ cột đơn mới theo ngày', 'New bookings per day, columns')} />
+        </ChartCard>
+        <ChartCard t={t} title={t('Người dùng mới', 'New users')} value={sumOf('signups').toLocaleString('vi-VN')} note={t('14 ngày', '14 days')} columns={[t('Ngày', 'Day'), t('Người dùng mới', 'New users')]} rows={days.map((day) => [formatDate(day.day, false), day.signups])}>
+          <TimeChart data={seriesOf('signups')} kind="bar" color="var(--lantern)" ariaLabel={t('Biểu đồ cột người dùng mới theo ngày', 'New users per day, columns')} />
+        </ChartCard>
+        <ChartCard t={t} title={t('Nội dung trên FoodTrip', 'Content on FoodTrip')} note={t('Tổng số đến hôm nay', 'Totals to date')} columns={[t('Loại', 'Kind'), t('Số lượng', 'Count')]} rows={contentItems.map((it) => [it.label, it.value])}>
+          <HBarList items={contentItems} color="var(--herb)" />
+        </ChartCard>
       </div>
     </div>
   )
@@ -1085,10 +1095,10 @@ function SettlementsTab({ t }) {
               <li key={c.property_id} className="flex flex-col gap-2 py-3 md:flex-row md:items-center md:justify-between">
                 <div className="min-w-0 text-sm">
                   <div className="font-semibold">{c.name}</div>
-                  <div className="text-2xs text-ink-muted">{t(`${c.count} đơn · tiền phòng ${formatVnd(c.gross)} · hoa hồng ${Number(c.pct)}% = ${formatVnd(c.commission)}`, `${c.count} stays · ${formatVnd(c.gross)} · ${Number(c.pct)}% = ${formatVnd(c.commission)}`)}</div>
-                  <div className={`text-2xs ${c.bank ? 'text-ink-muted' : 'text-chili'}`}>{c.bank ? `${c.bank.bank_name} · ${c.bank.account_number} · ${c.bank.account_holder}` : t('Chưa có tài khoản nhận tiền — nhắc đối tác khai trong hồ sơ.', 'No payout account — ask the partner to add one.')}</div>
+                  <div className="text-2xs text-ink-muted">{t(`${c.count} đơn · tiền phòng ${formatVnd(c.gross)} · khách trả online ${formatVnd(c.paid ?? c.gross)} · hoa hồng ${Number(c.pct)}% = ${formatVnd(c.commission)}`, `${c.count} stays · ${formatVnd(c.gross)} · ${formatVnd(c.paid ?? c.gross)} paid online · ${Number(c.pct)}% = ${formatVnd(c.commission)}`)}</div>
+                  {Number(c.net) > 0 && <div className={`text-2xs ${c.bank ? 'text-ink-muted' : 'text-chili'}`}>{c.bank ? `${c.bank.bank_name} · ${c.bank.account_number} · ${c.bank.account_holder}` : t('Chưa có tài khoản nhận tiền — nhắc đối tác khai trong hồ sơ.', 'No payout account — ask the partner to add one.')}</div>}
                 </div>
-                <div className="flex shrink-0 items-center gap-3"><span className="font-utility text-md font-bold">{formatVnd(c.net)}</span>
+                <div className="flex shrink-0 items-center gap-3"><span className="text-right"><span className="block font-utility text-md font-bold">{formatVnd(Math.abs(Number(c.net)))}</span><span className="block text-2xs text-ink-faint">{Number(c.net) >= 0 ? t('trả cơ sở', 'to property') : t('cơ sở trả', 'from property')}</span></span>
                   <button type="button" disabled={action.busyId === c.property_id} onClick={() => settle('stay', c.property_id, c.name)} className={BUTTON}>{t('Lập đối soát', 'Settle')}</button></div>
               </li>
             ))}
@@ -1136,6 +1146,97 @@ function SettlementsTab({ t }) {
 }
 
 /** Every tour on FoodTrip: who runs it, how it is doing; a published one can be hidden with a reason. */
+/**
+ * Approved tour operators and their teams, as for partner hotels: add or
+ * remove people (an operator always keeps an owner), suspend or restore.
+ */
+function AdminTourOperators({ t }) {
+  const load = useCallback(() => admin.listTourOperators(), [])
+  const operators = usePagedList(load)
+  const action = useAction(operators, t)
+  const [dialog, ask] = useInputDialog(t)
+  const roleName = (role) => ({ owner: t('chủ', 'owner'), manager: t('quản lý', 'manager'), guide: t('hướng dẫn viên', 'guide') })[role] ?? role
+
+  async function addMember(o) {
+    const answer = await ask({
+      title: t(`Thêm người vào ${o.name}`, `Add someone to ${o.name}`),
+      body: t('Người này phải đã có tài khoản FoodTrip. Nếu họ đã ở trong đơn vị, vai trò sẽ được đổi. Chủ và quản lý thấy tên, số điện thoại khách; hướng dẫn viên chỉ thấy đoàn được phân công.', "They need a FoodTrip account. If they are already in the operator, their role changes. Owners and managers see guests' names and phones; guides only see the groups they lead."),
+      label: 'Email', placeholder: 'chu.tour@gmail.com', minLength: 5, confirmLabel: t('Thêm', 'Add'),
+      choiceLabel: t('Vai trò', 'Role'),
+      choices: [{ value: 'owner', label: roleName('owner') }, { value: 'manager', label: roleName('manager') }, { value: 'guide', label: roleName('guide') }],
+    })
+    if (answer) action.run(o.id, null, () => admin.setTourMember(o.id, answer.text, answer.choice))
+  }
+  async function suspend(o) {
+    const note = await ask({
+      title: t(`Khoá ${o.name}`, `Suspend ${o.name}`),
+      body: t('Mọi tour đang bán của đơn vị bị ẩn ngay và không nhận yêu cầu mới; các đơn đã có vẫn phải được phục vụ. Chủ và quản lý sẽ thấy lý do này. Khi mở lại, các tour bị ẩn được công bố lại nếu vẫn đủ thông tin.', "All the operator's live tours are hidden at once and take no new requests; existing bookings must still be served. Owners and managers will see this reason. On restore, the hidden tours are published again if still complete."),
+      label: t('Lý do', 'Reason'), confirmLabel: t('Khoá đơn vị', 'Suspend'), minLength: 3, danger: true,
+    })
+    if (note != null) action.run(o.id, null, () => admin.setTourOperatorActive(o.id, false, note))
+  }
+  function restore(o) {
+    action.run(o.id, t(`Mở lại ${o.name}? Các tour bị ẩn khi khoá sẽ được công bố lại nếu vẫn đủ thông tin.`, `Restore ${o.name}? Tours hidden by the suspension are published again if still complete.`),
+      () => admin.setTourOperatorActive(o.id, true))
+  }
+  function remove(o, m) {
+    const guideNote = m.role === 'guide' ? t(' Các chuyến họ đang dẫn sẽ cần phân công lại.', ' Departures they lead will need a new guide.') : ''
+    action.run(o.id, t(`Gỡ ${m.email} khỏi ${o.name}?`, `Remove ${m.email} from ${o.name}?`) + guideNote, () => admin.setTourMember(o.id, m.email, 'none'))
+  }
+
+  return (
+    <Panel title={t('Đơn vị tour & nhân sự', 'Tour operators & teams')} count={operators.count}>
+      <ActionError error={action.error} />
+      <ListState list={operators} t={t} empty={t('Chưa có đơn vị tour nào được duyệt.', 'No approved tour operators yet.')}>
+        <ul className="divide-y divide-line">
+          {operators.rows.map((o) => {
+            const approved = o.status === 'approved'
+            const suspended = Boolean(o.suspended_at)
+            const owners = o.members.filter((m) => m.role === 'owner').length
+            const busy = action.busyId === o.id
+            return (
+              <li key={o.id} className="flex flex-col gap-2 py-3 md:flex-row md:items-start md:justify-between">
+                <div className="min-w-0 text-sm">
+                  <div className="font-semibold">{o.name}{o.requests > 0 && <span className="ml-2 rounded-full bg-lantern/20 px-2 py-0.5 font-utility text-micro font-semibold text-lantern">{t(`${o.requests} yêu cầu chờ`, `${o.requests} waiting`)}</span>}</div>
+                  <div className="font-utility text-micro text-ink-faint">{o.contact} · {t(`${o.tours} tour · ${o.published} đang bán`, `${o.tours} tours · ${o.published} live`)}</div>
+                  <div className="mt-1 flex flex-wrap gap-1.5 font-utility text-micro font-semibold">
+                    {!approved ? <span className="rounded-full bg-paper-2 px-2 py-0.5 text-ink-muted">{t('Đã từ chối', 'Rejected')}</span>
+                      : suspended ? <span className="rounded-full bg-chili/15 px-2 py-0.5 text-chili">{t('Bị khoá', 'Suspended')} · {formatDate(o.suspended_at)}</span>
+                      : <span className="rounded-full bg-herb/15 px-2 py-0.5 text-herb">{t('Đang hoạt động', 'Active')}</span>}
+                  </div>
+                  {suspended && o.suspension_note && <div className="text-2xs text-chili">{t('Lý do khoá', 'Reason')}: {o.suspension_note}</div>}
+                  {approved && (
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {owners === 0 && <span className="text-2xs text-chili">{t('Chưa có chủ đơn vị', 'No owner yet')}</span>}
+                      {o.members.map((m) => (
+                        <span key={m.user_id} className="inline-flex items-center gap-1 rounded-full border border-line px-2 py-0.5 text-2xs">
+                          {m.email} <span className="text-ink-faint">({roleName(m.role)})</span>
+                          {!(m.role === 'owner' && owners <= 1) && (
+                            <button type="button" aria-label={t(`Gỡ ${m.email}`, `Remove ${m.email}`)} className="text-ink-faint hover:text-chili" disabled={busy} onClick={() => remove(o, m)}>×</button>
+                          )}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                {approved && (
+                  <div className="flex shrink-0 flex-wrap gap-2 self-start">
+                    <button type="button" disabled={busy} className={BUTTON} onClick={() => addMember(o)}>+ {t('Thành viên', 'Member')}</button>
+                    {suspended
+                      ? <button type="button" disabled={busy} className={BUTTON} onClick={() => restore(o)}>{t('Mở lại', 'Restore')}</button>
+                      : <button type="button" disabled={busy} className={DANGER} onClick={() => suspend(o)}>{t('Khoá', 'Suspend')}</button>}
+                  </div>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      </ListState>
+      {dialog}
+    </Panel>
+  )
+}
+
 function AdminTours({ t }) {
   const loadTours = useCallback(() => admin.listAllTours(), [])
   const tours = usePagedList(loadTours)

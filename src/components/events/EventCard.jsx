@@ -18,7 +18,7 @@ export function EventCard({ event, lang }) {
   const c = C[lang]
   const city = getCity(event.city_id)
   return (
-    <article className="flex h-full flex-col gap-2 rounded-xl border border-line bg-surface p-4">
+    <article className="lift flex h-full flex-col gap-2 rounded-xl border border-line bg-surface p-4 hover:border-chili/50">
       <div className="flex items-start justify-between gap-2">
         <Link to={`/su-kien/${event.id}`} className="text-base font-bold leading-snug hover:text-chili">{eventTitle(event, lang)}</Link>
         <StatusBadge status={event.when.status} lang={lang} />

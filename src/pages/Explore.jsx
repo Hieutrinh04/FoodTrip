@@ -21,6 +21,7 @@ import { searchExplorePlaces } from '../lib/explorePlaceSearch.js'
 import { fetchPlaceCatalog, matchesCatalogQuery, mergePlaceCatalog } from '../lib/placeCatalog.js'
 import { useLanguage } from '../i18n/LanguageContext.jsx'
 import './Explore.css'
+import ExploreHeading from '../components/explore/ExploreHeading.jsx'
 import TourSearchResults from '../components/tours/TourSearchResults.jsx'
 
 const COPY = {
@@ -504,18 +505,12 @@ export default function Explore() {
 
   return (
     <div className="explore-page">
-      <header className="explore-heading">
-          <div className="explore-heading-inner">
-            <div>
-              <h1 className="text-xl font-bold leading-tight md:text-2xl">{copy.title}</h1>
-              <p className="mt-0.5 max-w-[70ch] text-sm text-ink-muted">{copy.sub}</p>
-            </div>
-            <div className="explore-mobile-toggle">
-              <ViewButton active={mobileView === 'list'} onClick={() => setMobileView('list')} icon={ListBullets} label={copy.list} />
-              <ViewButton active={mobileView === 'map'} onClick={() => setMobileView('map')} icon={MapTrifold} label={copy.map} />
-            </div>
-          </div>
-      </header>
+      <ExploreHeading title={copy.title} sub={copy.sub}>
+        <div className="explore-mobile-toggle">
+          <ViewButton active={mobileView === 'list'} onClick={() => setMobileView('list')} icon={ListBullets} label={copy.list} />
+          <ViewButton active={mobileView === 'map'} onClick={() => setMobileView('map')} icon={MapTrifold} label={copy.map} />
+        </div>
+      </ExploreHeading>
       <div className="explore-shell">
       <div className="explore-filters">
         <div className="explore-filters-inner">

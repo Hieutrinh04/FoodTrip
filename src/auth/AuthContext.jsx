@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { supabase, hasSupabase, supabaseConfig } from '../lib/supabaseClient.js'
 import { enabledProviders, registerWithEmail, resendConfirmation, signInWithProvider } from '../lib/authEmail.js'
 import { AVATAR_BUCKET, avatarOf, ownAvatarPath, squareAvatar } from '../lib/avatar.js'
+import { useToast } from '../components/ui/Toast.jsx'
 
 const AuthContext = createContext(null)
 
@@ -19,6 +20,7 @@ export function AuthProvider({ children }) {
   const [authError, setAuthError] = useState(false)
   // Google / Facebook sign-in is offered only when the project has turned it on.
   const [providers, setProviders] = useState({ google: false, facebook: false, known: false })
+  const toast = useToast()
   useEffect(() => {
     if (!hasSupabase) return undefined
     let active = true
@@ -71,9 +73,17 @@ export function AuthProvider({ children }) {
         const { error } = await supabase.auth.signInWithPassword({ email, password })
         return { error: error?.code || error?.message || null }
       },
+      // Every sign-out button (menu, mobile menu, admin) goes through here, so
+      // the notice is shown once for all of them.
       async signOut() {
-        if (!hasSupabase) return
-        await supabase.auth.signOut()
+        if (!hasSupabase) return { error: 'no-supabase' }
+        const { error } = await supabase.auth.signOut()
+        if (error) {
+          toast.error({ vi: 'Chưa đăng xuất được. Hãy kiểm tra mạng rồi thử lại.', en: 'Could not sign out. Check your connection and try again.' })
+          return { error: error.code || error.message }
+        }
+        toast.success({ vi: 'Đã đăng xuất. Hẹn gặp lại bạn!', en: 'Signed out. See you soon!' })
+        return { error: null }
       },
       async requestPasswordReset(email) {
         if (!hasSupabase) return { error: 'no-supabase' }
@@ -151,10 +161,11 @@ export function AuthProvider({ children }) {
         // The user no longer exists on the server: only the local session is left to clear.
         await supabase.auth.signOut({ scope: 'local' }).catch(() => {})
         setUser(null)
+        toast.success({ vi: 'Đã xoá tài khoản và toàn bộ dữ liệu cá nhân.', en: 'Your account and personal data were deleted.' })
         return { error: null }
       },
     }),
-    [user, loading, recovery, authError, providers],
+    [user, loading, recovery, authError, providers, toast],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

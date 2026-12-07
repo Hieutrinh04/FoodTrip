@@ -25,15 +25,15 @@ export default function TourPostCard({ entry }) {
     setShareLink(url)
     try { await navigator.clipboard.writeText(url) } catch { /* The selectable link remains available. */ }
   }
-  return <article className="community-card community-post">
+  return <article className="community-card community-post lift">
     <header className="community-post-header">
-      <span className="community-avatar" aria-hidden="true"><Compass size={22} /></span>
-      <div><strong>{tour.operator_name}</strong><div className="community-meta">{t('vừa mở tour mới', 'opened a new tour')} · <time dateTime={entry.created_at}>{new Date(entry.created_at).toLocaleString(t('vi-VN', 'en-US'))}</time></div></div>
+      <span className="community-avatar tone-tour" aria-hidden="true"><Compass size={22} /></span>
+      <div><strong>{tour.operator_name}</strong><div className="community-meta"><span className="community-kind kind-tour">Tour</span>{t('vừa mở tour mới', 'opened a new tour')} · <time dateTime={entry.created_at}>{new Date(entry.created_at).toLocaleString(t('vi-VN', 'en-US'))}</time></div></div>
     </header>
-    <div className="community-place"><MapPin size={23} /><div><h2><Link to={path}>{tour.title}</Link></h2><p>{[tour.destination, next && tourDurationLabel(next, lang)].filter(Boolean).join(' · ')}</p></div></div>
+    <div className="community-place"><span className="community-place-pin"><MapPin size={20} weight="fill" /></span><div><h2><Link to={path}>{tour.title}</Link></h2><p>{[tour.destination, next && tourDurationLabel(next, lang)].filter(Boolean).join(' · ')}</p></div></div>
     {tour.summary && <p className="community-body">{tour.summary}</p>}
     {photos.length > 0 && (
-      <Link to={path} className="mt-3 grid grid-cols-3 gap-1.5 overflow-hidden rounded-xl" aria-label={tour.title}>
+      <Link to={path} className="group zoom-media mt-3 grid grid-cols-3 gap-1.5 overflow-hidden rounded-2xl" aria-label={tour.title}>
         {photos.map((src, i) => <RemoteImage key={src} src={src} alt={i === 0 ? tour.title : ''} className={`h-28 w-full object-cover ${photos.length === 1 ? 'col-span-3 h-48' : i === 0 && photos.length === 2 ? 'col-span-2' : ''}`} />)}
       </Link>
     )}

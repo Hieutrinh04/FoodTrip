@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useToast } from '../ui/Toast.jsx'
 import { ArrowClockwise, PencilSimple, Trash } from '@phosphor-icons/react'
 import { useAuth } from '../../auth/AuthContext.jsx'
 import { COMMENT_PAGE_SIZE, listCommunityComments, saveCommunityComment, deleteCommunityComment, watchCommunityComments } from '../../lib/community.js'
@@ -6,6 +7,7 @@ import ReportButton from '../reports/ReportButton.jsx'
 import { communityError, readCommunityName, rememberCommunityName, useCommunityText } from './communityUi.js'
 
 export default function CommentThread({ postId, onLogin }) {
+  const toast = useToast()
   const t = useCommunityText()
   const { user } = useAuth()
   const [rows, setRows] = useState([])
@@ -76,7 +78,7 @@ export default function CommentThread({ postId, onLogin }) {
   async function remove(row) {
     if (lock.current || !window.confirm(t('Xóa bình luận này? Không thể hoàn tác.', 'Delete this comment? This cannot be undone.'))) return
     lock.current = true; setBusy(true); setError('')
-    try { await deleteCommunityComment(row.id); setRows((old) => old.filter((item) => item.id !== row.id)) }
+    try { await deleteCommunityComment(row.id); setRows((old) => old.filter((item) => item.id !== row.id)); toast.success({ vi: 'Đã xoá bình luận.', en: 'Comment deleted.' }) }
     catch (err) { setError(communityError(err, t)) }
     finally { lock.current = false; setBusy(false) }
   }

@@ -6,12 +6,15 @@ import AuthModal from '../components/auth/AuthModal.jsx'
 import { SquaresFour, Compass, CalendarBlank, CalendarCheck, Storefront, UsersThree, Wallet, Flag, ChatCircleText, ArrowSquareOut, Tag } from '@phosphor-icons/react'
 import { tourStatusLabel, tourDate, tourError, tourMoney, tourRows, tourRpc, vnDate, vnTime, OPERATOR_TYPES, operatorStatement, tourPaymentLabel, createDailyDepartures } from '../lib/tours.js'
 import PortalShell, { StatCard, PortalCard } from '../components/portal/PortalShell.jsx'
+import { ChartCard, SegmentedBar, TimeChart } from '../components/charts/Charts.jsx'
+import { lastMonths } from '../lib/chartScale.js'
 import TourContentEditor from '../components/tours/TourContentEditor.jsx'
 import TourTemplatePicker from '../components/tours/TourTemplatePicker.jsx'
 import TourApplication from '../components/tours/TourApplication.jsx'
 import { OperatorChecklist, TourChecklist } from '../components/tours/TourOnboarding.jsx'
 import PartnerReviews from '../components/reviews/PartnerReviews.jsx'
 import PartnerOffers from '../components/offers/PartnerOffers.jsx'
+import PaymentOptions from '../components/partner/PaymentOptions.jsx'
 import './Tours.css'
 import { usePortalResource } from '../hooks/usePortalResource.js'
 import PortalLoadState from '../components/portal/PortalLoadState.jsx'
@@ -127,6 +130,7 @@ function TourPartnerAccount() {
     >
       {(section, open) => <div key={operator.id} className="tour-page !m-0 !max-w-none !p-0 space-y-5">
         {error && <p role="alert" className="tour-error">{error}</p>}
+        {operator.suspended_at && <p role="alert" className="tour-error">{t('Đơn vị đang bị FoodTrip tạm khoá: các tour đã bị ẩn và không nhận yêu cầu mới. Các đơn đã có vẫn cần được phục vụ.', 'FoodTrip has suspended this operator: its tours are hidden and take no new requests. Existing bookings must still be served.')}{operator.suspension_note ? ` ${t('Lý do', 'Reason')}: ${operator.suspension_note}` : ''}</p>}
         {section === 'overview' && <TourOverview ctx={ctx} profileTick={profileTick} onProfileSaved={() => setProfileTick((n) => n + 1)} open={open} />}
         {section === 'tours' && <>
           <details className="tour-card"><summary>+ {t('Tạo tour mới', 'New tour')}</summary><ActionForm key={operator.id} onDone={reload} label={t('Lưu tour nháp', 'Save draft tour')} submit={(f) => tourRpc('tour_create',{ p_operator:operator.id,p_title:f.title,p_destination:f.destination,p_description:f.description,p_meeting:f.meeting })} fields={[
@@ -146,7 +150,7 @@ function TourPartnerAccount() {
           ? <OperatorChecklist key={operator.id} operator={operator} onSaved={() => setProfileTick((n) => n + 1)} />
           : <PortalCard title={t('Hồ sơ đơn vị', 'Operator profile')}><p className="text-sm text-ink-muted">{operator.description || t('Chưa có giới thiệu.', 'No description yet.')}</p><p className="mt-2 text-2xs text-ink-faint">{t('Chỉ chủ đơn vị sửa được hồ sơ và điều khoản.', 'Only the owner can edit the profile and terms.')}</p></PortalCard>)}
         {section === 'team' && owner && <OperatorTeam ctx={ctx} />}
-        {section === 'money' && <OperatorMoney operator={operator} owner={owner} />}
+        {section === 'money' && <OperatorMoney operator={operator} owner={owner} onSaved={reload} />}
         {section === 'manifest' && <GuideManifest manifest={data.manifest} />}
       </div>}
     </PortalShell>
@@ -176,6 +180,7 @@ function TourOverview({ ctx, profileTick, onProfileSaved, open }) {
       <StatCard label={t('Khách tháng này', 'Guests this month')} value={monthly.reduce((sum, b) => sum + b.seats, 0)} hint={t('đã xác nhận / hoàn thành', 'confirmed / completed')} />
       <StatCard label={t('Doanh thu tháng (ước tính)', 'Revenue this month (est.)')} value={tourMoney(monthly.reduce((sum, b) => sum + Number(b.total_price), 0))} hint={t('đơn vị tự thu', 'collected by you')} />
     </div>
+    <TourCharts reservations={reservations} departures={departures} />
     <PortalCard title={t('Chuyến sắp khởi hành', 'Upcoming departures')}>
       {!upcoming.length ? <p className="text-sm text-ink-muted">{t('Chưa có lịch khởi hành sắp tới.', 'No upcoming departures.')}</p> : <ul className="divide-y divide-line">
         {upcoming.slice(0, 6).map((d) => {
@@ -188,6 +193,27 @@ function TourOverview({ ctx, profileTick, onProfileSaved, open }) {
       </ul>}
     </PortalCard>
   </>
+}
+
+/** Guests per month over half a year, and where the requests stand. */
+function TourCharts({ reservations, departures }) {
+  const { t, lang } = useT()
+  if (!reservations.length) return null
+  const startOf = (b) => departures.find((d) => d.id === b.departure_id)?.starts_at ?? ''
+  const served = reservations.filter((b) => ['confirmed', 'completed'].includes(b.status))
+  const months = lastMonths(served, (b) => startOf(b).slice(0, 7), (b) => b.seats, 6)
+  const monthName = (ym, style) => new Date(`${ym}-15T12:00:00`).toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-GB', style === 'long' ? { month: 'long', year: 'numeric' } : { month: 'short' })
+  const parts = ['requested', 'confirmed', 'completed', 'cancelled'].map((status, i) => ({ key: status, label: tourStatusLabel(status, lang), value: reservations.filter((b) => b.status === status).length, slot: i + 1 }))
+  return <div className="grid gap-4 lg:grid-cols-2">
+    <ChartCard t={t} title={t('Khách theo tháng khởi hành', 'Guests by departure month')} value={months.reduce((sum, m) => sum + m.value, 0)} note={t('Đã xác nhận / hoàn thành, 6 tháng', 'Confirmed / completed, 6 months')}
+      columns={[t('Tháng', 'Month'), t('Khách', 'Guests')]} rows={months.map((m) => [monthName(m.month, 'long'), m.value])}>
+      <TimeChart data={months.map((m) => ({ label: monthName(m.month), full: monthName(m.month, 'long'), value: m.value }))} kind="bar" color="var(--herb)" ariaLabel={t('Biểu đồ cột số khách theo tháng', 'Guests per month, columns')} />
+    </ChartCard>
+    <ChartCard t={t} title={t('Yêu cầu giữ chỗ theo tình trạng', 'Reservations by status')} value={reservations.length} note={t('Tất cả yêu cầu', 'All requests')}
+      columns={[t('Tình trạng', 'Status'), t('Số yêu cầu', 'Requests')]} rows={parts.map((p) => [p.label, p.value])}>
+      <SegmentedBar t={t} parts={parts} ariaLabel={parts.map((p) => `${p.label}: ${p.value}`).join(', ')} />
+    </ChartCard>
+  </div>
 }
 
 function SeatBar({ used, capacity }) {
@@ -251,7 +277,7 @@ function ReservationBoard({ ctx }) {
       const d = dep(b); const tour = tours.find((x) => x.id===d?.tour_id)
       return <li key={b.id} className="grid gap-3 py-4 md:grid-cols-[1fr_minmax(0,360px)]">
         <div className="min-w-0 space-y-0.5 text-sm">
-          <div className="flex flex-wrap items-center gap-2"><span className="font-display text-md font-bold">{b.guest_name}</span><span className="rounded-full bg-paper-2 px-2 py-0.5 font-utility text-micro font-semibold">{tourStatusLabel(b.status, lang)}</span>{b.status !== 'requested' && <span className={`rounded-full px-2 py-0.5 font-utility text-micro font-semibold ${b.payment_status === 'paid' ? 'bg-herb/15 text-herb' : 'bg-paper-2 text-ink-muted'}`}>{tourPaymentLabel(b, lang)}</span>}</div>
+          <div className="flex flex-wrap items-center gap-2"><span className="font-display text-md font-bold">{b.guest_name}</span><span className="rounded-full bg-paper-2 px-2 py-0.5 font-utility text-micro font-semibold">{tourStatusLabel(b.status, lang)}</span>{b.status !== 'requested' && <span className={`rounded-full px-2 py-0.5 font-utility text-micro font-semibold ${b.payment_status === 'paid' ? 'bg-herb/15 text-herb' : 'bg-paper-2 text-ink-muted'}`}>{tourPaymentLabel(b, lang)}</span>}{b.payment_method === 'direct' && b.payment_status !== 'paid' && b.status !== 'cancelled' && <span className="rounded-full bg-herb/15 px-2 py-0.5 font-utility text-micro font-semibold text-herb">{t('Khách trả trực tiếp', 'Pays you directly')}</span>}</div>
           <div className="text-ink-muted">{tour?.title} · {d ? tourDate(d.starts_at, lang) : ''}</div>
           <div>{partyLabel(b, t)} · {tourMoney(b.total_price)} · <a href={`tel:${b.phone}`} className="text-chili hover:underline">{b.phone}</a></div>
           {b.note && <p className="text-2xs text-ink-faint">{t('Ghi chú', 'Note')}: {b.note}</p>}
@@ -303,7 +329,7 @@ function RemoveMember({ operatorId, member, onDone }) {
  * operator collected itself (older terms) still owe commission. A settlement's
  * net is positive when FoodTrip pays, negative when the operator owes.
  */
-function OperatorMoney({ operator, owner }) {
+function OperatorMoney({ operator, owner, onSaved }) {
   const { t, lang } = useT()
   const load = useCallback(() => operatorStatement(operator.id), [operator.id])
   const resource = usePortalResource(operator.id, load)
@@ -319,9 +345,18 @@ function OperatorMoney({ operator, owner }) {
       <StatCard label={t('Mức hoa hồng', 'Commission rate')} value={`${Number(statement.commission_pct)}%`} hint={t('theo điều khoản tour đã ký', 'under the tour terms you accepted')} />
     </div>
     {!statement.collects_online && <p className="rounded-xl border border-lantern/40 bg-lantern/10 px-4 py-3 text-sm">{t('Khách của đơn vị chưa thanh toán được qua FoodTrip. Cần đồng ý điều khoản tour bản 3 (mục Hồ sơ) và khai báo tài khoản nhận tiền bên dưới.', 'Your travellers cannot pay through FoodTrip yet. Accept tour terms v3 (Profile) and add a payout account below.')}</p>}
+    {owner && <PaymentOptions t={t} explain={(e) => tourError(e, lang)} value={{ online: operator.pay_online ?? true, direct: operator.pay_direct ?? true }}
+      onlineNote={statement.collects_online ? '' : t('Thanh toán online cần điều khoản tour bản 3 và tài khoản nhận tiền; đến lúc đó khách luôn trả trực tiếp cho đơn vị.', 'Online payment needs tour terms v3 and a payout account; until then travellers always pay you directly.')}
+      onSave={async (form) => { await tourRpc('tour_set_payment_options', { p_operator: operator.id, p_online: form.online, p_direct: form.direct }); onSaved?.() }}
+      copy={{
+        title: t('Cách khách thanh toán', 'How travellers pay'),
+        intro: t('Giống Agoda: khi giữ chỗ, khách chọn trả online qua FoodTrip (sau khi đơn vị xác nhận) hoặc trả trực tiếp cho đơn vị. Tiền trả online được FoodTrip chuyển lại sau khi trừ hoa hồng; đơn trả trực tiếp thì đơn vị trả hoa hồng cho FoodTrip trong kỳ đối soát.', 'As on Agoda: when reserving, travellers pay online through FoodTrip (after you confirm) or pay you directly. FoodTrip passes on online payments less commission; for direct payments you pay FoodTrip the commission at settlement.'),
+        online: [t('Thanh toán online qua FoodTrip', 'Online through FoodTrip'), t('Chuyển khoản QR sau khi đơn vị xác nhận chỗ. Huỷ trước 48 giờ được hoàn đủ.', 'QR transfer after you confirm. Full refund up to 48 hours before.')],
+        direct: [t('Trả trực tiếp cho đơn vị', 'Paid directly to you'), t('Khách trả cho đơn vị theo hướng dẫn của bạn hoặc vào ngày đi. Đánh dấu hoàn thành sau chuyến để tính hoa hồng.', 'Travellers pay you as you explain, or on the day. Mark the trip completed afterwards for commission.')],
+      }} />}
     {owner && <PayoutAccountForm operator={operator} onSaved={resource.reload} />}
     <PortalCard title={t('Các kỳ đối soát', 'Settlements')}>
-      <p className="mb-3 text-sm text-ink-muted">{t('Đơn khách trả qua FoodTrip: FoodTrip chuyển cho đơn vị số tiền sau khi trừ hoa hồng. Đơn đơn vị tự thu (điều khoản cũ): đơn vị trả hoa hồng cho FoodTrip. Mỗi kỳ cộng gộp hai phần.', 'Paid through FoodTrip: FoodTrip pays you the price less commission. Collected by you (older terms): you pay FoodTrip the commission. Each settlement nets the two.')}</p>
+      <p className="mb-3 text-sm text-ink-muted">{t('Đơn khách trả qua FoodTrip: FoodTrip chuyển cho đơn vị số tiền sau khi trừ hoa hồng. Đơn khách trả trực tiếp cho đơn vị: đơn vị trả hoa hồng cho FoodTrip. Mỗi kỳ cộng gộp hai phần.', 'Paid through FoodTrip: FoodTrip pays you the price less commission. Paid directly to you: you pay FoodTrip the commission. Each settlement nets the two.')}</p>
       {!statement.settlements.length ? <p className="text-sm text-ink-muted">{t('Chưa có kỳ đối soát nào.', 'No settlements yet.')}</p> : <ul className="divide-y divide-line">{statement.settlements.map((s) => <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
         <span>{t('Đến', 'To')} {new Date(`${s.period_end}T12:00:00`).toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-GB')} · {t(`${s.item_count} đơn`, `${s.item_count} reservations`)} · {Number(s.net) >= 0 ? t('FoodTrip chuyển', 'FoodTrip pays') : t('đơn vị trả', 'you pay')} <strong>{tourMoney(Math.abs(Number(s.net)))}</strong> <span className="text-2xs text-ink-faint">({t('hoa hồng', 'commission')} {Number(s.commission_pct)}% × {tourMoney(s.gross)})</span></span>
         <span className="flex items-center gap-2">{s.reference && <span className="font-utility text-2xs text-ink-faint">{s.reference}</span>}<span className={`rounded-full px-2 py-0.5 font-utility text-micro font-semibold ${STATUS[s.status][1]}`}>{STATUS[s.status][0]}</span></span>

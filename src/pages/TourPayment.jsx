@@ -23,7 +23,7 @@ const C = {
     paidTitle: 'Đã nhận thanh toán tour!', paidBody: 'Đơn vị tour đã được báo. Hẹn gặp bạn ở điểm hẹn.',
     refundedTitle: 'Tiền tour đã được hoàn',
     notConfirmed: 'Đơn vị tour chưa xác nhận chỗ', notConfirmedBody: 'Bạn thanh toán sau khi đơn vị tour xác nhận, nên không phải chờ hoàn tiền nếu chuyến bị từ chối.',
-    operatorCollects: 'Đơn vị tour này tự thu tiền', operatorCollectsBody: 'Đơn vị chưa chuyển sang thanh toán qua FoodTrip. Hãy thanh toán theo hướng dẫn của đơn vị tour.',
+    operatorCollects: 'Thanh toán trực tiếp cho đơn vị tour', operatorCollectsBody: 'Đơn này không thanh toán qua FoodTrip — bạn chọn trả trực tiếp, hoặc đơn vị chưa nhận thanh toán online. Hãy trả theo hướng dẫn của đơn vị tour.',
     mockTitle: 'Thanh toán tour chưa bật ở chế độ thử', mockBody: 'Hệ thống đang chạy chế độ thử SePay, chế độ này chỉ mô phỏng thanh toán phòng.',
     noKey: 'Thanh toán chuyển khoản chưa được cấu hình trên máy chủ.', error: 'Chưa tải được thông tin thanh toán.', retry: 'Thử lại',
     loginTitle: 'Đăng nhập để thanh toán', loginCta: 'Đăng nhập',
@@ -42,7 +42,7 @@ const C = {
     paidTitle: 'Tour payment received!', paidBody: 'The operator has been told. See you at the meeting point.',
     refundedTitle: 'Your tour payment was refunded',
     notConfirmed: 'The operator has not confirmed your seats yet', notConfirmedBody: 'You pay once the operator confirms, so a declined request never needs a refund.',
-    operatorCollects: 'This operator takes payment itself', operatorCollectsBody: 'The operator has not switched to paying through FoodTrip yet. Pay as the operator explains.',
+    operatorCollects: 'Pay the operator directly', operatorCollectsBody: 'This reservation is not paid through FoodTrip — you chose to pay the operator, or it does not take online payment yet. Pay as the operator explains.',
     mockTitle: 'Tour payment is off in test mode', mockBody: 'The server runs the SePay simulator, which only covers room bookings.',
     noKey: 'Bank-transfer payment is not configured on the server.', error: 'Could not load the payment details.', retry: 'Retry',
     loginTitle: 'Log in to pay', loginCta: 'Log in',
@@ -155,7 +155,7 @@ function TourPaymentForAccount({ reservationId }) {
   }
 
   return (
-    <div className="mx-auto max-w-[920px] px-5 py-10 md:px-8 md:py-14">
+    <div className="stagger-in mx-auto max-w-[920px] px-5 py-10 md:px-8 md:py-14">
       <Link to="/bookings#tours" className="mb-6 flex w-fit items-center gap-2 font-utility text-md font-semibold text-ink-muted transition-colors hover:text-chili">
         <ArrowLeft size={16} /> {c.back}
       </Link>

@@ -1,14 +1,21 @@
 import { useState } from 'react'
+import { useToast } from '../ui/Toast.jsx'
 import { Link } from 'react-router-dom'
-import { CheckCircle, Compass, Warning } from '@phosphor-icons/react'
-import { tourRpc, tourError, tourMoney, vnTime } from '../../lib/tours.js'
+import { CheckCircle, Compass, QrCode, Storefront, Warning } from '@phosphor-icons/react'
+import { tourRpc, tourError, tourMoney, vnTime, tourPayOptions, tourPayMethodFor, chooseTourPayment } from '../../lib/tours.js'
 import { childAgeLabel, partyPrice, pricingOf } from '../../lib/tourPricing.js'
 import { profileOf } from '../../lib/profile.js'
 
 const C = {
   vi: {
     title: 'Giữ chỗ tour trong lịch trình',
-    hint: 'Gửi yêu cầu để đơn vị tổ chức giữ chỗ cho nhóm bạn. Bạn chỉ thanh toán sau khi đơn vị xác nhận chỗ, bằng chuyển khoản QR trong mục Đặt chỗ của tôi. Họ tên và số điện thoại được gửi cho đơn vị tổ chức.',
+    hint: 'Gửi yêu cầu để đơn vị tổ chức giữ chỗ cho nhóm bạn. Bạn chỉ thanh toán sau khi đơn vị xác nhận chỗ: chuyển khoản QR qua FoodTrip, hoặc trả trực tiếp cho đơn vị nếu họ nhận. Họ tên và số điện thoại được gửi cho đơn vị tổ chức.',
+    payHow: 'Cách thanh toán',
+    pay: {
+      online: ['Thanh toán online qua FoodTrip', 'Chuyển khoản QR sau khi đơn vị xác nhận. Huỷ trước 48 giờ được hoàn đủ.'],
+      direct: ['Trả trực tiếp cho đơn vị tour', 'Không trả trước trên FoodTrip. Bạn trả cho đơn vị tour theo hướng dẫn của họ hoặc vào ngày đi.'],
+    },
+    payOnly: { online: 'Đơn vị này nhận thanh toán online qua FoodTrip.', direct: 'Đơn vị này nhận tiền trực tiếp — bạn trả cho đơn vị tour.' },
     login: 'Đăng nhập để giữ chỗ',
     name: 'Họ tên người đặt', phone: 'Số điện thoại', seats: 'Số người',
     adults: 'Người lớn', children: 'Trẻ em', infants: 'Em bé (miễn phí)', singles: 'Phòng đơn', lodging: 'Hạng lưu trú',
@@ -19,7 +26,13 @@ const C = {
   },
   en: {
     title: 'Reserve the tours in this itinerary',
-    hint: "Send a request so the operator holds seats for your group. You pay only after the operator confirms, by QR transfer in My bookings. Your name and phone go to the operator.",
+    hint: "Send a request so the operator holds seats for your group. You pay only after the operator confirms: by QR transfer through FoodTrip, or directly to the operator if it accepts that. Your name and phone go to the operator.",
+    payHow: 'How to pay',
+    pay: {
+      online: ['Pay online through FoodTrip', 'QR transfer once the operator confirms. Full refund up to 48 hours before.'],
+      direct: ['Pay the operator directly', 'Nothing up front on FoodTrip. Pay the operator as they explain, or on the day.'],
+    },
+    payOnly: { online: 'This operator takes payment online through FoodTrip.', direct: 'This operator takes payment directly — you pay the operator.' },
     login: 'Sign in to reserve',
     name: 'Name', phone: 'Phone', seats: 'People',
     adults: 'Adults', children: 'Children', infants: 'Infants (free)', singles: 'Single rooms', lodging: 'Lodging',
@@ -36,6 +49,7 @@ const C = {
  * retry never books twice.
  */
 export default function TourReservePanel({ tours, people, user, onLogin, lang, title }) {
+  const toast = useToast()
   const c = C[lang]
   const [form, setForm] = useState(() => ({ ...profileOf(user), adults: people, children: 0, infants: 0, singles: 0 }))
   // Lodging standard per tour (index into its options), the first by default.
@@ -43,6 +57,7 @@ export default function TourReservePanel({ tours, people, user, onLogin, lang, t
   const [keys, setKeys] = useState(() => Object.fromEntries(tours.map((tour) => [tour.id, crypto.randomUUID()])))
   const [results, setResults] = useState({}) // id → 'done' | error text
   const [busy, setBusy] = useState(false)
+  const [payPick, setPayPick] = useState('online') // online | direct
 
   const party = (tour) => ({ adults: form.adults, children: form.children, infants: form.infants, lodging: lodging[tour.id], singleRooms: pricingOf(tour).lodgingOptions.length ? form.singles : 0 })
   const quote = (tour) => partyPrice(tour.price, pricingOf(tour), party(tour))
@@ -51,6 +66,9 @@ export default function TourReservePanel({ tours, people, user, onLogin, lang, t
   const anyLodging = tours.some((tour) => pricingOf(tour).lodgingOptions.length)
   const quotes = pending.map(quote)
   const problem = quotes.find((q) => q.error)?.error
+  // The ways of paying the pending tours' operators offer between them.
+  const payMethods = ['online', 'direct'].filter((m) => pending.some((tour) => tourPayOptions(tour)?.[m]))
+  const payChoice = payMethods.includes(payPick) ? payPick : payMethods[0] ?? 'online'
 
   function update(field, value) {
     setForm((old) => ({ ...old, [field]: value }))
@@ -66,12 +84,17 @@ export default function TourReservePanel({ tours, people, user, onLogin, lang, t
         const q = quote(tour)
         if (q.error) throw Object.assign(new Error(q.error), { code: q.error })
         const p = party(tour)
-        await tourRpc('tour_reserve_party', {
+        const id = await tourRpc('tour_reserve_party', {
           p_departure: tour.id, p_adults: q.adults, p_children: q.children, p_infants: q.infants, p_lodging: p.lodging,
           p_single_rooms: q.singleRooms, p_name: form.name.trim(), p_phone: form.phone.trim(),
           p_key: keys[tour.id] ?? crypto.randomUUID(), p_expected_price: q.total,
         })
+        // How to pay is recorded right after; if that fails the reservation
+        // follows the operator, and the traveller can still pick in My bookings.
+        const method = tourPayMethodFor(tour, payChoice)
+        if (method && id) await chooseTourPayment(id, method).catch(() => {})
         setResults((old) => ({ ...old, [tour.id]: 'done' }))
+        toast.success({ vi: 'Đã gửi yêu cầu đặt tour.', en: 'Tour reservation sent.' })
       } catch (e) {
         setResults((old) => ({ ...old, [tour.id]: tourError(e, lang) }))
       }
@@ -147,6 +170,19 @@ export default function TourReservePanel({ tours, people, user, onLogin, lang, t
               </label>
             )}
           </div>
+          {payMethods.length > 1 ? (
+            <fieldset className="sm:col-span-2">
+              <legend className="mb-1.5 text-sm">{c.payHow}</legend>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {payMethods.map((m) => (
+                  <label key={m} className={`flex cursor-pointer items-start gap-2.5 rounded-lg border-[1.5px] px-3 py-2.5 ${payChoice === m ? 'border-chili bg-chili/5' : 'border-line-strong'}`}>
+                    <input type="radio" name="tour-pay" value={m} checked={payChoice === m} onChange={() => setPayPick(m)} className="mt-1 accent-chili" />
+                    <span className="min-w-0 text-sm"><span className="flex items-center gap-1.5 font-semibold">{m === 'online' ? <QrCode size={14} /> : <Storefront size={14} />}{c.pay[m][0]}</span><span className="block text-xs text-ink-muted">{c.pay[m][1]}</span></span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ) : payMethods.length === 1 && <p className="flex items-center gap-1.5 text-xs text-ink-muted sm:col-span-2">{payMethods[0] === 'online' ? <QrCode size={13} /> : <Storefront size={13} />}{c.payOnly[payMethods[0]]}</p>}
           {problem && <p role="alert" className="text-sm text-chili sm:col-span-2">{tourError({ code: problem }, lang)}</p>}
           <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
             <button disabled={busy || Boolean(problem)} className="rounded-full bg-chili px-5 py-2.5 font-utility text-sm font-semibold text-chili-ink disabled:opacity-60">{busy ? c.sending : c.submit}</button>

@@ -103,7 +103,7 @@ export default function TourPage() {
   }
 
   return (
-    <div className="mx-auto max-w-[1180px] px-5 py-8 md:px-8 md:py-10">
+    <div className="stagger-in mx-auto max-w-[1180px] px-5 py-8 md:px-8 md:py-10">
       <div className="mb-4 flex flex-wrap items-center justify-end gap-2">
         <label className="mr-auto inline-flex items-center gap-2 text-sm text-ink-muted">
           <Users size={16} className="text-herb" />{c.people}

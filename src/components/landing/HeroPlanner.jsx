@@ -56,7 +56,7 @@ export default function HeroPlanner() {
         <span className="text-sm text-ink-faint max-w-[38ch]">{c.note}</span>
         <button
           onClick={() => navigate('/plan')}
-          className="inline-flex items-center gap-2 font-utility font-semibold text-md px-6 py-[14px] rounded-full bg-chili text-chili-ink shadow-soft hover:shadow-lifted active:scale-[0.97] transition-all"
+          className="magnetic shine inline-flex items-center gap-2 font-utility font-semibold text-md px-6 py-[14px] rounded-full bg-chili text-chili-ink shadow-soft hover:shadow-lifted active:scale-[0.97]"
         >
           {c.cta} <ArrowRight size={16} />
         </button>

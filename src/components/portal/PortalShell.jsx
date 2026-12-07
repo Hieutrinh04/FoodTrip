@@ -41,7 +41,7 @@ export default function PortalShell({ eyebrow, title, subtitle, switcher, action
             )
           })}
         </nav>
-        <section id="portal-content" aria-label={sections.find((s) => s.id === current)?.label} className="min-w-0">{children(current, open)}</section>
+        <section key={current} id="portal-content" aria-label={sections.find((s) => s.id === current)?.label} className="rise min-w-0">{children(current, open)}</section>
       </div>
     </div>
   )

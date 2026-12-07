@@ -50,7 +50,7 @@ Deno.serve(async (req) => {
   if (body.reservationId) {
     const { data: r, error: tourError } = await admin
       .from('tour_reservations')
-      .select('id, user_id, status, seats, total_price, payment_status, payment_code, paid_at, tour_snapshot, departure_id, tour_departures(starts_at, tours(title, operator_id))')
+      .select('id, user_id, status, seats, total_price, payment_status, payment_method, payment_code, paid_at, tour_snapshot, departure_id, tour_departures(starts_at, tours(title, operator_id))')
       .eq('id', String(body.reservationId))
       .maybeSingle()
     if (tourError || !r) return jsonResponse({ error: 'reservation-not-found' }, { status: 404 })
@@ -65,10 +65,12 @@ Deno.serve(async (req) => {
     }
     if (r.payment_status !== 'unpaid') return jsonResponse({ status: r.payment_status, tour })
     if (r.status !== 'confirmed') return jsonResponse({ status: 'not-confirmed', tour })
-    // Operators still collecting themselves (terms before version 3) are not paid through FoodTrip.
+    // The traveller chose to pay the operator directly, or the operator does
+    // not take payment through FoodTrip (20261207090000_pay_at_venue.sql).
+    if (r.payment_method === 'direct') return jsonResponse({ status: 'operator-collects', tour })
     const operatorId = dep?.tours?.operator_id
-    const { data: online } = await admin.rpc('tour_collects_online', { p_operator: operatorId })
-    if (!online) return jsonResponse({ status: 'operator-collects', tour })
+    const { data: options } = await admin.rpc('tour_payment_options', { p_operator: operatorId })
+    if (!options?.online) return jsonResponse({ status: 'operator-collects', tour })
     // The simulator only knows room bookings; a tour is never shown a fake QR.
     if (mock) return jsonResponse({ status: 'mock-unsupported', tour })
     const amount = Number(r.total_price)
@@ -89,7 +91,7 @@ Deno.serve(async (req) => {
 
   const { data: booking, error } = await admin
     .from('bookings')
-    .select('id, user_id, total_price, payment_status, payment_code, payment_txn_ref, paid_at, hotel_name, room_name, check_in, check_out, nights, guests, created_at, cancel_reason')
+    .select('id, user_id, total_price, payment_status, payment_method, payment_code, payment_txn_ref, paid_at, hotel_name, room_name, check_in, check_out, nights, guests, created_at, cancel_reason')
     .eq('id', bookingId)
     .maybeSingle()
   if (error || !booking) return jsonResponse({ error: 'booking-not-found' }, { status: 404 })
@@ -108,7 +110,10 @@ Deno.serve(async (req) => {
     holdUntil: new Date(Date.parse(booking.created_at) + 30 * 60 * 1000).toISOString(),
     cancelReason: booking.cancel_reason,
     mock: booking.payment_txn_ref === 'DEMO',
+    payAtProperty: booking.payment_method === 'at_property',
   }
+  // Paid at the hotel on arrival: FoodTrip shows no QR and takes no transfer.
+  if (booking.payment_method === 'at_property') return jsonResponse({ status: booking.payment_status === 'pending' ? 'pay-at-property' : booking.payment_status, booking: summary })
   if (booking.payment_status !== 'pending') return jsonResponse({ status: booking.payment_status, booking: summary })
 
   const amount = Number(booking.total_price)
