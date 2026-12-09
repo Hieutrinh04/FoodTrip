@@ -2,8 +2,12 @@
 import { useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
-import { CurvedRoof, Lantern, PAL, Tree } from './kit.jsx'
+import { CurvedRoof, Lantern, PAL, Painted, Tree } from './kit.jsx'
 import StaticBatch from './StaticBatch.jsx'
+import { mountainGeometry } from '../../lib/landmarkGeometry.js'
+import { Cabinet, GardenBench, PottedPlant, TeaTable, Vessel } from './RoomFurnishings.jsx'
+import CharacterRig from './CharacterRig.jsx'
+import { sampleWalkRoute, turnTowards } from '../../lib/walkAnimation.js'
 
 /** Marks a group that moves, so StaticBatch leaves it out of the merged scenery. */
 export const DYNAMIC = Object.freeze({ dynamic: true })
@@ -232,16 +236,18 @@ export function BigTree({ at, size = 1, crown = PAL.leaf, crown2 = PAL.leafDark,
     <group position={at} scale={size}>
       <Cyl r={0.35} h={3} color={PAL.trunk} shadow={shadow} />
       {roots && [0, 1, 2, 3, 4, 5].map((i) => <Cyl key={i} at={[Math.cos(i) * 1.6, 0, Math.sin(i) * 1.6]} r={0.05} h={3.4} color="#7a5a3e" />)}
-      {[[0, 4, 0, 2.1], [1.4, 3.5, 0.6, 1.5], [-1.3, 3.6, -0.5, 1.6], [0.2, 5, -0.4, 1.4], [-0.5, 3.4, 1.2, 1.3]].map(([x, y, z, r], i) => <Ball key={i} at={[x, y, z]} r={r} color={i % 2 ? crown : crown2} flat shadow={shadow} />)}
+      {[[0, 4, 0, 2.1], [1.4, 3.5, 0.6, 1.5], [-1.3, 3.6, -0.5, 1.6], [0.2, 5, -0.4, 1.4], [-0.5, 3.4, 1.2, 1.3]].map(([x, y, z, r], i) => <Ball key={i} at={[x, y, z]} r={[r * 1.1, r * 0.85, r]} color={i % 2 ? crown : crown2} shadow={shadow} />)}
     </group>
   )
 }
 
 export function Mountain({ at, r, h, color, snow }) {
+  const seed = Math.round(at[0] + at[2])
+  const geometry = useMemo(() => mountainGeometry(seed), [seed])
   return (
     <group position={at}>
-      <mesh geometry={CONE7} material={mat(color, { flatShading: true, roughness: 1 })} scale={[r, h, r]} />
-      {snow && <mesh geometry={CONE7} material={mat('#eef2f2', { flatShading: true })} position={[0, h * 0.78, 0]} scale={[r * 0.22, h * 0.22, r * 0.22]} />}
+      <mesh geometry={geometry} material={mat(color, { roughness: 1 })} scale={[r, h, r]} />
+      {snow && <mesh geometry={geometry} material={mat('#a2aaa2', { roughness: 1 })} position={[r * 0.1, h * 0.81, 0]} scale={[r * 0.2, h * 0.2, r * 0.2]} />}
     </group>
   )
 }
@@ -289,36 +295,8 @@ export function Birds({ motion, color = '#2b2b2b', count = 7, radius = 20, heigh
 
 export const SKIN = '#e9c09a'
 /** A local: 'visitor' | 'aodai' | 'monk' | 'vendor' (quang gánh) | 'hmong' | 'guard' | 'cham' | 'child'. */
-export function Person({ look = 'visitor', color = '#3d6bd1', hat = 'nonla' }) {
-  const slim = look === 'aodai' || look === 'cham'
-  const body = look === 'monk' ? '#c97a2b' : look === 'hmong' ? '#2c3557' : look === 'guard' ? '#b8372a' : color
-  return (
-    <group scale={look === 'child' ? 0.68 : 1}>
-      <mesh geometry={CAPSULE} material={mat(body)} position={[0, slim ? 0.5 : 0.42, 0]} scale={slim ? [0.19, 0.24, 0.17] : [0.24, 0.24, 0.22]} castShadow />
-      <Ball at={[0, 0.98, 0]} r={0.19} color={SKIN} />
-      {look === 'monk' && <Box at={[0, 0.55, 0.0]} size={[0.5, 0.35, 0.46]} color="#a85d1f" rot={0.4} />}
-      {(look === 'aodai' || look === 'vendor' || (look !== 'monk' && look !== 'hmong' && look !== 'guard' && hat === 'nonla')) && <Cyl at={[0, 1.08, 0]} r={0.38} h={0.2} top color="#e9d6a0" />}
-      {look !== 'monk' && hat === 'hair' && <Ball at={[0, 1.04, -0.02]} r={[0.2, 0.17, 0.2]} color="#2b221c" />}
-      {hat === 'helmet' && <Ball at={[0, 1.03, 0]} r={[0.23, 0.18, 0.24]} color={color === '#e4442b' ? '#f2b705' : '#e4442b'} />}
-      {look === 'hmong' && <>
-        <Cyl at={[0, 1.06, 0]} r={0.21} h={0.16} color="#d8437a" />
-        <Cyl at={[0, 0.55, -0.27]} r={0.17} h={0.5} color="#9a7a4a" />
-      </>}
-      {look === 'guard' && <Cyl at={[0, 1.08, 0]} r={0.22} h={0.14} color="#f2b705" />}
-      {look === 'cham' && <>
-        <Box at={[0, 0.62, 0]} size={[0.42, 0.08, 0.36]} color="#b8372a" />
-        <Cyl at={[0, 1.16, 0]} r={0.16} h={0.22} color="#a0522d" />
-      </>}
-      {look === 'vendor' && <>
-        <Box at={[0, 1.0, 0]} size={[1.7, 0.05, 0.05]} color="#9a7a4a" rot={Math.PI / 2} />
-        {[-1, 1].map((s) => <group key={s} position={[0, 0, s * 0.8]}>
-          <Cyl at={[0, 0.5, 0]} r={0.012} h={0.5} color="#555" />
-          <Cyl at={[0, 0.28, 0]} r={0.28} h={0.22} color="#b88a4a" />
-          <Ball at={[0, 0.52, 0]} r={[0.22, 0.08, 0.22]} color={s > 0 ? '#e86a2a' : '#7fb04e'} />
-        </group>)}
-      </>}
-    </group>
-  )
+export function Person({ look = 'visitor', color = '#3d6bd1', hat = 'nonla', seated = false }) {
+  return <CharacterRig look={look} color={color} hat={hat} seated={seated} animated={false} detailed={false} />
 }
 
 /**
@@ -327,35 +305,27 @@ export function Person({ look = 'visitor', color = '#3d6bd1', hat = 'nonla' }) {
  * `y` lifts any of them onto an upper floor.
  */
 export function Walker({ path, look, color, hat, motion }) {
-  const g = useRef(null), body = useRef(null)
-  useFrame(({ clock }) => {
+  const g = useRef(null), detailed = useRef(null), simple = useRef(null)
+  const movement = useRef({ distance: 0, speed: 0 })
+  const previous = useRef(null)
+  useFrame(({ clock, camera }, dt) => {
     const o = g.current
     if (!o) return
     const t = motion ? clock.elapsedTime : 0
-    let moving = false
-    if (path.ring) {
-      const a = (path.phase ?? 0) + (t * path.speed) / path.ring
-      o.position.set(Math.sin(a) * path.ring, path.y ?? 0, Math.cos(a) * path.ring)
-      o.rotation.y = a + (path.speed > 0 ? Math.PI / 2 : -Math.PI / 2)
-      moving = true
-    } else if (path.line) {
-      const [[x1, z1], [x2, z2]] = path.line
-      const len = Math.hypot(x2 - x1, z2 - z1)
-      const s = ((path.phase ?? 0) * len * 2 + t * path.speed) % (len * 2)
-      const forward = s < len, u = (forward ? s : len * 2 - s) / len
-      o.position.set(x1 + (x2 - x1) * u, path.y ?? 0, z1 + (z2 - z1) * u)
-      o.rotation.y = Math.atan2((x2 - x1) * (forward ? 1 : -1), (z2 - z1) * (forward ? 1 : -1))
-      moving = true
-    } else {
-      o.position.set(path.at[0], path.y ?? 0, path.at[1])
-      o.rotation.y = path.face ?? 0
-    }
-    if (body.current) {
-      body.current.position.y = moving && motion ? Math.abs(Math.sin(t * 9 + (path.phase ?? 0) * 10)) * 0.06 : 0
-      body.current.rotation.z = motion ? Math.sin(t * (moving ? 9 : 1.5) + (path.phase ?? 0) * 7) * (moving ? 0.05 : 0.03) : 0
-    }
+    const p = sampleWalkRoute(path, t)
+    const distance = previous.current ? Math.hypot(p.x - previous.current.x, p.z - previous.current.z) : 0
+    movement.current.distance = distance; movement.current.speed = p.moving && motion ? Math.min(8, distance / Math.max(dt, 0.001)) : 0
+    o.position.set(p.x, p.y, p.z)
+    o.rotation.y = previous.current ? turnTowards(o.rotation.y, p.yaw, dt, motion) : p.yaw
+    previous.current = p
+    const near = o.position.distanceToSquared(camera.position) < 24 * 24
+    if (detailed.current) detailed.current.visible = near
+    if (simple.current) simple.current.visible = !near
   })
-  return <group ref={g} userData={DYNAMIC}><group ref={body}><StaticBatch><Person look={look} color={color} hat={hat} /></StaticBatch></group></group>
+  return <group ref={g} userData={DYNAMIC}>
+    <group ref={detailed}><CharacterRig look={look} color={color} hat={hat} detailed={false} movementRef={movement} motion={motion} /></group>
+    <group ref={simple} visible={false}><StaticBatch><Person look={look} color={color} hat={hat} /></StaticBatch></group>
+  </group>
 }
 
 export const CLOTHES = ['#3d6bd1', '#e4442b', '#2f8f6f', '#f2b705', '#7a5cd6', '#e889b0', '#f8f4ea', '#2b4f7a', '#d9643a']
@@ -373,8 +343,8 @@ export function Moto({ color, dark, two }) {
       <Box at={[0, 0.68, -0.15]} size={[0.3, 0.1, 0.62]} color="#222" />
       <Box at={[0, 0.85, 0.52]} size={[0.62, 0.05, 0.05]} color="#333" />
       <Ball at={[0, 0.72, 0.68]} r={0.08} m={glowMat('#fff6d0', dark)} />
-      <group position={[0, 0.42, -0.1]}><Person look="visitor" color={color === '#e4442b' ? '#2b4f7a' : '#e4442b'} hat="helmet" /></group>
-      {two && <group position={[0, 0.42, -0.55]} scale={0.92}><Person look="visitor" color="#f8f4ea" hat="helmet" /></group>}
+      <group position={[0, 0.24, -0.1]}><Person look="visitor" color={color === '#e4442b' ? '#2b4f7a' : '#e4442b'} hat="helmet" seated /></group>
+      {two && <group position={[0, 0.24, -0.55]} scale={0.92}><Person look="visitor" color="#f8f4ea" hat="helmet" seated /></group>}
     </group>
   )
 }
@@ -396,8 +366,8 @@ export function Cyclo({ dark }) {
       {[[-0.5, 0.6], [0.5, 0.6], [0, -0.7]].map(([x, z], i) => <mesh key={i} geometry={WHEEL} material={mat('#222')} position={[x, 0.32, z]} scale={0.3} />)}
       <Box at={[0, 0.45, 0.55]} size={[0.9, 0.45, 0.7]} color="#2f6f5c" />
       <Box at={[0, 0.9, 0.3]} size={[0.9, 0.6, 0.08]} color="#2f6f5c" />
-      <group position={[0, 0.45, 0.6]} scale={0.95}><Person look="visitor" color="#e889b0" hat="nonla" /></group>
-      <group position={[0, 0.55, -0.6]}><Person look="visitor" color="#f8f4ea" hat="helmet" /></group>
+      <group position={[0, 0.4, 0.6]} scale={0.95}><Person look="visitor" color="#e889b0" hat="nonla" seated /></group>
+      <group position={[0, 0.5, -0.6]}><Person look="visitor" color="#f8f4ea" hat="helmet" seated /></group>
       <Ball at={[0.45, 0.6, 0.95]} r={0.06} m={glowMat('#fff6d0', dark)} />
     </group>
   )
@@ -530,21 +500,24 @@ export function RiverLanterns({ z0, z1, motion, along = 'x' }) {
 }
 
 export function Water({ size, at, color }) {
-  return <mesh rotation={[-Math.PI / 2, 0, 0]} position={at} material={mat(color, { roughness: 0.12, metalness: 0.25 })} receiveShadow><planeGeometry args={size} /></mesh>
+  return <mesh rotation={[-Math.PI / 2, 0, 0]} position={at} receiveShadow><planeGeometry args={size} /><Painted kind="water" rx={size[0] / 5} ry={size[1] / 5} color={color} metalness={0.12} /></mesh>
 }
 
 // ── Courtyard furniture (solid, see walk.js DECOR_SIZE) ─────────────────────
 
 export function Decor({ kind, dark, motion, variant = 0 }) {
   switch (kind) {
-    case 'pot': return <group><Cyl r={0.4} h={0.55} color="#2f5f8a" /><Cyl at={[0, 0.5, 0]} r={0.44} h={0.06} color="#e9e2d0" /><Cyl at={[0, 0.5, 0]} r={0.05} h={0.6} color={PAL.trunk} /><Ball at={[0, 1.15, 0]} r={[0.45, 0.3, 0.45]} color={PAL.leafDark} flat /><Ball at={[0.25, 0.95, 0.1]} r={0.22} color={PAL.leaf} flat /></group>
-    case 'bench': return <group><Box at={[0, 0.42, 0]} size={[1.7, 0.08, 0.55]} color={PAL.wood} />{[-0.7, 0.7].map((x) => <Box key={x} at={[x, 0, 0]} size={[0.1, 0.42, 0.5]} color="#3d3d3d" />)}<Box at={[0, 0.5, -0.24]} size={[1.7, 0.4, 0.06]} color={PAL.wood} /></group>
+    case 'cabinet': return <Cabinet />
+    case 'basket': return <Vessel basket scale={1.05} color="#c0a783" />
+    case 'lowtable': return <TeaTable />
+    case 'pot': return <PottedPlant />
+    case 'bench': return <GardenBench />
     case 'stele': return <group><Box size={[1.1, 0.35, 0.7]} color={PAL.stoneDark} /><Box at={[0, 0.35, 0]} size={[0.8, 1.5, 0.22]} color="#9a9285" /><Box at={[0, 1.85, 0]} size={[1.0, 0.18, 0.4]} color={PAL.tileDark} /></group>
     case 'lion': return <group><Box size={[0.8, 0.55, 1.1]} color={PAL.stone} /><Ball at={[0, 0.85, 0.05]} r={[0.32, 0.3, 0.42]} color="#bdb3a0" /><Ball at={[0, 1.2, 0.3]} r={0.28} color="#c8bea9" /><Ball at={[0, 1.25, 0.25]} r={[0.34, 0.3, 0.22]} color="#a99f8a" flat /></group>
     case 'cannon': return <group><Box at={[0, 0, 0]} size={[0.7, 0.4, 1.6]} color={PAL.wood} />{[-0.5, 0.5].map((z) => [-1, 1].map((s) => <mesh key={`${z}${s}`} geometry={WHEEL} material={mat(PAL.wood)} position={[s * 0.4, 0.3, z]} scale={0.3} />))}<mesh position={[0, 0.65, 0.1]} rotation={[Math.PI / 2 - 0.08, 0, 0]} material={mat('#5b4a2c', { metalness: 0.6, roughness: 0.4 })}><cylinderGeometry args={[0.16, 0.26, 2.3, 16]} /></mesh></group>
     case 'stall': return <group><Box size={[1.5, 0.85, 0.9]} color="#d9c9a3" /><Cyl at={[0, 0, 0]} r={0.04} h={2.3} color="#555" /><Cyl at={[0, 2.0, 0]} r={1.15} h={0.45} top color={['#e4442b', '#2f8f6f', '#f2b705', '#2f6fb8'][variant % 4]} />{[-0.45, -0.15, 0.15, 0.45].map((x, i) => <Ball key={x} at={[x, 0.95, 0.1]} r={0.14} color={['#e86a2a', '#7fb04e', '#f2b705', '#b8372a'][i]} />)}<group position={[0, 0, -0.75]} rotation={[0, 0, 0]}><Person look="visitor" color="#f8f4ea" hat="nonla" /></group></group>
     case 'cart': return <group>{[-0.45, 0.45].map((x) => <mesh key={x} geometry={WHEEL} material={mat('#222')} position={[x, 0.25, -0.2]} scale={0.24} />)}<Box at={[0, 0.3, 0]} size={[1.4, 0.6, 0.8]} color="#2f6fb8" /><Box at={[0, 0.9, 0]} size={[1.3, 0.55, 0.7]} m={mat('#dfeef2', { transparent: true, opacity: 0.5 })} /><Cyl at={[0.5, 0.9, 0]} r={0.2} h={0.3} color="#b0b4b8" /><Cyl at={[0, 0.9, -0.1]} r={0.03} h={1.4} color="#555" /><Cyl at={[0, 2.25, -0.1]} r={0.9} h={0.35} top color="#f2b705" /></group>
-    case 'jar': return <group>{[[0, 0, 0.42], [0.45, 0.2, 0.3], [-0.35, 0.25, 0.32]].map(([x, z, r], i) => <Ball key={i} at={[x, r, z]} r={[r, r * 1.15, r]} color={i % 2 ? '#a0522d' : '#8b4a2b'} />)}</group>
+    case 'jar': return <group>{[[0, 0, 1.8], [0.4, 0.2, 1.4], [-0.35, 0.25, 1.2]].map(([x, z, s], i) => <Vessel key={i} at={[x, 0, z]} scale={s} textureKind="plaster" color={i ? '#ad8164' : '#9b765c'} />)}</group>
     case 'rock': return <group><Ball at={[0, 0.4, 0]} r={[0.9, 0.6, 0.7]} color="#8c8a80" flat /><Ball at={[0.6, 0.25, 0.3]} r={0.4} color="#9a978c" flat /></group>
     case 'haystack': return <group><Cyl r={0.6} h={1.0} color="#d8b23e" /><Cyl at={[0, 1.0, 0]} r={0.6} h={0.7} top color="#c9a233" /></group>
     case 'buffalo': return <Buffalo motion={motion} />

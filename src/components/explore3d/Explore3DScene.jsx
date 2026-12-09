@@ -5,6 +5,8 @@ import { CameraControls, Environment, Float, Lightformer, Line } from '@react-th
 import LandmarkModel from './LandmarkModel.jsx'
 import { ISLANDS, LANDMARKS, VIETNAM_OUTLINE } from '../../data/landmarks.js'
 import { project } from '../../lib/geo3d.js'
+import { mountainGeometry } from '../../lib/landmarkGeometry.js'
+import { ArrowClockwise, ArrowCounterClockwise, House, Minus, Plus } from '@phosphor-icons/react'
 
 // Where each landmark's miniature stands: its real spot, moved by `display`, on a raised plinth.
 const PLINTH_Y = 0.55
@@ -20,7 +22,7 @@ const OVERVIEW_PORTRAIT = { position: [3.5, 27, 13], target: [0.6, 0, 0.2] }
 function palette(dark) {
   return dark
     ? { sea: '#16313a', land: '#4d7a5c', landSide: '#2f5240', plinth: '#2a3a36', ring: '#ffb27a', line: '#9bb8ae', island: '#5f8f6f', bg: '#101a18' }
-    : { sea: '#9fd3df', land: '#a9cf8f', landSide: '#7aa868', plinth: '#fffaf0', ring: '#e8532f', line: '#6b7f78', island: '#9cc58a', bg: '#f2e9d8' }
+    : { sea: '#a0bdbe', land: '#91a77b', landSide: '#718863', plinth: '#eee6d5', ring: '#d78450', line: '#6b7f78', island: '#8eaa7d', bg: '#eee6d7' }
 }
 
 function VietnamLand({ colors }) {
@@ -77,29 +79,37 @@ function LandDecor({ dark }) {
     }
     return { trees, peaks }
   }, [])
-  const treeRef = useRef(null), peakRef = useRef(null)
+  const treeRef = useRef(null), trunkRef = useRef(null), peakRef = useRef(null)
+  const mountain = useMemo(() => mountainGeometry(4).scale(0.2, 0.3, 0.2).translate(0, -0.15, 0), [])
+  const trunk = useMemo(() => new THREE.CylinderGeometry(0.009, 0.013, 0.12, 5).translate(0, -0.04, 0), [])
   useEffect(() => {
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler()
     trees.forEach(([x, z, s, r], i) => {
-      m.compose(new THREE.Vector3(x, 0.2 + 0.06 * s, z), q.setFromEuler(e.set(0, r, 0)), new THREE.Vector3(s, s, s))
+      m.compose(new THREE.Vector3(x, 0.18 + 0.1 * s, z), q.setFromEuler(e.set(0, r, 0)), new THREE.Vector3(s, s, s))
       treeRef.current?.setMatrixAt(i, m)
+      trunkRef.current?.setMatrixAt(i, m)
+      treeRef.current?.setColorAt(i, new THREE.Color(i % 3 === 0 ? '#71814c' : i % 3 === 1 ? '#526e43' : '#3f5a39'))
     })
     peaks.forEach(([x, z, h], i) => {
       m.compose(new THREE.Vector3(x, 0.18 + h / 2, z), q.setFromEuler(e.set(0, i, 0)), new THREE.Vector3(1, h / 0.3, 1))
       peakRef.current?.setMatrixAt(i, m)
     })
     if (treeRef.current) treeRef.current.instanceMatrix.needsUpdate = true
+    if (treeRef.current?.instanceColor) treeRef.current.instanceColor.needsUpdate = true
+    if (trunkRef.current) trunkRef.current.instanceMatrix.needsUpdate = true
     if (peakRef.current) peakRef.current.instanceMatrix.needsUpdate = true
   }, [trees, peaks])
   return (
     <group>
       <instancedMesh ref={treeRef} args={[null, null, trees.length]} castShadow>
-        <coneGeometry args={[0.05, 0.13, 6]} />
-        <meshStandardMaterial color={dark ? '#2f5a3c' : '#5d9450'} flatShading roughness={0.9} />
+        <sphereGeometry args={[0.065, 8, 6]} />
+        <meshStandardMaterial color={dark ? '#b4c5b2' : '#ffffff'} roughness={1} />
       </instancedMesh>
-      <instancedMesh ref={peakRef} args={[null, null, peaks.length]} castShadow receiveShadow>
-        <coneGeometry args={[0.2, 0.3, 5]} />
-        <meshStandardMaterial color={dark ? '#3d5f48' : '#7f9f68'} flatShading roughness={0.95} />
+      <instancedMesh ref={trunkRef} args={[trunk, null, trees.length]}>
+        <meshStandardMaterial color={dark ? '#4b4735' : '#756246'} roughness={1} />
+      </instancedMesh>
+      <instancedMesh ref={peakRef} args={[mountain, null, peaks.length]} castShadow receiveShadow>
+        <meshStandardMaterial color={dark ? '#3d5f48' : '#7d8a69'} roughness={0.95} />
       </instancedMesh>
     </group>
   )
@@ -152,7 +162,7 @@ function Landmark({ landmark, selected, hovered, onHover, onSelect, colors, moti
 }
 
 /** Moves the camera to the overview or to a landmark (smoothly, unless motion is off). */
-function CameraRig({ selectedId, motion, controlsRef }) {
+function CameraRig({ selectedId, motion, controlsRef, resetKey }) {
   const { size } = useThree()
   const wide = size.width >= 768
   const portrait = size.height > size.width * 1.15
@@ -175,7 +185,29 @@ function CameraRig({ selectedId, motion, controlsRef }) {
       c.setFocalOffset(0, 1.25, 0, motion)
       c.setLookAt(x + 2.2, y + 2.8, z + 3.7, x, y + 0.35, z, motion)
     }
-  }, [selectedId, motion, controlsRef, wide, portrait])
+  }, [selectedId, motion, controlsRef, wide, portrait, resetKey])
+  return null
+}
+
+function ContextGuard({ onError }) {
+  const { gl } = useThree()
+  useEffect(() => {
+    const canvas = gl.domElement
+    const lost = (event) => { event.preventDefault(); onError?.() }
+    canvas.addEventListener('webglcontextlost', lost)
+    return () => canvas.removeEventListener('webglcontextlost', lost)
+  }, [gl, onError])
+  return null
+}
+
+/** Reduced motion can render on demand; keep Bến Thành's real clock current. */
+function ClockPulse({ motion }) {
+  const invalidate = useThree((state) => state.invalidate)
+  useEffect(() => {
+    if (motion) return undefined
+    const timer = setInterval(invalidate, 1000)
+    return () => clearInterval(timer)
+  }, [motion, invalidate])
   return null
 }
 
@@ -277,7 +309,7 @@ function LabelProjector({ items, refs }) {
       const el = refs.current.get(item.id)
       if (!el) continue
       v.set(...item.at).project(camera)
-      const hidden = v.z > 1 || Math.abs(v.x) > 1.2 || Math.abs(v.y) > 1.2
+      const hidden = v.z < -1 || v.z > 1 || Math.abs(v.x) > 1.2 || Math.abs(v.y) > 1.2
       el.style.opacity = hidden ? '0' : ''
       el.style.transform = `translate(-50%, -100%) translate(${((v.x + 1) / 2) * size.width}px, ${((1 - v.y) / 2) * size.height}px)`
     }
@@ -290,10 +322,15 @@ function LabelProjector({ items, refs }) {
  * floating plinths joined to their real place, and a camera that flies to
  * whichever is chosen. Labels are HTML, so they stay sharp and readable.
  */
-export default function Explore3DScene({ selectedId, onSelect, dark, motion, lang, lanterns = [], explorers = [], selfKey = null, reactions = [] }) {
+export default function Explore3DScene({ selectedId, onSelect, dark, motion, lang, onError, lanterns = [], explorers = [], selfKey = null, reactions = [] }) {
   const colors = palette(dark)
   const [hovered, setHovered] = useState(null)
   const controls = useRef(null)
+  const [resetKey, setResetKey] = useState(0)
+  useEffect(() => () => { document.body.style.cursor = '' }, [])
+  const c = lang === 'vi'
+    ? { controls: 'Điều khiển bản đồ', zoomIn: 'Phóng to', zoomOut: 'Thu nhỏ', left: 'Xoay trái', right: 'Xoay phải', reset: 'Đặt lại góc nhìn' }
+    : { controls: 'Map controls', zoomIn: 'Zoom in', zoomOut: 'Zoom out', left: 'Rotate left', right: 'Rotate right', reset: 'Reset view' }
   const labelRefs = useRef(new Map())
   const placed = useMemo(() => placeExplorers(explorers), [explorers])
   const labels = useMemo(() => [
@@ -304,12 +341,12 @@ export default function Explore3DScene({ selectedId, onSelect, dark, motion, lan
   ], [placed, selfKey])
   return (
     <div className="relative h-full w-full">
-    <Canvas shadows="percentage" dpr={[1, 1.75]} camera={{ position: OVERVIEW.position, fov: 40, near: 0.1, far: 200 }} gl={{ antialias: true }}
+    <Canvas shadows="percentage" frameloop={motion || lanterns.length > 0 || reactions.length > 0 ? 'always' : 'demand'} dpr={[1, 1.75]} camera={{ position: OVERVIEW.position, fov: 40, near: 0.1, far: 200 }} gl={{ antialias: true }}
       onPointerMissed={() => onSelect(null)} aria-label={lang === 'vi' ? 'Bản đồ 3D Việt Nam' : '3D map of Việt Nam'}>
       <color attach="background" args={[colors.bg]} />
       <fog attach="fog" args={[colors.bg, 26, 60]} />
       <hemisphereLight args={['#fff6e5', dark ? '#1d2a26' : '#8fb5a6', dark ? 0.6 : 0.9]} />
-      <directionalLight position={[8, 14, 6]} intensity={dark ? 1.2 : 1.8} castShadow shadow-mapSize={[2048, 2048]}
+      <directionalLight position={[8, 14, 6]} color={dark ? '#cfdaef' : '#fff0d6'} intensity={dark ? 1.2 : 1.8} castShadow shadow-mapSize={[2048, 2048]} shadow-radius={3}
         shadow-camera-left={-12} shadow-camera-right={12} shadow-camera-top={12} shadow-camera-bottom={-12} shadow-bias={-0.0005} />
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[2, -0.02, 0]} receiveShadow>
         <planeGeometry args={[80, 80]} />
@@ -332,7 +369,9 @@ export default function Explore3DScene({ selectedId, onSelect, dark, motion, lan
         {reactions.map((r) => <Reaction key={r.id} reaction={r} motion={motion} />)}
       </Suspense>
       <CameraControls ref={controls} makeDefault minDistance={2} maxDistance={30} maxPolarAngle={Math.PI * 0.46} smoothTime={0.6} />
-      <CameraRig selectedId={selectedId} motion={motion} controlsRef={controls} />
+      <CameraRig selectedId={selectedId} motion={motion} controlsRef={controls} resetKey={resetKey} />
+      <ContextGuard onError={onError} />
+      <ClockPulse motion={motion} />
       <LabelProjector items={labels} refs={labelRefs} />
     </Canvas>
     {/* Labels: hidden while a landmark is open (its panel names it). */}
@@ -340,10 +379,19 @@ export default function Explore3DScene({ selectedId, onSelect, dark, motion, lan
       {labels.map((label) => (
         <span key={label.id} ref={(el) => { if (el) labelRefs.current.set(label.id, el); else labelRefs.current.delete(label.id) }}
           style={label.person ? { borderColor: label.color } : undefined}
-          className={`absolute left-0 top-0 whitespace-nowrap rounded-full font-utility font-bold shadow-soft transition-[opacity,background-color,color] duration-300 will-change-transform ${selectedId && !label.person ? '!opacity-0' : ''} ${label.person ? `border-2 px-1.5 py-0.5 text-[10px] ${label.self ? 'bg-ink text-paper' : 'bg-surface text-ink'}` : label.landmark ? `px-2.5 py-1 text-[11px] ${hovered === label.id ? 'bg-chili text-chili-ink' : 'bg-surface text-ink'}` : 'bg-surface/85 px-2 py-0.5 text-[10px] text-ink-muted'}`}>
+          className={`absolute left-0 top-0 whitespace-nowrap rounded-full font-utility font-bold shadow-soft transition-[opacity,background-color,color] duration-300 will-change-transform ${selectedId && label.landmark ? '!opacity-0' : ''} ${label.person ? `border-2 px-1.5 py-0.5 text-[10px] ${label.self ? 'bg-ink text-paper' : 'bg-surface text-ink'}` : label.landmark ? `px-2.5 py-1 text-[11px] ${hovered === label.id ? 'bg-chili text-chili-ink' : 'bg-surface text-ink'}` : 'bg-surface/85 px-2 py-0.5 text-[10px] text-ink-muted'}`}>
           {label.text[lang]}
         </span>
       ))}
+    </div>
+    <div role="group" aria-label={c.controls} className={`explore-3d-controls ${selectedId ? 'is-selected' : ''}`}>
+      {[
+        [Plus, c.zoomIn, () => controls.current?.dolly(1.5, motion)],
+        [Minus, c.zoomOut, () => controls.current?.dolly(-1.5, motion)],
+        [ArrowCounterClockwise, c.left, () => controls.current?.rotate(-Math.PI / 6, 0, motion)],
+        [ArrowClockwise, c.right, () => controls.current?.rotate(Math.PI / 6, 0, motion)],
+        [House, c.reset, () => setResetKey((key) => key + 1)],
+      ].map(([Icon, label, action]) => <button key={label} type="button" title={label} aria-label={label} onClick={action}><Icon size={18} /></button>)}
     </div>
     </div>
   )

@@ -1,6 +1,8 @@
 /* oxlint-disable react/only-export-components -- a kit of small 3D parts and their textures, used together */
-import { useMemo } from 'react'
+import { useContext, useMemo } from 'react'
 import * as THREE from 'three'
+import { roofGeometry } from '../../lib/landmarkGeometry.js'
+import { SurfaceDetailContext } from './SurfaceDetailContext.js'
 
 /*
  * The parts the landmark models are built from: textures painted in code
@@ -14,6 +16,17 @@ export const PAL = {
   stone: '#cfc4b0', stoneDark: '#8c7d6c', water: '#3f93bd', brick: '#b4532f', brickDark: '#8a3a21',
   cream: '#efe3c6', dragon: '#f2b705', dark: '#2b221c', white: '#f8f4ea', green: '#6fa35d', leaf: '#4f8a43', leafDark: '#3b6e35', trunk: '#6b4a2e',
   lotus: '#e889b0', lantern: '#e4442b',
+}
+
+const PALM_FROND = new THREE.PlaneGeometry(0.34, 0.09, 12, 2)
+{
+  const p = PALM_FROND.attributes.position
+  for (let i = 0; i < p.count; i++) {
+    const t = (p.getX(i) + 0.17) / 0.34
+    const across = p.getY(i)
+    p.setXYZ(i, t * 0.34, Math.sin(t * Math.PI) * 0.055 - t * t * 0.07, across * Math.sin(t * Math.PI))
+  }
+  PALM_FROND.computeVertexNormals()
 }
 
 function canvas2d(w, h) {
@@ -68,7 +81,7 @@ const PAINTERS = {
     g.fillStyle = glaze ? '#9b6a18' : '#6f2a17'; g.fillRect(0, 0, w, h)
     for (let row = 0; row < rows; row++) for (let col = 0; col < cols; col++) {
       const x = col * tw, y = row * th, v = r()
-      const base = glaze ? [226 + v * 20, 168 + v * 30, 50 + v * 25] : [150 + v * 45, 62 + v * 22, 38 + v * 14]
+      const base = glaze === 'green' ? [53 + v * 22, 105 + v * 24, 80 + v * 18] : glaze ? [226 + v * 20, 168 + v * 30, 50 + v * 25] : [150 + v * 45, 62 + v * 22, 38 + v * 14]
       const grad = g.createLinearGradient(x, 0, x + tw, 0)
       grad.addColorStop(0, `rgb(${base.map((c) => c * 0.55).join(',')})`)
       grad.addColorStop(0.45, `rgb(${base.map((c) => Math.min(255, c * 1.12)).join(',')})`)
@@ -83,6 +96,7 @@ const PAINTERS = {
     else grime(g, w, h, r, 160, (v) => (v > 0.6 ? `rgba(70,90,40,${0.25 + v * 0.25})` : `rgba(30,20,15,${0.15 + v * 0.2})`), 2.5)
   },
   goldTiles: (g, b, w, h, r) => PAINTERS.tiles(g, b, w, h, r, true),
+  greenTiles: (g, b, w, h, r) => PAINTERS.tiles(g, b, w, h, r, 'green'),
   // Fired bricks in running bond: each brick its own shade, chipped at the corners, sunk mortar between.
   brick: (g, b, w, h, r) => {
     g.fillStyle = '#b9a58a'; g.fillRect(0, 0, w, h)
@@ -168,9 +182,79 @@ PAINTERS.weathered = (g, b, w, h, r) => {
   grime(b, w, h, r, 900, (v) => `rgba(${v > 0.5 ? 175 : 85},${v > 0.5 ? 175 : 85},${v > 0.5 ? 175 : 85},.22)`, 8)
 }
 
+PAINTERS.water = (g, b, w, h) => {
+  g.fillStyle = '#e1e8e1'; g.fillRect(0, 0, w, h)
+  for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) {
+    const wave = Math.sin(x / w * Math.PI * 12 + Math.sin(y / h * Math.PI * 4)) * 0.55 + Math.cos(y / h * Math.PI * 16 + x / w * Math.PI * 4) * 0.45
+    const shade = Math.round(128 + wave * 48)
+    b.fillStyle = `rgb(${shade},${shade},${shade})`; b.fillRect(x, y, 2, 2)
+    g.fillStyle = `rgba(255,255,245,${Math.max(0, wave) * 0.14})`; g.fillRect(x, y, 2, 2)
+  }
+}
+
+PAINTERS.rice = (g, b, w, h, r) => {
+  g.fillStyle = '#ddd8af'; g.fillRect(0, 0, w, h)
+  for (let row = 0; row < 32; row++) for (let i = 0; i < 80; i++) {
+    const x = i / 80 * w + r() * 3, y = row / 32 * h + Math.sin(i * 0.08) * 3
+    g.strokeStyle = r() > 0.45 ? '#dcd284' : '#6e7e36'
+    g.lineWidth = 1 + r(); g.beginPath(); g.moveTo(x, y + 4); g.lineTo(x - 1, y - 3 - r() * 4); g.stroke()
+    b.fillStyle = '#bdbdbd'; b.fillRect(x, y, 1, 4)
+  }
+}
+
+PAINTERS.grass = (g, b, w, h, r) => {
+  g.fillStyle = '#b8c69c'; g.fillRect(0, 0, w, h)
+  grime(g, w, h, r, 4500, (v) => v > 0.5 ? 'rgba(47,68,27,.22)' : 'rgba(228,220,170,.2)', 3)
+  grime(b, w, h, r, 2200, () => '#a2a2a2', 1.5)
+}
+
+PAINTERS.woven = (g, b, w, h, r) => {
+  g.fillStyle = '#d2c3a5'; g.fillRect(0, 0, w, h)
+  for (let y = 0; y < h; y += 8) for (let x = 0; x < w; x += 8) {
+    const across = ((x + y) / 8) % 2 === 0
+    g.fillStyle = r() > 0.5 ? '#b9a98c' : '#e0d1ad'
+    g.fillRect(x + 1, y + 1, across ? 7 : 5, across ? 5 : 7)
+    b.fillStyle = across ? '#b0b0b0' : '#777777'; b.fillRect(x + 1, y + 1, 6, 6)
+  }
+  for (let y = 24; y < h; y += 64) { g.fillStyle = '#7f827a'; g.fillRect(0, y, w, 4); g.fillRect(0, y + 8, w, 2) }
+}
+
+PAINTERS.ceramic = (g, b, w, h) => {
+  g.fillStyle = '#f1eee1'; g.fillRect(0, 0, w, h)
+  g.strokeStyle = '#526e87'; g.lineWidth = 3
+  for (const y of [h * 0.12, h * 0.16, h * 0.72, h * 0.77]) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke() }
+  for (let x = 0; x < w; x += 48) { g.beginPath(); g.ellipse(x + 24, h * 0.43, 14, 25, 0.4, 0, Math.PI * 2); g.stroke() }
+}
+
+PAINTERS.paving = (g, b, w, h, r) => {
+  const step = w / 8
+  g.fillStyle = '#928977'; g.fillRect(0, 0, w, h)
+  for (let y = 0; y < h; y += step) for (let x = 0; x < w; x += step) {
+    const shade = 197 + r() * 24
+    g.fillStyle = `rgb(${shade + 10},${shade + 2},${shade - 16})`; g.fillRect(x + 1, y + 1, step - 2, step - 2)
+    b.fillStyle = '#b4b4b4'; b.fillRect(x + 1, y + 1, step - 2, step - 2)
+    if ((x / step + y / step) % 4 === 0) {
+      g.fillStyle = '#9c7960'; g.beginPath(); g.moveTo(x + step / 2, y + 5); g.lineTo(x + step - 5, y + step / 2); g.lineTo(x + step / 2, y + step - 5); g.lineTo(x + 5, y + step / 2); g.closePath(); g.fill()
+    }
+  }
+  grime(g, w, h, r, 500, () => 'rgba(80,65,40,.06)', 2)
+}
+
+PAINTERS.caveRock = (g, b, w, h, r) => {
+  g.fillStyle = '#aaa798'; g.fillRect(0, 0, w, h)
+  for (let y = 0; y < h; y += 3) {
+    const wave = Math.sin(y * 0.12) * 10 + Math.cos(y * 0.035) * 13
+    g.fillStyle = `rgba(65,70,53,${0.06 + Math.abs(wave) / 170})`; g.fillRect(0, y, w, 3)
+    b.fillStyle = `rgb(${128 + wave},${128 + wave},${128 + wave})`; b.fillRect(0, y, w, 3)
+  }
+  grime(g, w, h, r, 1400, () => 'rgba(40,55,35,.08)', 7)
+  streaks(g, w, h, r, 45, 0.26)
+}
+
 // How rough each surface is: glazed tiles shine, plaster and stone do not.
-const ROUGHNESS = { tiles: 0.72, goldTiles: 0.38, brick: 0.92, stone: 0.9, wood: 0.68, plaster: 0.95 }
-const BUMP = { tiles: 2.2, goldTiles: 1.6, brick: 2.4, stone: 2, wood: 0.8, plaster: 0.9 }
+const ROUGHNESS = { tiles: 0.82, goldTiles: 0.36, greenTiles: 0.4, brick: 0.94, stone: 0.92, wood: 0.74, plaster: 0.96, water: 0.24, rice: 0.94, grass: 1, woven: 0.96, ceramic: 0.28, paving: 0.9, caveRock: 0.78 }
+// World-space relief: the old multi-unit bump values overwhelmed the miniatures.
+const BUMP = { tiles: 0.018, goldTiles: 0.012, greenTiles: 0.012, brick: 0.022, stone: 0.025, wood: 0.009, plaster: 0.008, water: 0.016, rice: 0.012, grass: 0.015, woven: 0.008, ceramic: 0.002, paving: 0.01 }
 
 const TEXTURES = new Map()
 /** A cached painted texture and its relief: 'tiles' | 'goldTiles' | 'brick' | 'stone' | 'wood' | 'plaster'. */
@@ -199,8 +283,9 @@ function repeated(kind, rx, ry) {
 
 /** A material with a painted texture repeated `rx` × `ry` times, with its relief. */
 export function Painted({ kind, rx = 1, ry = 1, color = '#ffffff', ...rest }) {
+  const detail = useContext(SurfaceDetailContext)
   const t = repeated(kind, rx, ry)
-  return <meshStandardMaterial map={t?.map ?? null} bumpMap={t?.bump ?? null} bumpScale={BUMP[kind] ?? 1} color={color} roughness={ROUGHNESS[kind] ?? 0.8} {...rest} />
+  return <meshStandardMaterial map={t?.map ?? null} bumpMap={detail ? t?.bump ?? null : null} bumpScale={detail ? BUMP[kind] ?? 0.015 : 0} color={color} roughness={ROUGHNESS[kind] ?? 0.8} {...rest} />
 }
 
 /** A box standing on `at` (its base, not its centre). */
@@ -219,27 +304,12 @@ export function Block({ size, at = [0, 0, 0], color, tex, rx, ry, rotation }) {
  * (two slopes); otherwise four slopes (hipped).
  */
 export function CurvedRoof({ width, depth, height, lift = height * 0.35, gable = false, at = [0, 0, 0], tex = 'tiles', color = '#ffffff', ridge = true, ridgeColor = PAL.tileDark }) {
-  const geometry = useMemo(() => {
-    const g = new THREE.PlaneGeometry(width, depth, 36, 24)
-    g.rotateX(-Math.PI / 2)
-    const p = g.attributes.position
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i), z = p.getZ(i)
-      const nx = Math.abs(x) / (width / 2), nz = Math.abs(z) / (depth / 2)
-      // How far up the slope (0 at the eave, 1 at the ridge): to the nearest eave, over half the shorter side.
-      const t = gable ? 1 - nz : Math.min(width / 2 - Math.abs(x), depth / 2 - Math.abs(z)) / (Math.min(width, depth) / 2)
-      let y = height * Math.pow(Math.max(0, Math.min(1, t)), 1.65)
-      y += lift * Math.pow(nx * nz, 5) // corners turn up
-      y += lift * 0.18 * Math.pow(Math.max(nx, nz), 10)
-      p.setY(i, y)
-    }
-    g.computeVertexNormals()
-    return g
-  }, [width, depth, height, lift, gable])
+  const geometry = useMemo(() => roofGeometry({ width, depth, height, lift, gable }), [width, depth, height, lift, gable])
   return (
     <group position={at}>
       <mesh geometry={geometry} castShadow receiveShadow>
-        <Painted kind={tex} rx={width * 3} ry={depth * 3} color={color} side={THREE.DoubleSide} />
+        <Painted attach="material-0" kind={tex} rx={Math.max(0.5, width * 0.8)} ry={Math.max(0.5, depth * 0.8)} color={color} />
+        <meshStandardMaterial attach="material-1" color={ridgeColor} roughness={0.86} />
       </mesh>
       {ridge && gable && <Block size={[width * 0.86, height * 0.1, height * 0.1]} at={[0, height * 0.98, 0]} color={ridgeColor} />}
       {ridge && gable && [-1, 1].map((s) => (
@@ -292,8 +362,8 @@ export function Tree({ at, kind = 'round', size = 1, rotation = 0 }) {
       <group position={at} scale={size} rotation={[0, rotation, 0]}>
         <mesh position={[0.02, 0.22, 0]} rotation={[0, 0, -0.12]} castShadow><cylinderGeometry args={[0.012, 0.02, 0.45, 6]} /><meshStandardMaterial color={PAL.trunk} /></mesh>
         {Array.from({ length: 7 }, (_, i) => (
-          <mesh key={i} position={[0.05, 0.44, 0]} rotation={[0, (i / 7) * Math.PI * 2, -1.05]} castShadow>
-            <coneGeometry args={[0.03, 0.26, 3, 1]} /><meshStandardMaterial color={i % 2 ? PAL.leaf : PAL.leafDark} flatShading />
+          <mesh key={i} geometry={PALM_FROND} position={[0.05, 0.44, 0]} rotation={[0, (i / 7) * Math.PI * 2, 0]} castShadow>
+            <meshStandardMaterial color={i % 2 ? '#648446' : '#405f32'} side={THREE.DoubleSide} roughness={0.9} />
           </mesh>
         ))}
       </group>
@@ -315,7 +385,7 @@ export function Tree({ at, kind = 'round', size = 1, rotation = 0 }) {
     return (
       <group position={at} scale={size} rotation={[0, rotation, 0]}>
         <mesh position={[0, 0.06, 0]} castShadow><cylinderGeometry args={[0.015, 0.02, 0.12, 6]} /><meshStandardMaterial color={PAL.trunk} /></mesh>
-        {[0, 1, 2].map((i) => <mesh key={i} position={[0, 0.14 + i * 0.09, 0]} castShadow><coneGeometry args={[0.11 - i * 0.03, 0.16, 7]} /><meshStandardMaterial color={i % 2 ? PAL.leaf : PAL.leafDark} flatShading /></mesh>)}
+        {[0, 1, 2].map((i) => <mesh key={i} position={[0, 0.14 + i * 0.09, 0]} castShadow><coneGeometry args={[0.11 - i * 0.03, 0.16, 12]} /><meshStandardMaterial color={i % 2 ? '#54724a' : '#344f38'} roughness={1} /></mesh>)}
       </group>
     )
   }
@@ -323,7 +393,7 @@ export function Tree({ at, kind = 'round', size = 1, rotation = 0 }) {
     <group position={at} scale={size} rotation={[0, rotation, 0]}>
       <mesh position={[0, 0.08, 0]} castShadow><cylinderGeometry args={[0.018, 0.026, 0.16, 6]} /><meshStandardMaterial color={PAL.trunk} /></mesh>
       {[[0, 0.22, 0, 0.1], [0.06, 0.19, 0.03, 0.07], [-0.05, 0.2, -0.03, 0.075], [0.01, 0.28, -0.02, 0.07]].map(([x, y, z, r], i) => (
-        <mesh key={i} position={[x, y, z]} castShadow><icosahedronGeometry args={[r, 0]} /><meshStandardMaterial color={i % 2 ? PAL.leaf : PAL.leafDark} flatShading /></mesh>
+        <mesh key={i} position={[x, y, z]} scale={[1.15, 0.85, 1]} castShadow><icosahedronGeometry args={[r, 2]} /><meshStandardMaterial color={i % 2 ? '#66834b' : '#425f38'} roughness={0.95} /></mesh>
       ))}
     </group>
   )
@@ -344,7 +414,7 @@ export function Water({ size, at = [0, 0, 0], color = PAL.water }) {
   return (
     <mesh position={[at[0], at[1] + 0.005, at[2]]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
       <planeGeometry args={size} />
-      <meshStandardMaterial color={color} roughness={0.12} metalness={0.25} />
+      <Painted kind="water" rx={Math.max(0.5, size[0] * 0.65)} ry={Math.max(0.5, size[1] * 0.65)} color={color} metalness={0.12} />
     </mesh>
   )
 }

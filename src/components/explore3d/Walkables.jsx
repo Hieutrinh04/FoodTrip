@@ -1,11 +1,13 @@
 import { useContext, useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import { useFrame } from '@react-three/fiber'
-import { Block, CurvedRoof, Lantern, Lotus, PAL } from './kit.jsx'
+import { useFrame, useThree } from '@react-three/fiber'
+import { Block, CurvedRoof, Lantern, Lotus, PAL, Painted } from './kit.jsx'
 import { Karst, Sign } from './LandmarkModel.jsx'
 import { Ball, Box, Cyl, DYNAMIC, Decor, Person, Water, glowMat, mat } from './parts.jsx'
 import { RoofContext } from './roofs.js'
 import StaticBatch from './StaticBatch.jsx'
+import { ChamRelief, DragonHead, TimberScreen } from './ArchitecturalDetails.jsx'
+import { FloorMat, FlowerVase, TimberFrame, Vessel, WallLamp } from './RoomFurnishings.jsx'
 
 /*
  * The landmarks at about life size, built to be walked into: one unit is
@@ -80,11 +82,18 @@ function Statue({ at, scale = 1, gold = true, rot = 0 }) {
 function Altar({ at, w = 1.8, d = 0.55, h = 0.9, dark }) {
   return (
     <group position={at}>
-      <Box size={[w, h, d]} color={PAL.lacquer} />
-      <Box at={[0, h, 0]} size={[w + 0.1, 0.06, d + 0.1]} color={PAL.gold} />
+      {[-1, 1].flatMap((x) => [-1, 1].map((z) => <Block key={`${x}${z}`} size={[0.075, h, 0.075]} at={[x * (w / 2 - 0.06), 0, z * (d / 2 - 0.04)]} tex="wood" color="#aa7962" />))}
+      <Block size={[w, h * 0.45, 0.035]} at={[0, h * 0.45, d / 2 - 0.02]} tex="wood" color="#a94c35" />
+      <TimberScreen at={[0, h * 0.65, d / 2 + 0.005]} width={w * 0.75} height={h * 0.28} color="#c49d5a" />
+      <Block at={[0, h, 0]} size={[w + 0.06, 0.05, d + 0.06]} tex="wood" />
+      <Box at={[0, h - 0.025, d / 2 + 0.025]} size={[w, 0.035, 0.025]} color="#c49d5a" />
       {[-1, 1].map((s) => <group key={s} position={[s * w * 0.38, h + 0.06, 0]}><Cyl r={0.05} h={0.3} color="#f4efe2" /><Ball at={[0, 0.36, 0]} r={0.05} m={glowMat('#ffb347', true)} /></group>)}
       <Cyl at={[0, h + 0.06, 0.05]} r={0.12} h={0.14} color="#8a6a2a" />
-      {[[-0.25, '#e86a2a'], [0.25, '#f2b705']].map(([x, c]) => <Ball key={x} at={[x, h + 0.16, 0.05]} r={0.1} color={c} />)}
+      {[-1, 1].map((s) => <FlowerVase key={s} at={[s * w * 0.23, h + 0.06, -d * 0.1]} scale={0.45} />)}
+      {[-0.13, 0.12].map((x, i) => <group key={x} position={[x, h + 0.06, d * 0.28]}>
+        <Cyl r={0.1} h={0.018} color="#d9d5c3" />
+        {[[-0.03, 0], [0.03, 0], [0, -0.03]].map(([px, pz], k) => <Ball key={k} at={[px, 0.05, pz]} r={0.04} color={i ? '#bca652' : '#bb764a'} />)}
+      </group>)}
       {dark && <pointLight position={[0, h + 0.8, 0.6]} intensity={4} distance={5} color="#ffb35c" />}
     </group>
   )
@@ -114,7 +123,7 @@ function OnePillarPagoda({ dark }) {
       {/* The square lotus pond and its stone rim. */}
       {[[0, -7.3, 15.2, 0.6], [0, 7.3, 15.2, 0.6]].map(([x, z, w, d], i) => <Block key={i} size={[w, 0.5, d]} at={[x, 0, z]} tex="stone" rx={8} ry={0.4} color="#d8cdb8" />)}
       {[[-7.3, 0], [7.3, 0]].map(([x, z], i) => <Block key={i} size={[0.6, 0.5, 14]} at={[x, 0, z]} tex="stone" rx={0.4} ry={8} color="#d8cdb8" />)}
-      <Water size={[14, 14]} at={[0, 0.16, 0]} color={dark ? '#1f4f5a' : '#3f8fa8'} />
+      <Water size={[14, 14]} at={[0, 0.16, 0]} color={dark ? '#294e48' : '#597c6d'} />
       {lotus.map(([x, z, f, sc], i) => <Lotus key={i} at={[x, 0.18, z]} flower={f} scale={sc} />)}
       {/* The pillar, and the struts fanning out under the platform like a lotus stem's petals. */}
       <mesh position={[0, 1.7, 0]} castShadow><cylinderGeometry args={[0.62, 0.72, 3.4, 24]} /><meshStandardMaterial color="#b9b2a2" roughness={0.9} /></mesh>
@@ -136,12 +145,15 @@ function OnePillarPagoda({ dark }) {
       {[[0, -1.425, 3, 0.15], [-1.425, 0, 0.15, 3], [1.425, 0, 0.15, 3]].map(([x, z, w, d], i) => <Block key={i} size={[w, 2.4, d]} at={[x, 3.4, z]} tex="wood" rx={2} ry={2} color="#c8553a" />)}
       {[-1, 1].map((s) => <Block key={s} size={[0.95, 2.4, 0.15]} at={[s * 1.025, 3.4, 1.425]} tex="wood" rx={1} ry={2} color="#c8553a" />)}
       <Block size={[1.1, 0.7, 0.15]} at={[0, 5.1, 1.425]} tex="wood" color="#c8553a" />
+      {[-1, 1].map((s) => <TimberScreen key={s} at={[s * 1.025, 4.65, 1.515]} width={0.7} height={1.35} color="#522e20" />)}
       {[-1, 1].flatMap((sx) => [-1, 1].map((sz) => <Cyl key={`${sx}${sz}`} at={[sx * 2.36, 3.4, sz * 2.36]} r={0.12} h={2.5} color={PAL.lacquer} />))}
       <Sign text="LIÊN HOA ĐÀI" at={[0, 5.55, 1.51]} width={1.3} height={0.32} bg="#2b1a10" fg="#f2c85c" />
       <Box at={[0, 3.4, -1.07]} size={[1.8, 0.9, 0.55]} color={PAL.lacquer} />
       <Statue at={[0, 4.3, -1.05]} scale={0.95} />
       <Banners at={[0, 5.7, -1.3]} gap={1.6} />
       <Altar at={[0, 3.4, -0.55]} w={1.2} d={0.3} h={0.55} dark={dark} />
+      <FloorMat at={[0, 3.415, 0.75]} size={[0.8, 0.6]} color="#9e8566" />
+      <Roof names={['shrine']}><TimberFrame at={[0, 5.65, 0]} width={2.85} depth={2.8} /></Roof>
       <pointLight position={[0, 5.2, 0.3]} intensity={dark ? 6 : 2.5} distance={4} color="#ffcf8a" />
       <Roof names={['shrine']}>
         <Box at={[0, 5.8, 0]} size={[3.1, 0.12, 3.1]} color="#5a2a18" />
@@ -189,19 +201,24 @@ function MeridianGate({ dark }) {
         {/* The two wing pavilions. */}
         {[-1, 1].map((s) => <group key={s}>
           {[[12.07, 2.1], [19.92, 2.1], [12.07, 11.92], [19.92, 11.92]].map(([x, z]) => <Cyl key={`${x}${z}`} at={[s * x, 4.2, z]} r={0.18} h={3} color={PAL.lacquer} />)}
-          <CurvedRoof width={9.4} depth={11.4} height={1.6} lift={0.6} tex="goldTiles" at={[s * 16, 7.2, 7]} />
+          <CurvedRoof width={9.4} depth={11.4} height={1.6} lift={0.6} tex="greenTiles" ridgeColor="#526956" at={[s * 16, 7.2, 7]} />
         </group>)}
         {[-14, -6, 6, 14].map((x) => <group key={x} position={[x, 4.2, 1.6]}><Cyl r={0.05} h={4} color="#ccc" /><Box at={[0.45, 3.3, 0]} size={[0.9, 0.6, 0.02]} color="#f2b705" /></group>)}
       </Roof>
       {/* Lầu Ngũ Phụng, the Five Phoenix Pavilion, walked into on the top. */}
       <Block size={[22, 0.12, 6]} at={[0, 4.2, -2]} tex="wood" rx={10} ry={3} />
       {[-10, -6, -2, 2, 6, 10].flatMap((x) => [-4.5, 0.5].map((z) => <Cyl key={`${x}${z}`} at={[x, 4.2, z]} r={0.22} h={4} color={PAL.lacquer} shadow />))}
-      {[-8, -4, 0, 4, 8].map((x) => <Lantern key={x} at={[x, 7.6, 0.55]} size={0.22} glow={dark ? 1.8 : 0.6} />)}
+      <Roof names={['pavilion', 'gate']}>
+        {[-8, -4, 0, 4, 8].map((x) => <Lantern key={x} at={[x, 7.6, 0.55]} size={0.22} glow={dark ? 1.8 : 0.6} />)}
+      </Roof>
       <Banners at={[0, 8.1, -4.4]} gap={3} count={4} />
       <Box at={[0, 4.2, -4.6]} size={[3, 0.5, 0.6]} color={PAL.lacquer} />
+      <Roof names={['pavilion', 'gate']}><TimberFrame at={[0, 7.95, -2]} width={21.8} depth={5.8} color="#ae735b" /></Roof>
+      {[-8, -4, 0, 4, 8].map((x) => <TimberScreen key={x} at={[x, 6.15, -4.58]} width={2.5} height={1.45} color="#ad8b4e" />)}
+      <FloorMat at={[0, 4.335, -2]} size={[3, 3]} color="#978065" />
       <Roof names={['pavilion', 'gate']}>
         <Box at={[0, 8.2, -2]} size={[22.4, 0.3, 6.4]} color={PAL.lacquer} />
-        <CurvedRoof width={25} depth={8.6} height={1.8} lift={0.7} gable tex="goldTiles" ridgeColor="#c98f25" at={[0, 8.5, -2]} />
+        <CurvedRoof width={25} depth={8.6} height={1.8} lift={0.7} gable tex="greenTiles" ridgeColor="#526956" at={[0, 8.5, -2]} />
         <Box at={[0, 9.4, -2]} size={[12, 1.4, 3.6]} color="#b8372a" />
         <CurvedRoof width={14} depth={5.6} height={1.5} lift={0.6} gable tex="goldTiles" ridgeColor="#c98f25" at={[0, 10.8, -2]} />
         <Sign text="NGỌ MÔN" at={[0, 9.9, -0.18]} width={2.6} height={0.7} bg="#1f3f8a" fg="#f2c85c" />
@@ -248,14 +265,7 @@ function DragonBridge({ dark, motion }) {
       <Box at={[0, 3, 0]} size={[1, 0.5, 28]} color="#c9a233" />
       <mesh geometry={body} material={gold} castShadow />
       {crest.map(({ p, tan }, i) => <mesh key={i} position={[p.x, p.y + 0.6, p.z]} rotation={[Math.atan2(tan.y, tan.z) * -1 + 0.4, 0, 0]} material={gold}><coneGeometry args={[0.16, 0.6, 4]} /></mesh>)}
-      <group position={[head.x, head.y, head.z]}>
-        <Ball at={[0, 0.1, -0.2]} r={[0.85, 0.8, 1.0]} m={gold} shadow />
-        <mesh position={[0, -0.05, 1.0]} rotation={[Math.PI / 2, 0, 0]} material={gold}><coneGeometry args={[0.55, 1.6, 14]} /></mesh>
-        <mesh position={[0, -0.45, 0.85]} rotation={[Math.PI / 2 + 0.35, 0, 0]} material={gold}><coneGeometry args={[0.35, 1.2, 12]} /></mesh>
-        {[-1, 1].map((s) => <mesh key={s} position={[s * 0.45, 0.9, -0.6]} rotation={[-0.7, 0, s * 0.35]} material={gold}><coneGeometry args={[0.13, 1.3, 8]} /></mesh>)}
-        {[-1, 1].map((s) => <Ball key={`e${s}`} at={[s * 0.48, 0.35, 0.35]} r={0.12} color="#3a1406" />)}
-        {[-1, 1].map((s) => <mesh key={`w${s}`} position={[s * 0.5, -0.2, 1.3]} rotation={[0.4, 0, s * 1.2]} material={gold}><cylinderGeometry args={[0.02, 0.04, 1.4, 5]} /></mesh>)}
-      </group>
+      <group position={[head.x, head.y, head.z]} rotation={[0, -Math.PI / 2, 0]} scale={10}><DragonHead /></group>
       <mesh position={[0, 3.9, -14.8]} rotation={[0.6, 0, 0]} material={gold}><coneGeometry args={[0.5, 1.8, 6]} /></mesh>
     </group>
   )
@@ -282,11 +292,14 @@ function JapaneseBridge({ dark }) {
       <Rail from={[-7, -1.72]} to={[7, -1.72]} y={1.4} h={0.75} color={PAL.wood} />
       <Rail from={[-7, 1.72]} to={[-0.75, 1.72]} y={1.4} h={0.75} color={PAL.wood} />
       <Rail from={[0.75, 1.72]} to={[7, 1.72]} y={1.4} h={0.75} color={PAL.wood} />
+      {[-5.5, -3.3, 3.3, 5.5].flatMap((x) => [-1, 1].map((s) => <TimberScreen key={`${x}${s}`} at={[x, 2.65, s * 1.74]} width={1.7} height={0.8} color="#67412c" />))}
       {[[-2.1, 3.3, 0.2, 3], [2.1, 3.3, 0.2, 3], [0, 4.7, 4.4, 0.2]].map(([x, z, w, d], i) => <Block key={i} size={[w, 2.8, d]} at={[x, 1.4, z]} tex="wood" rx={1} ry={1.5} color="#c8a080" />)}
       {[-1, 1].map((s) => <Block key={s} size={[1.4, 2.8, 0.2]} at={[s * 1.45, 1.4, 1.9]} tex="wood" rx={1} ry={1.5} color="#c8a080" />)}
       <Box at={[0, 1.4, 4.25]} size={[2, 1.2, 0.6]} color={PAL.lacquer} />
       <Statue at={[0, 2.6, 4.25]} scale={0.8} gold={false} />
       <Altar at={[0, 1.4, 3.7]} w={1.6} d={0.3} h={0.6} dark={dark} />
+      <Roof names={['bridge']}><TimberFrame at={[0, 3.9, 0]} width={13.7} depth={3.4} color="#ad8063" /></Roof>
+      <FloorMat at={[0, 1.415, 2.45]} size={[1.25, 0.7]} color="#8b7963" />
       <Banners at={[0, 4.0, 4.55]} gap={1.8} />
       <pointLight position={[0, 3.6, 3.2]} intensity={dark ? 5 : 2} distance={4} color="#ffcf8a" />
       <Sign text="CHÙA CẦU" at={[0, 3.55, 4.82]} width={1.8} height={0.42} bg="#2b1a10" fg="#f2c85c" />
@@ -319,6 +332,7 @@ function ChamTower({ at, size, height, open = false, dark }) {
   return (
     <group position={at}>
       {parts}
+      <ChamRelief size={size} height={height} />
       <mesh position={[0, y + height * 0.06, 0]} material={mat(PAL.brickDark)}><coneGeometry args={[size * 0.16, height * 0.12, 8]} /></mesh>
       {!open && <Box at={[0, 0, size / 2 + 0.01]} size={[size * 0.22, height * 0.22, 0.04]} color="#1a1210" />}
       {[-1, 1].map((s) => <Box key={s} at={[s * size * 0.32, 0, size / 2 + 0.02]} size={[size * 0.08, height * 0.42, 0.06]} color={PAL.brickDark} />)}
@@ -348,6 +362,8 @@ function Ponagar({ dark }) {
           <Box at={[0, 0.2, 0.08]} size={[0.75, 0.6, 0.35]} color="#e2a93b" />
         </group>
         <Altar at={[0, 0, -1.2]} w={1.6} d={0.3} h={0.6} dark={dark} />
+        <FloorMat at={[0, 0.055, 0.5]} size={[1.5, 1.6]} color="#9c7e66" />
+        {[-1, 1].map((s) => <group key={s} rotation={[0, s * Math.PI / 2, 0]}><WallLamp at={[0, 2.15, -2.53]} dark={dark} /></group>)}
         <pointLight position={[0, 3, -0.5]} intensity={dark ? 6 : 3} distance={6} color="#ffb35c" />
         <Roof names={['tower']}>
           <group position={[0, 3.4, 0]}>
@@ -375,13 +391,18 @@ function StallBlock({ rect, i }) {
   const kind = i % 3
   return (
     <group position={[cx, 0, cz]}>
-      <Box size={[w, 0.9, d]} color="#c9b48d" />
-      <Box at={[0, 0.9, 0]} size={[w + 0.1, 0.06, d + 0.1]} color="#8a6a4a" />
+      <Block size={[w, 0.9, d]} tex="wood" rx={2} ry={0.5} color="#c4a789" />
+      <Block at={[0, 0.9, 0]} size={[w + 0.1, 0.06, d + 0.1]} tex="wood" rx={2} ry={1} />
       {kind === 0 && Array.from({ length: 8 }, (_, k) => <Box key={k} at={[-w / 2 + 0.4 + (k % 4) * (w - 0.8) / 3, 0.96, k < 4 ? -d / 4 : d / 4]} size={[0.6, 0.35 + (k % 3) * 0.12, 0.5]} color={GOODS[(k + i) % GOODS.length]} />)}
       {kind === 1 && Array.from({ length: 12 }, (_, k) => <Ball key={k} at={[-w / 2 + 0.45 + (k % 6) * (w - 0.9) / 5, 1.08, k < 6 ? -d / 4 : d / 4]} r={0.2} color={['#e86a2a', '#7fb04e', '#f2b705', '#b8372a'][(k + i) % 4]} />)}
       {kind === 2 && Array.from({ length: 6 }, (_, k) => <Cyl key={k} at={[-w / 2 + 0.6 + (k % 3) * (w - 1.2) / 2, 0.96, k < 3 ? -d / 4 : d / 4]} r={0.32} h={0.55} color={['#d9c9a3', '#b88a4a', '#8a6a4a'][k % 3]} />)}
+      {kind === 0 && [-0.7, 0.7].map((x) => <group key={x}>
+        {[0, 1, 2].map((layer) => <Block key={layer} at={[x, 1.35 + layer * 0.09, -d * 0.1]} size={[0.6, 0.08, 0.45]} tex="woven" color={GOODS[(i + layer + 2) % GOODS.length]} />)}
+      </group>)}
+      {kind === 2 && [-0.7, 0.7].map((x) => <Vessel key={x} at={[x, 0.96, d * 0.25]} scale={1.3} basket color="#c7b48d" />)}
       {[-1, 1].map((s) => <Cyl key={s} at={[s * (w / 2 - 0.1), 0.9, 0]} r={0.04} h={1.5} color="#555" />)}
       <Box at={[0, 2.4, 0]} size={[w, 0.05, d * 0.6]} color={GOODS[i % GOODS.length]} />
+      <Sign text={['VẢI & THỔ CẨM', 'TRÁI CÂY', 'TRÀ & GIA VỊ'][kind]} at={[0, 2.15, d * 0.3 + 0.015]} width={Math.min(w - 0.3, 2.5)} height={0.32} bg="#514334" fg="#eee2c1" />
       <Ball at={[0, 2.25, 0]} r={0.12} m={glowMat('#fff2c2', true)} />
       <group position={[0, 0, d / 2 + 0.45]} rotation={[0, Math.PI, 0]}><Person look={i % 4 === 0 ? 'aodai' : 'visitor'} color={GOODS[(i + 3) % GOODS.length]} hat={i % 2 ? 'hair' : 'nonla'} /></group>
       
@@ -389,11 +410,18 @@ function StallBlock({ rect, i }) {
   )
 }
 
-function BenThanhMarket() {
+function BenThanhMarket({ dark }) {
   const wall = '#ead9a6'
   return (
     <group>
-      <Box at={[0, 0.005, -11]} size={[36, 0.02, 26]} color="#d8d0c0" />
+      <Block at={[0, 0.005, -11]} size={[36, 0.02, 26]} tex="paving" rx={9} ry={6.5} />
+      {[-20, -10, 0].map((z) => <group key={z}>
+        <Roof names={['market']}>
+          <TimberFrame at={[0, 4.65, z]} width={34} depth={3.8} color="#bb9b7a" />
+          <WallLamp at={[0, 4.4, z]} dark={dark} />
+        </Roof>
+        <pointLight position={[0, 4.2, z]} intensity={dark ? 5 : 2} distance={9} decay={2} color="#ffe2af" />
+      </group>)}
       {/* Outer walls, the side doors, the back. */}
       {[[-11, 1.8, 14, 0.4], [11, 1.8, 14, 0.4], [0, -23.8, 36, 0.4]].map(([x, z, w, d], i) => <Block key={i} size={[w, 5.5, d]} at={[x, 0, z]} tex="plaster" rx={w / 2} ry={2} color={wall} />)}
       {[-1, 1].flatMap((s) => [[-18, 12], [-3.5, 11]].map(([z, len]) => <Block key={`${s}${z}`} size={[0.4, 5.5, len]} at={[s * 17.8, 0, z]} tex="plaster" rx={len / 2} ry={2} color={wall} />))}
@@ -443,8 +471,40 @@ const MARKET_RECTS = [[-15.8, -11.8], [-9.6, -5.6], [5.6, 9.6], [11.8, 15.8]].fl
 
 // ── Tràng An ────────────────────────────────────────────────────────────────
 
+function CaveSurface({ side }) {
+  const geometry = useMemo(() => {
+    const g = new THREE.PlaneGeometry(14, 3.7, 28, 10)
+    const p = g.attributes.position
+    for (let i = 0; i < p.count; i++) p.setZ(i, -0.03 - Math.abs(Math.sin(p.getX(i) * 2.8 + p.getY(i)) * Math.cos(p.getY(i) * 3)) * 0.14)
+    g.computeVertexNormals()
+    return g
+  }, [])
+  return <mesh geometry={geometry} position={[side * 1.6, 1.95, -9]} rotation={[0, -side * Math.PI / 2, 0]} receiveShadow>
+    <Painted kind="caveRock" rx={3} ry={1} side={THREE.DoubleSide} />
+  </mesh>
+}
+
+function CaveRib({ z }) {
+  const group = useRef(null)
+  const roof = useContext(RoofContext)
+  const { camera } = useThree()
+  const geometry = useMemo(() => new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-1.65, 2.2, 0), new THREE.Vector3(-1.3, 3.4, 0),
+    new THREE.Vector3(0, 3.7, 0), new THREE.Vector3(1.3, 3.4, 0), new THREE.Vector3(1.65, 2.2, 0),
+  ]), 24, 0.18, 8, false), [])
+  useFrame(() => {
+    if (group.current) group.current.visible = roof.current !== 'cave' || Math.hypot(camera.position.x, camera.position.z - z) > 4.6
+  })
+  return <group ref={group} position={[0, 0, z]} userData={{ batch: true }}><StaticBatch>
+    <mesh geometry={geometry} receiveShadow><Painted kind="caveRock" rx={2} ry={0.5} /></mesh>
+    {Array.from({ length: 6 }, (_, i) => {
+      const x = (i - 2.5) * 0.38, length = 0.25 + (i * 13 % 7) / 10
+      return <mesh key={i} position={[x, 3.65 - Math.abs(x) * 0.12 - length / 2, 0]} rotation={[Math.PI, 0, 0]}><coneGeometry args={[0.14, length, 12]} /><Painted kind="caveRock" /></mesh>
+    })}
+  </StaticBatch></group>
+}
+
 function TrangAnCave({ dark }) {
-  const drips = useMemo(() => Array.from({ length: 26 }, (_, i) => [((i * 37) % 30) / 10 - 1.5, -15.5 + (i * 0.53), 0.25 + ((i * 13) % 7) / 10]), [])
   const plank = '#8a6a4a'
   return (
     <group>
@@ -460,8 +520,10 @@ function TrangAnCave({ dark }) {
       {[-1.2, 1.2].flatMap((x) => [2, 6, 9, 13, 17].map((z) => <Cyl key={`${x}${z}`} at={[x, -0.8, z]} r={0.1} h={1.2} color="#5a4030" />))}
       <Block size={[16, 0.4, 14]} at={[0, 0, -23]} tex="stone" rx={6} ry={6} color="#8fae6a" />
       {/* The cave: its rock walls, the stalactites, lanterns along the way. */}
-      {[-1, 1].map((s) => <Box key={s} at={[s * 1.85, 0, -9]} size={[0.5, 3.8, 14]} color="#4d4a42" />)}
-      {drips.map(([x, z, l], i) => <mesh key={i} position={[x, 3.6 - l / 2, z]} rotation={[Math.PI, 0, 0]} material={mat('#8a857a')}><coneGeometry args={[0.1, l, 5]} /></mesh>)}
+      {[-1, 1].map((s) => <CaveSurface key={s} side={s} />)}
+      <Block at={[0, 0.28, -9]} size={[3.2, 0.12, 14]} tex="stone" rx={1} ry={5} color="#9c9d8d" />
+      {[-1, 1].map((s) => <Water key={s} at={[s * 1.45, 0.405, -9]} size={[0.16, 14]} color="#4a6059" />)}
+      {[-14, -10, -6, -2.5].map((z) => <CaveRib key={z} z={z} />)}
       {[-14, -10, -6, -3].map((z, i) => <group key={z}><Lantern at={[i % 2 ? 1.5 : -1.5, 2.6, z]} size={0.2} glow={1.8} />{i === 1 && <pointLight position={[0, 2.4, z]} intensity={dark ? 8 : 5} distance={9} color="#ffb35c" />}</group>)}
       <Roof names={['cave']}>
         <Karst at={[0, 0, -9]} height={24} radius={6.5} seed={13} />
@@ -476,6 +538,8 @@ function TrangAnCave({ dark }) {
       <Box at={[0, 0.4, -26.3]} size={[2.4, 1, 1]} color={PAL.lacquer} />
       <Statue at={[0, 1.4, -26.3]} scale={0.85} />
       <Altar at={[0, 0.4, -25.4]} w={1.6} d={0.3} h={0.6} dark={dark} />
+      <Roof names={['temple']}><TimberFrame at={[0, 3.4, -24]} width={5.5} depth={5.5} color="#a87454" /></Roof>
+      <FloorMat at={[0, 0.415, -23.4]} size={[1.3, 1.3]} color="#8b7963" />
       <Banners at={[0, 3.3, -26.7]} gap={2} />
       <pointLight position={[0, 3, -24]} intensity={dark ? 5 : 2} distance={5} color="#ffcf8a" />
       <Sign text="ĐỀN TRÌNH" at={[0, 3.1, -20.95]} width={2} height={0.42} bg="#2b1a10" fg="#f2c85c" />
@@ -509,7 +573,7 @@ function terraceGeometry(rx, rz, cz, y, cut) {
   return g
 }
 
-function SapaHillside({ dark }) {
+function SapaHillside({ dark, motion }) {
   const levels = useMemo(() => Array.from({ length: 6 }, (_, i) => {
     const y = 0.9 * (i + 1)
     return { g: terraceGeometry(24 - i * 3.6, 18 - i * 2.6, -12, y, i < 5 ? { half: 1.2, stopZ: -7 } : null), y, ripe: i % 2 === 0, flooded: i === 1 }
@@ -518,20 +582,26 @@ function SapaHillside({ dark }) {
   return (
     <group>
       {levels.map((l, i) => {
-        const top = l.flooded ? mat(dark ? '#2a4a50' : '#7fb8b8', { roughness: 0.15, metalness: 0.2 }) : mat(l.ripe ? '#d8b23e' : '#7fb04e', { roughness: 0.95 })
-        return <mesh key={i} geometry={l.g} material={[top, earth]} receiveShadow castShadow />
+        return <mesh key={i} geometry={l.g} receiveShadow castShadow>
+          <Painted attach="material-0" kind={l.flooded ? 'water' : 'rice'} rx={6} ry={5} color={l.flooded ? (dark ? '#2a4a50' : '#7b9f99') : (l.ripe ? '#dec775' : '#85a955')} metalness={l.flooded ? 0.12 : 0} />
+          <primitive attach="material-1" object={earth} />
+        </mesh>
       })}
       <Steps x1={-1.2} x2={1.2} z1={7} z2={-7} y1={0} y2={5.4} n={18} color="#9a958a" />
+      <Block at={[0, 5.28, -7.29]} size={[2.4, 0.12, 0.62]} tex="stone" rx={1} ry={1} color="#9a958a" />
       {/* A H'Mông house on the top terrace: plank walls, a shingle roof, the hearth inside. */}
+      <Block at={[0, 5.4, -13.5]} size={[5, 0.025, 3.8]} tex="wood" rx={2} ry={2} color="#c0a487" />
       {[[0, -15.4, 5.2, 0.2], [-2.5, -13.5, 0.2, 4], [2.5, -13.5, 0.2, 4]].map(([x, z, w, d], i) => <Block key={i} size={[w, 2.4, d]} at={[x, 5.4, z]} tex="wood" rx={w / 1.2} ry={1.5} color="#8a6a52" />)}
       {[-1, 1].map((s) => <Block key={s} size={[1.9, 2.4, 0.2]} at={[s * 1.65, 5.4, -11.6]} tex="wood" rx={1.5} ry={1.5} color="#8a6a52" />)}
       <group position={[0, 5.4, -13.7]}>
         {Array.from({ length: 7 }, (_, k) => <Ball key={k} at={[Math.cos(k) * 0.5, 0.12, Math.sin(k) * 0.5]} r={0.16} color="#6d6a62" flat />)}
-        <Fire />
+        <Fire motion={motion} />
         <Cyl at={[0, 0.45, 0]} r={0.3} h={0.35} color="#2b2b2b" />
       </group>
       {[-1.6, -0.8, 0, 0.8, 1.6].map((x) => <Cyl key={x} at={[x, 6.9, -14.6]} r={0.09} h={0.6} color="#e9b847" />)}
-      <Box at={[2, 5.4, -14.6]} size={[0.8, 0.5, 1.4]} color="#6b4a2e" />
+      <FloorMat at={[0, 5.44, -12.3]} size={[1.3, 0.9]} color="#6a7a94" />
+      <Roof names={['house']}><TimberFrame at={[0, 7.58, -13.5]} width={4.7} depth={3.6} color="#9f8c73" /></Roof>
+      <WallLamp at={[1.9, 7.1, -15.15]} dark={dark} />
       <Box at={[-1.8, 6.4, -15.2]} size={[0.9, 1.1, 0.05]} color="#2c3557" />
       <pointLight position={[0, 6.4, -13.7]} intensity={dark ? 6 : 3} distance={5} color="#ff8a3d" />
       <Roof names={['house']}>
@@ -542,9 +612,9 @@ function SapaHillside({ dark }) {
   )
 }
 
-function Fire() {
+function Fire({ motion }) {
   const f = useRef(null)
-  useFrame(({ clock }) => { if (f.current) f.current.scale.setScalar(0.85 + Math.sin(clock.elapsedTime * 13) * 0.12) })
+  useFrame(({ clock }) => { if (f.current) f.current.scale.setScalar(motion ? 0.85 + Math.sin(clock.elapsedTime * 7) * 0.1 : 0.9) })
   return <group ref={f} userData={DYNAMIC}><mesh position={[0, 0.3, 0]} material={mat('#ff8a1e', { emissive: '#ff6a1e', emissiveIntensity: 2 })}><coneGeometry args={[0.28, 0.6, 8]} /></mesh></group>
 }
 

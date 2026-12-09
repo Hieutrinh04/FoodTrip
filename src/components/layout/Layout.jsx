@@ -17,6 +17,7 @@ export default function Layout() {
   const isExplore = location.pathname === '/explore'
   // Walking a landmark is full-screen play: its own chat and buttons fill the corners.
   const isWalk = location.pathname.startsWith('/explore/3d/')
+  const is3D = isWalk || (isExplore && new URLSearchParams(location.search).get('view') === '3d')
   const mainRef = useRef(null)
 
   useEffect(() => {
@@ -67,7 +68,7 @@ export default function Layout() {
       </motion.main>
       {!isExplore && !isWalk && <Footer />}
       <GuestLoginBar />
-      {!isWalk && <AssistantLauncher />}
+      {!is3D && <AssistantLauncher />}
     </div>
   )
 }

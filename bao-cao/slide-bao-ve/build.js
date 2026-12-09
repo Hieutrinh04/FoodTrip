@@ -19,7 +19,7 @@ const FONT_FILE = path.join(__dirname, 'fonts', 'MavenPro-Bold.fntdata')
 
 const STUDENT = 'Trịnh Minh Hiếu'
 const CLASS = 'D22CNTT02'
-const ADVISOR = 'Trần Bá Minh Sơn'
+const ADVISOR = 'ThS. Trần Bá Minh Sơn'
 const TOPIC = 'Xây dựng website hỗ trợ du lịch tự túc FoodTrip'
 // Not in the report yet: the major code and the defence date. Left visibly blank to fill in.
 const MAJOR_CODE = '[bổ sung]'
@@ -162,7 +162,7 @@ function coverInfo(s) {
   text(s, 'SINH VIÊN:', { x: 1.2, y: 7.05, w: 3.6, h: 0.8, ...label })
   text(s, STUDENT.toUpperCase(), { x: 4.9, y: 7.05, w: 9.0, h: 0.8, ...value })
   text(s, 'GIẢNG VIÊN HƯỚNG DẪN:', { x: 1.2, y: 8.0, w: 7.0, h: 0.8, ...label })
-  text(s, ADVISOR.toUpperCase(), { x: 8.3, y: 8.0, w: 9.0, h: 0.8, ...value })
+  text(s, 'ThS. ' + ADVISOR.replace('ThS. ', '').toUpperCase(), { x: 8.3, y: 8.0, w: 9.0, h: 0.8, ...value })
   text(s, `Thành phố Hồ Chí Minh, ${DATE_LINE}`, { x: 2, y: 9.2, w: 16, h: 0.7, fontFace: HEAD, fontSize: 26, bold: true, color: C.text2, align: 'center', valign: 'middle' })
 }
 
@@ -171,16 +171,16 @@ pres.addSection({ title: 'Mở đầu' })
 let s = pres.addSlide({ masterName: 'COVER', sectionTitle: 'Mở đầu' })
 text(s, 'VIỆN CÔNG NGHỆ SỐ', { x: 5, y: 1.95, w: 10, h: 0.75, fontFace: HEAD, fontSize: 36, bold: true, color: C.accent6, align: 'center', valign: 'middle' })
 text(s, 'HỘI ĐỒNG', { x: 4, y: 2.65, w: 12, h: 1.55, fontFace: HEAD, fontSize: 80, bold: true, color: C.accent2, align: 'center', valign: 'middle' })
-text(s, 'BÁO CÁO TỐT NGHIỆP', { x: 2, y: 4.15, w: 16, h: 1.5, fontFace: HEAD, fontSize: 66, bold: true, color: C.text2, align: 'center', valign: 'middle' })
+text(s, 'ĐỒ ÁN TỐT NGHIỆP', { x: 2, y: 4.15, w: 16, h: 1.5, fontFace: HEAD, fontSize: 66, bold: true, color: C.text2, align: 'center', valign: 'middle' })
 coverInfo(s)
 s.addNotes('Kính thưa hội đồng, kính thưa quý thầy cô.')
 
 s = pres.addSlide({ masterName: 'COVER', sectionTitle: 'Mở đầu' })
 text(s, 'VIỆN CÔNG NGHỆ SỐ', { x: 5, y: 1.95, w: 10, h: 0.75, fontFace: HEAD, fontSize: 36, bold: true, color: C.accent6, align: 'center', valign: 'middle' })
-text(s, 'BÁO CÁO TỐT NGHIỆP', { x: 2, y: 2.7, w: 16, h: 1.3, fontFace: HEAD, fontSize: 60, bold: true, color: C.text2, align: 'center', valign: 'middle' })
+text(s, 'ĐỒ ÁN TỐT NGHIỆP', { x: 2, y: 2.7, w: 16, h: 1.3, fontFace: HEAD, fontSize: 60, bold: true, color: C.text2, align: 'center', valign: 'middle' })
 text(s, TOPIC.toUpperCase(), { x: 1.5, y: 4.05, w: 17, h: 1.75, fontFace: HEAD, fontSize: 40, bold: true, color: C.accent2, align: 'center', valign: 'middle' })
 coverInfo(s)
-s.addNotes(`Em là ${STUDENT}, lớp ${CLASS}. Hôm nay em xin trình bày đề tài “${TOPIC}”, dưới sự hướng dẫn của thầy ${ADVISOR}.`)
+s.addNotes(`Em là ${STUDENT}, lớp ${CLASS}. Hôm nay em xin trình bày đề tài “${TOPIC}”, dưới sự hướng dẫn của thầy ${ADVISOR.replace('ThS. ', '')}.`)
 
 s = content('Mở đầu', 'NỘI DUNG TRÌNH BÀY')
 const agenda = [
@@ -240,7 +240,7 @@ s.addNotes('Mục tiêu chia ba nhóm: cốt lõi là khám phá và lập lịc
 divider('Công nghệ sử dụng', '02', 'CÔNG NGHỆ SỬ DỤNG')
 
 s = content('Công nghệ sử dụng', '02. CÔNG NGHỆ SỬ DỤNG')
-const tech = [['Giao diện', 'React 19, Vite, Tailwind CSS 4, React Router 7; song ngữ Việt – Anh, sáng tối'],
+const tech = [['Giao diện', 'React 19, Vite, Tailwind CSS 4; Three.js, React Three Fiber cho khám phá 3D'],
   ['Máy chủ Supabase', 'PostgreSQL với Row Level Security, Auth, Realtime, Storage, pg_cron'],
   ['Edge Functions', '23 hàm TypeScript chạy Deno: thanh toán, trợ lý, nhận diện quán, địa điểm'],
   ['Bản đồ, địa điểm', 'MapLibre GL, Track-Asia, Google Places, YouTube Data API, Open-Meteo'],
@@ -253,7 +253,7 @@ tech.forEach(([h, d], i) => {
   text(s, h, { x: x + 1.25, y: y + 0.35, w: 4.45, h: 0.7, fontFace: HEAD, fontSize: 24, bold: true, color: C.accent1, valign: 'middle' })
   text(s, d, { x: x + 0.35, y: y + 1.35, w: 5.2, h: 2.6, fontSize: 24, color: C.text1, valign: 'top' })
 })
-s.addNotes('Giao diện dùng React 19 và Vite. Máy chủ là Supabase: PostgreSQL với bảo mật cấp dòng, xác thực, đồng bộ thời gian thực và 23 Edge Function. Bản đồ dùng MapLibre và Track-Asia. Phần AI gồm mô hình PhoBERT em tự huấn luyện và Gemini. Thanh toán qua SePay; kiểm thử bằng node test, PGlite và Playwright.')
+s.addNotes('Giao diện dùng React 19 và Vite; chế độ khám phá 3D dựng bằng Three.js qua React Three Fiber. Máy chủ là Supabase: PostgreSQL với bảo mật cấp dòng, xác thực, đồng bộ thời gian thực và 23 Edge Function. Bản đồ dùng MapLibre và Track-Asia. Phần AI gồm mô hình PhoBERT em tự huấn luyện và Gemini. Thanh toán qua SePay; kiểm thử bằng node test, PGlite và Playwright.')
 
 s = content('Công nghệ sử dụng', '02. CÔNG NGHỆ — Kiến trúc tổng thể')
 picture(s, '2.1-kien-truc.png', { x: 0.6, y: 1.7, w: 10.6, h: 8.85 }, { alt: 'Sơ đồ kiến trúc ba tầng' })
@@ -363,6 +363,13 @@ stat(s, 12.8, 5.3, 6.3, '78,2%', 'đọc đúng tên quán', C.accent1)
 stat(s, 12.8, 7.7, 6.3, '93,3%', 'video không nêu quán được bỏ qua thay vì đoán bừa', C.accent2)
 s.addNotes('Người dùng dán link video, hệ thống đọc các nguồn chữ công khai quanh video và dùng bộ quy tắc cùng danh mục quán để nhận ra quán. Trên tập kiểm thử giữ riêng, 81,6% video có nêu quán được nhận ra và 93,3% video không nêu quán được bỏ qua thay vì đoán bừa.')
 
+s = content('Giao diện và kết quả', '04. KẾT QUẢ — Khám phá công trình 3D')
+picture(s, 'kham-pha-3d.png', { x: 0.6, y: 1.6, w: 9.3, h: 6.3 }, { alt: 'Bản đồ Việt Nam 3D với 8 công trình', caption: 'Bản đồ Việt Nam 3D với 8 công trình tiêu biểu' })
+picture(s, 'kham-pha-3d-chua-cau.png', { x: 10.1, y: 1.6, w: 9.3, h: 6.3 }, { alt: 'Tham quan Chùa Cầu Hội An', caption: 'Đi bộ tham quan Chùa Cầu Hội An' })
+const feats3d = [['Tham quan cùng nhau', 'Thấy người đang tham quan, trò chuyện, thả biểu cảm'], ['Bản đồ nhỏ chỉ đường', 'Tìm lối đi cả bậc thang, khác tầng; hoạt động tại điểm'], ['Chạy được máy yếu', 'Gộp vật thể tĩnh, instancing; tự giảm chất lượng']]
+feats3d.forEach(([h, d], i) => reasonRow(s, 0.6 + i * 6.3, 8.15, 5.9, 2.4, h, d, { headSize: 22, size: 19, bar: i === 1 ? C.accent3 : i === 2 ? C.accent5 : C.accent2 }))
+s.addNotes('Chế độ khám phá 3D nằm trong trang Khám phá. Màn đầu là bản đồ Việt Nam thu nhỏ với tám công trình tiêu biểu và hai quần đảo Hoàng Sa, Trường Sa. Bấm một công trình để bay tới, rồi vào đi bộ tham quan bên trong cùng những người đang trực tuyến; bản đồ nhỏ chỉ đường đến các điểm như thắp hương, thả đèn hoa đăng, chụp ảnh lưu niệm. Khung cảnh dựng bằng Three.js, gộp vật thể tĩnh để giảm lệnh vẽ và tự giảm chất lượng khi máy yếu. Đây là mô hình minh hoạ, chỉ gần đúng tỉ lệ thật.')
+
 s = content('Giao diện và kết quả', '04. KẾT QUẢ — Kết quả kiểm thử')
 const tests = [['378/378', 'ca kiểm thử đơn vị và tích hợp đạt (node --test)', C.text2], ['92/92', 'ca kiểm thử giao diện đầu–cuối ở 375 px và 1280 px (Playwright)', C.accent1], ['8/8', 'ca với Supabase Auth và PostgreSQL thật chạy cục bộ', C.accent2]]
 tests.forEach(([v, d, color], i) => {
@@ -379,24 +386,24 @@ divider('Kết luận và hướng phát triển', '05', 'KẾT LUẬN VÀ HƯ�
 
 s = content('Kết luận và hướng phát triển', '05. KẾT QUẢ ĐẠT ĐƯỢC')
 panel(s, 0.5, 1.7, 9.2, 8.85, '✔  VỀ MẶT KỸ THUẬT')
-text(s, bullets(['Lập lịch trình theo khung giờ với WSM và tối ưu 2-opt', 'Trợ lý kết hợp quy tắc, PhoBERT tự huấn luyện và Gemini; lưu lịch sử trò chuyện', '42 bảng với RLS, 61 migration, 23 Edge Functions', 'Toàn bộ kiểm thử tự động và đầu–cuối đạt'], 26), { x: 0.8, y: 2.9, w: 8.6, h: 7.4, valign: 'top' })
+text(s, bullets(['Lập lịch trình theo khung giờ với WSM và tối ưu 2-opt', 'Trợ lý kết hợp quy tắc, PhoBERT tự huấn luyện và Gemini; lưu lịch sử trò chuyện', '42 bảng với RLS, 61 migration, 23 Edge Functions', 'Toàn bộ kiểm thử tự động và đầu–cuối đạt', 'Khung cảnh 3D bằng Three.js, tự giảm chất lượng khi máy yếu'], 24), { x: 0.8, y: 2.9, w: 8.6, h: 7.4, valign: 'top' })
 panel(s, 10.2, 1.7, 9.3, 8.85, '✔  VỀ NGHIỆP VỤ VẬN HÀNH', { headFill: C.accent1 })
-text(s, bullets(['Website 46 trang, song ngữ, sáng tối, phục vụ 5 nhóm người dùng', 'Đặt phòng, đặt tour, thanh toán QR qua SePay; huỷ và hoàn tiền theo chính sách', 'Cổng đối tác, đơn vị tour, quản trị có kiểm duyệt và nhật ký', 'Chia sẻ quán từ video TikTok, YouTube; cộng đồng và đánh giá'], 26), { x: 10.5, y: 2.9, w: 8.7, h: 7.4, valign: 'top' })
-s.addNotes('Đề tài đã hoàn thành các mục tiêu cốt lõi, hệ sinh thái đặt chỗ và các chức năng AI. Về kỹ thuật: thuật toán lập lịch, trợ lý kết hợp mô hình tự huấn luyện, cơ sở dữ liệu có bảo mật cấp dòng và kiểm thử tự động đạt. Về nghiệp vụ: website phục vụ năm nhóm người dùng với đặt chỗ, thanh toán và các cổng quản lý.')
+text(s, bullets(['Website 46 trang, song ngữ, sáng tối, phục vụ 5 nhóm người dùng', 'Đặt phòng, đặt tour, thanh toán QR qua SePay; huỷ và hoàn tiền theo chính sách', 'Cổng đối tác, đơn vị tour, quản trị có kiểm duyệt và nhật ký', 'Chia sẻ quán từ video TikTok, YouTube; cộng đồng và đánh giá', 'Khám phá 3D 8 công trình, tham quan cùng người khác'], 24), { x: 10.5, y: 2.9, w: 8.7, h: 7.4, valign: 'top' })
+s.addNotes('Đề tài đã hoàn thành các mục tiêu cốt lõi, hệ sinh thái đặt chỗ và các chức năng AI. Về kỹ thuật: thuật toán lập lịch, trợ lý kết hợp mô hình tự huấn luyện, cơ sở dữ liệu có bảo mật cấp dòng và kiểm thử tự động đạt. Về nghiệp vụ: website phục vụ năm nhóm người dùng với đặt chỗ, thanh toán, các cổng quản lý và chế độ khám phá công trình 3D.')
 
 s = content('Kết luận và hướng phát triển', '05. HẠN CHẾ & HƯỚNG PHÁT TRIỂN')
 panel(s, 0.5, 1.7, 9.2, 8.85, 'HẠN CHẾ CÒN TỒN TẠI', { fill: TINT.red, headFill: C.accent2, line: C.accent2 })
-text(s, bullets(['Chưa triển khai công khai với tên miền riêng', 'VNPay còn ở sandbox; chưa có giao dịch SePay thật đầu tiên', 'Mô hình sinh câu trả lời tự huấn luyện chưa bật', 'Chưa kiểm thử tải, chưa thử GPS trên hai thiết bị thật'], 26), { x: 0.8, y: 2.9, w: 8.6, h: 7.4, valign: 'top' })
+text(s, bullets(['Chưa triển khai công khai với tên miền riêng', 'VNPay còn ở sandbox; chưa có giao dịch SePay thật đầu tiên', 'Mô hình sinh câu trả lời tự huấn luyện chưa bật', 'Chưa kiểm thử tải, chưa thử GPS trên hai thiết bị thật', 'Bản đồ Track-Asia đang dùng là bản đồ cũ, chưa cập nhật bản đồ mới'], 24), { x: 0.8, y: 2.9, w: 8.6, h: 7.4, valign: 'top' })
 panel(s, 10.2, 1.7, 9.3, 8.85, 'HƯỚNG PHÁT TRIỂN', { fill: TINT.green, headFill: C.accent5, line: C.accent5 })
-text(s, bullets(['Triển khai Cloudflare Pages hoặc Vercel với tên miền riêng; gửi email qua Resend', 'Huấn luyện lại trợ lý bằng tin nhắn thật đã đánh giá; chặn tên quán không có thật trước khi bật mô hình sinh', 'Mở rộng danh mục quán ngoài 12 thành phố; đọc chữ trên ảnh, video', 'VNPay môi trường thật; ứng dụng di động để dẫn đường, chia sẻ vị trí ổn định hơn'], 26), { x: 10.5, y: 2.9, w: 8.7, h: 7.4, valign: 'top' })
-s.addNotes('Một số phần còn hạn chế: chưa triển khai công khai, VNPay còn sandbox, chưa có giao dịch SePay thật đầu tiên và chưa kiểm thử tải. Hướng phát triển gồm triển khai công khai với tên miền riêng, tiếp tục huấn luyện trợ lý bằng dữ liệu thật, mở rộng danh mục quán, đưa VNPay sang môi trường thật và phát triển ứng dụng di động.')
+text(s, bullets(['Triển khai Cloudflare Pages hoặc Vercel với tên miền riêng; gửi email qua Resend', 'Huấn luyện lại trợ lý bằng tin nhắn thật đã đánh giá; chặn tên quán không có thật trước khi bật mô hình sinh', 'Mở rộng danh mục quán ngoài 12 thành phố; đọc chữ trên ảnh, video', 'VNPay môi trường thật; ứng dụng di động để dẫn đường, chia sẻ vị trí ổn định hơn', 'Cập nhật bản đồ nền Track-Asia lên bản đồ mới'], 24), { x: 10.5, y: 2.9, w: 8.7, h: 7.4, valign: 'top' })
+s.addNotes('Một số phần còn hạn chế: chưa triển khai công khai, VNPay còn sandbox, chưa có giao dịch SePay thật đầu tiên, chưa kiểm thử tải, và bản đồ Track-Asia đang dùng vẫn là bản đồ cũ, chưa cập nhật bản đồ mới. Hướng phát triển gồm triển khai công khai với tên miền riêng, tiếp tục huấn luyện trợ lý bằng dữ liệu thật, mở rộng danh mục quán, đưa VNPay sang môi trường thật, cập nhật bản đồ Track-Asia lên bản đồ mới và phát triển ứng dụng di động.')
 
 s = pres.addSlide({ masterName: 'PLAIN', sectionTitle: 'Kết luận và hướng phát triển' })
 s.addShape(pres.shapes.RECTANGLE, { x: 0, y: 0, w: 0.24, h: 11.25, fill: { color: C.accent2 }, line: { color: C.accent2 }, objectName: 'viền trái' })
 s.addImage({ path: LOGO, x: 0.6, y: 0.25, w: 4.8, h: 1.86, altText: 'Logo Trường Đại học Thủ Dầu Một' })
 s.addShape(pres.shapes.RECTANGLE, { x: 7.4, y: 0.05, w: 12.5, h: 2.2, fill: { color: C.accent1 }, line: { color: C.accent1 }, objectName: 'khung viện' })
 text(s, 'VIỆN CÔNG NGHỆ SỐ', { x: 8.0, y: 0.35, w: 11.6, h: 0.8, fontFace: HEAD, fontSize: 26, bold: true, color: C.background2, valign: 'middle' })
-text(s, 'BÁO CÁO TỐT NGHIỆP', { x: 8.0, y: 1.25, w: 11.6, h: 0.75, fontFace: HEAD, fontSize: 34, bold: true, color: C.background1, valign: 'middle' })
+text(s, 'ĐỒ ÁN TỐT NGHIỆP', { x: 8.0, y: 1.25, w: 11.6, h: 0.75, fontFace: HEAD, fontSize: 34, bold: true, color: C.background1, valign: 'middle' })
 s.addShape(pres.shapes.RECTANGLE, { x: 4, y: 3.2, w: 12, h: 0.08, fill: { color: C.accent3 }, line: { color: C.accent3 }, objectName: 'đường trên' })
 text(s, 'EM XIN TRÂN TRỌNG CẢM ƠN', { x: 1, y: 3.55, w: 18, h: 1.7, fontFace: HEAD, fontSize: 54, bold: true, color: C.text2, align: 'center', valign: 'middle' })
 text(s, 'HỘI ĐỒNG VÀ QUÝ THẦY CÔ ĐÃ LẮNG NGHE', { x: 1, y: 5.25, w: 18, h: 1.2, fontSize: 34, color: C.text1, align: 'center', valign: 'middle' })

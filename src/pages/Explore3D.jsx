@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowSquareOut, CalendarPlus, Compass, CubeFocus, Eye, Footprints, ForkKnife, Globe, Lamp, MapPin, Seal, SealCheck, Sparkle, Users, X } from '@phosphor-icons/react'
 import { LANDMARKS } from '../data/landmarks.js'
@@ -17,6 +17,7 @@ import { useExplorePresence } from '../hooks/useExplorePresence.js'
 import { REACTIONS, addStamp, explorerIdentity, readStamps } from '../lib/explorePassport.js'
 import { useAuth } from '../auth/AuthContext.jsx'
 import { profileOf } from '../lib/profile.js'
+import SceneBoundary from '../components/explore3d/SceneBoundary.jsx'
 
 const Explore3DScene = lazy(() => import('../components/explore3d/Explore3DScene.jsx'))
 
@@ -24,6 +25,7 @@ const C = {
   vi: {
     eyebrow: 'Khám phá 3D', title: 'Việt Nam trong tầm tay', sub: 'Xoay bản đồ, bấm một công trình để bay tới, rồi vào tham quan bên trong cùng mọi người và tìm món ngon quanh đó.',
     hint: 'Kéo để xoay · cuộn hoặc chụm hai ngón để phóng to · bấm một công trình', overview: 'Toàn cảnh', loading: 'Đang dựng bản đồ 3D…',
+    choose: 'Chọn công trình', retry: 'Thử tải lại 3D', fallback: 'Bạn vẫn có thể chọn công trình để xem thông tin, ảnh 360° và món ăn quanh đó.',
     noWebgl: 'Thiết bị này chưa hiển thị được 3D (WebGL). Bạn vẫn xem được thông tin từng công trình bên dưới.',
     view360: 'Đứng tại đây 360°', view360Note: 'Ảnh 360° thật từ Google Street View, mở trong Google Maps.', open360: 'Mở 360°',
     food: 'Ăn gì quanh đây', plan: (city) => `Lên lịch đi ${city}`, city: (city) => `Xem ${city}`, place: 'Trang địa điểm', close: 'Đóng',
@@ -38,6 +40,7 @@ const C = {
   en: {
     eyebrow: '3D explorer', title: 'Việt Nam at your fingertips', sub: 'Turn the map, tap a landmark to fly there, then walk inside with everyone there and find good food nearby.',
     hint: 'Drag to turn · scroll or pinch to zoom · tap a landmark', overview: 'Overview', loading: 'Building the 3D map…',
+    choose: 'Choose a landmark', retry: 'Retry 3D', fallback: 'You can still choose a landmark for its story, 360° views and food nearby.',
     noWebgl: "This device can't show 3D (WebGL). You can still read about each landmark below.",
     view360: 'Stand here in 360°', view360Note: 'Real 360° photos from Google Street View, opened in Google Maps.', open360: 'Open 360°',
     food: 'What to eat nearby', plan: (city) => `Plan a trip to ${city}`, city: (city) => `See ${city}`, place: 'Place page', close: 'Close',
@@ -54,7 +57,10 @@ const C = {
 function webglAvailable() {
   try {
     const canvas = document.createElement('canvas')
-    return Boolean(window.WebGLRenderingContext && (canvas.getContext('webgl2') || canvas.getContext('webgl')))
+    const context = canvas.getContext('webgl2')
+    const available = Boolean(context)
+    context?.getExtension('WEBGL_lose_context')?.loseContext()
+    return available
   } catch { return false }
 }
 
@@ -135,7 +141,7 @@ function LandmarkPanel({ landmark, lang, onClose, viewers = 0, onLantern, onReac
           </div>
         )}
       </div>
-      <div className="flex flex-wrap gap-2 border-t border-line p-4">
+      <div className="explore-3d-panel-actions flex shrink-0 flex-wrap gap-2 border-t border-line p-4">
         <button type="button" onClick={() => navigate('/plan', { state: { assistantRequest: { text: lang === 'vi' ? `đi ${city?.name.vi}` : `trip to ${city?.name.en}`, at: Date.now() } } })}
           className="magnetic press shine inline-flex items-center gap-2 rounded-full bg-chili px-4 py-2.5 font-utility text-sm font-semibold text-chili-ink"><CalendarPlus size={16} />{c.plan(cityName)}</button>
         <Link to={`/thanh-pho/${landmark.city}`} className="press inline-flex items-center gap-2 rounded-full border border-line-strong px-4 py-2.5 font-utility text-sm font-semibold hover:border-chili hover:text-chili"><Compass size={16} />{c.city(cityName)}</Link>
@@ -155,6 +161,19 @@ export default function Explore3D() {
   const selectedId = LANDMARKS.some((l) => l.id === params.get('o')) ? params.get('o') : null
   const selected = LANDMARKS.find((l) => l.id === selectedId) ?? null
   const webgl = useMemo(webglAvailable, [])
+  const [sceneFailed, setSceneFailed] = useState(false)
+  const [sceneVersion, setSceneVersion] = useState(0)
+  const failScene = useCallback(() => setSceneFailed(true), [])
+  const landmarkNav = useRef(null)
+  const effectTimers = useRef(new Set())
+  useEffect(() => {
+    const timers = effectTimers.current
+    return () => { timers.forEach(clearTimeout); timers.clear() }
+  }, [])
+  const expireEffect = useCallback((callback, delay) => {
+    const timer = setTimeout(() => { effectTimers.current.delete(timer); callback() }, delay)
+    effectTimers.current.add(timer)
+  }, [])
   const toast = useToast()
   usePageMeta({ title: c.eyebrow, description: c.metaDesc })
 
@@ -163,8 +182,8 @@ export default function Explore3D() {
   const addLantern = useCallback((landmark) => {
     const lantern = { id: `${Date.now()}-${Math.random()}`, landmark, born: performance.now(), dx: (Math.random() - 0.5) * 0.7, dz: (Math.random() - 0.5) * 0.5 }
     setLanterns((list) => [...list.slice(-29), lantern])
-    setTimeout(() => setLanterns((list) => list.filter((l) => l.id !== lantern.id)), 9000)
-  }, [])
+    expireEffect(() => setLanterns((list) => list.filter((l) => l.id !== lantern.id)), 9000)
+  }, [expireEffect])
   const { user } = useAuth()
   const [seed] = useState(() => Math.random())
   const identity = useMemo(() => explorerIdentity(profileOf(user).name, seed), [user, seed])
@@ -173,46 +192,71 @@ export default function Explore3D() {
   const addReaction = useCallback((landmark, emoji) => {
     const r = { id: `${Date.now()}-${Math.random()}`, landmark, emoji, born: performance.now(), dx: (Math.random() - 0.5) * 0.8, dz: (Math.random() - 0.5) * 0.4 }
     setReactions((list) => [...list.slice(-39), r])
-    setTimeout(() => setReactions((list) => list.filter((x) => x.id !== r.id)), 3400)
-  }, [])
+    expireEffect(() => setReactions((list) => list.filter((x) => x.id !== r.id)), 3400)
+  }, [expireEffect])
   const { people, explorers, selfKey, sendLantern, sendReaction } = useExplorePresence(selectedId, identity, { onLantern: addLantern, onReaction: addReaction })
   const release = (landmark) => { addLantern(landmark); sendLantern(landmark) }
   const react = (landmark, emoji) => { addReaction(landmark, emoji); sendReaction(landmark, emoji) }
   const companions = selectedId ? explorers.filter((e) => e.landmark === selectedId && e.key !== selfKey) : []
 
-  // A stamp for each landmark opened; all six earn the badge.
-  const [stamps, setStamps] = useState(readStamps)
+  // Count only known, unique stamps from this browser's passport.
+  const [stamps, setStamps] = useState(() => {
+    const saved = readStamps()
+    return LANDMARKS.filter((l) => saved.includes(l.id)).map((l) => l.id)
+  })
   useEffect(() => {
     if (!selectedId) return
     const result = addStamp(selectedId, LANDMARKS.map((l) => l.id))
     if (!result.isNew) return
-    setStamps(result.stamps)
+    const validStamps = LANDMARKS.filter((l) => result.stamps.includes(l.id)).map((l) => l.id)
+    setStamps(validStamps)
     const name = LANDMARKS.find((l) => l.id === selectedId).name[lang]
     if (result.complete) toast.success(c.complete, { duration: 8000 })
-    else toast.success(c.stamped(name, result.stamps.length, LANDMARKS.length))
+    else toast.success(c.stamped(name, validStamps.length, LANDMARKS.length))
   }, [selectedId]) // eslint-disable-line react-hooks/exhaustive-deps
   const complete = LANDMARKS.every((l) => stamps.includes(l.id))
 
-  const select = (id) => setParams((p) => { const next = new URLSearchParams(p); if (id) next.set('o', id); else next.delete('o'); return next }, { replace: true })
+  const select = useCallback((id) => setParams((p) => { const next = new URLSearchParams(p); if (id) next.set('o', id); else next.delete('o'); return next }, { replace: true }), [setParams])
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape') select(null) }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [select])
+  useEffect(() => {
+    const nav = landmarkNav.current
+    const active = nav?.querySelector('[aria-pressed="true"]')
+    if (active) nav.scrollTo({ left: active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2, behavior: effective === 'on' ? 'smooth' : 'instant' })
+  }, [selectedId, effective])
+
+  const fallback = (
+    <div role="status" className={`explore-3d-fallback ${selected ? 'is-selected' : ''}`}>
+      <CubeFocus size={36} className="text-chili" />
+      <p className="font-semibold">{c.noWebgl}</p>
+      <p className="text-sm text-ink-muted">{c.fallback}</p>
+      {webgl && <button type="button" className="rounded-full border border-line-strong px-4 py-2 text-sm font-semibold hover:border-chili" onClick={() => { setSceneVersion((n) => n + 1); setSceneFailed(false) }}>{c.retry}</button>}
+    </div>
+  )
 
   return (
     <div className="explore-page">
-      <ExploreHeading title={c.title} sub={c.sub} />
+      <ExploreHeading title={c.title} sub={c.sub}>
+        <select aria-label={c.choose} value={selectedId ?? ''} onChange={(e) => select(e.target.value || null)} className="max-w-full rounded-full border border-line-strong bg-surface px-3 py-2 text-sm">
+          <option value="">{c.overview}</option>
+          {LANDMARKS.map((l) => <option key={l.id} value={l.id}>{l.name[lang]} · {getCity(l.city)?.name[lang]}</option>)}
+        </select>
+      </ExploreHeading>
       <div className="explore-shell">
       <section className="explore-3d-stage">
-        {webgl ? (
+        {webgl && !sceneFailed ? (
+          <SceneBoundary key={sceneVersion} fallback={fallback} onError={failScene}>
           <Suspense fallback={<div role="status" className="grid h-full place-items-center font-utility text-sm text-ink-muted"><span className="flex items-center gap-2"><CubeFocus size={18} className="float-soft" />{c.loading}</span></div>}>
-            <div className="absolute inset-0"><Explore3DScene selectedId={selectedId} onSelect={select} dark={effectiveTheme === 'dark'} motion={effective === 'on'} lang={lang} lanterns={lanterns} explorers={explorers} selfKey={selfKey} reactions={reactions} /></div>
+            <div className="absolute inset-0"><Explore3DScene selectedId={selectedId} onSelect={select} onError={failScene} dark={effectiveTheme === 'dark'} motion={effective === 'on'} lang={lang} lanterns={lanterns} explorers={explorers} selfKey={selfKey} reactions={reactions} /></div>
           </Suspense>
-        ) : <p className="p-8 text-center text-ink-muted">{c.noWebgl}</p>}
+          </SceneBoundary>
+        ) : fallback}
 
         {/* How to move, who else is here; gives way to the landmark's panel. */}
-        <div className={`pointer-events-none absolute left-3 top-3 max-w-[340px] md:left-5 md:top-5 ${selected ? 'hidden' : ''}`}>
+        <div className={`pointer-events-none absolute left-3 right-16 top-3 max-w-[340px] md:left-5 md:top-5 ${selected || !webgl || sceneFailed ? 'hidden' : ''}`}>
           <div className="pointer-events-auto rounded-2xl border border-line bg-surface/90 px-4 py-3 shadow-soft backdrop-blur">
             <p className="font-utility text-2xs font-semibold text-ink-muted">{c.hint}</p>
             {explorers.length > 0 && (
@@ -234,7 +278,7 @@ export default function Explore3D() {
           <div className="flex items-center gap-2 rounded-full border border-line bg-surface/90 py-1.5 pl-3 pr-2 shadow-lifted backdrop-blur" role="group" aria-label={`${c.passport} ${stamps.length}/${LANDMARKS.length}`}>
             {complete ? <SealCheck size={18} weight="fill" className="text-herb" /> : <Seal size={18} className="text-ink-muted" />}
             <span className="font-utility text-xs font-bold">{complete ? c.badge : `${c.passport} ${stamps.length}/${LANDMARKS.length}`}</span>
-            <span className="flex gap-1">
+            <span className="hidden gap-1 sm:flex">
               {LANDMARKS.map((l) => (
                 <button key={l.id} type="button" onClick={() => select(l.id)} title={l.name[lang]} aria-label={l.name[lang]}
                   className={`grid h-6 w-6 place-items-center rounded-full border text-[9px] font-bold transition-transform hover:scale-110 ${stamps.includes(l.id) ? 'border-chili bg-chili text-chili-ink' : 'border-dashed border-line-strong text-ink-faint'}`}>
@@ -252,7 +296,7 @@ export default function Explore3D() {
         )}
 
         <nav aria-label={c.list} className="absolute inset-x-0 bottom-0 p-3 md:p-4">
-          <div className="no-scrollbar mx-auto flex max-w-max gap-2 overflow-x-auto rounded-full border border-line bg-surface/90 p-1.5 shadow-lifted backdrop-blur">
+          <div ref={landmarkNav} className="no-scrollbar relative mx-auto flex max-w-full gap-2 overflow-x-auto rounded-full border border-line bg-surface/90 p-1.5 shadow-lifted backdrop-blur md:w-max">
             <button type="button" onClick={() => select(null)} aria-pressed={!selectedId} className={`press shrink-0 rounded-full px-4 py-2 font-utility text-xs font-bold ${!selectedId ? 'bg-ink text-paper' : 'text-ink-muted hover:text-chili'}`}>{c.overview}</button>
             {LANDMARKS.map((l) => (
               <button key={l.id} type="button" onClick={() => select(l.id)} aria-pressed={selectedId === l.id} className={`press shrink-0 whitespace-nowrap rounded-full px-4 py-2 font-utility text-xs font-semibold ${selectedId === l.id ? 'bg-chili text-chili-ink' : 'text-ink-muted hover:text-chili'}`}>{l.name[lang]}</button>

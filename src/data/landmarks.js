@@ -1,3 +1,5 @@
+import { WALK_FURNITURE } from './walkDetails.js'
+
 // The landmarks of the 3D explorer (/explore?view=3d). Each one has a model built
 // in code (components/explore3d/models), a few real 360° viewpoints (Google
 // Street View, facing the landmark), and FoodTrip's own places nearby.
@@ -66,7 +68,7 @@ export const LANDMARKS = [
     },
     facts: [
       { vi: 'Dài 666 m', en: '666 m long' },
-      { vi: 'Phun lửa, phun nước 21 giờ tối thứ Bảy và Chủ nhật', en: 'Fire and water show at 9 pm on Saturdays and Sundays' },
+      { vi: 'Thường biểu diễn phun lửa, nước lúc 21 giờ thứ Sáu, Bảy và Chủ nhật; xem thông báo địa phương trước khi đi', en: 'Fire and water shows are usually at 9 pm on Fridays, Saturdays and Sundays; check local announcements before visiting' },
     ],
     viewpoints: [
       { label: { vi: 'Bờ tây sông Hàn', en: 'West bank of the Hàn' }, lat: 16.06110, lng: 108.22400 },
@@ -383,7 +385,7 @@ export const SCENES = {
   },
   'ruong-bac-thang-sa-pa': {
     radius: 30, ground: 'grass', spawn: [0, 16],
-    floors: [...SAPA_TERRACES, { rect: [-1.2, -7, 1.2, 7], y: [5.4, 0], along: 'z' }],
+    floors: [...SAPA_TERRACES, { rect: [-1.2, -7, 1.2, 7], y: [5.4, 0], along: 'z' }, { rect: [-1.2, -7.6, 1.2, -6.98], y: 5.4 }],
     walls: [
       ...shell([-2.6, -15.5, 2.6, -11.5], 0.2, 5.3, 9, [-0.7, 0.7]), // a H'Mông house on the top terrace
       [-0.6, -14.2, 0.6, -13.2, 5.3, 6.2], // its hearth
@@ -393,3 +395,5 @@ export const SCENES = {
     decor: [['haystack', -10, 12], ['haystack', 11, 10], ['buffalo', -15, 14, 0.6], ['rock', 15, 13], ['bench', -6, 18]],
   },
 }
+
+for (const [id, furniture] of Object.entries(WALK_FURNITURE)) SCENES[id].decor.push(...furniture)

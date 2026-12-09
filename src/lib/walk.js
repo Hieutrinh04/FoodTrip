@@ -27,6 +27,7 @@ export const PROP_HALF = 0.45
 
 // Courtyard furniture (`scene.decor`), half its width and depth.
 export const DECOR_SIZE = {
+  cabinet: [0.6, 0.2], basket: [0.3, 0.3], lowtable: [0.45, 0.275],
   pot: [0.45, 0.45], bench: [0.9, 0.35], stele: [0.55, 0.38], lion: [0.42, 0.58], cannon: [0.45, 1.2], stall: [0.8, 0.85],
   cart: [0.75, 0.45], jar: [0.75, 0.6], rock: [0.95, 0.75], haystack: [0.6, 0.6], buffalo: [0.55, 1.1], lanternstand: [0.65, 0.55],
   bigtree: [0.6, 0.6], flametree: [0.5, 0.5], pond: [1.8, 1.5], lamp: [0.15, 0.15], palm: [0.25, 0.25], table: [0.75, 0.75],

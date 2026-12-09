@@ -1,13 +1,22 @@
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { Environment, Lightformer, PerformanceMonitor } from '@react-three/drei'
+import { Environment, Lightformer } from '@react-three/drei'
 import { Painted, PAL, Lantern as HangingLantern } from './kit.jsx'
 import Surroundings from './Surroundings.jsx'
 import Walkable from './Walkables.jsx'
 import { RoofContext } from './roofs.js'
 import StaticBatch from './StaticBatch.jsx'
-import { CAMERA_MARGIN, RUN_SPEED, WALK_SPEED, cameraReach, keyDirection, nearestSpot, roomAt, spawnOf, spotPosition, step, towards, worldOf } from '../../lib/walk.js'
+import WalkGarden from './WalkGarden.jsx'
+import { SurfaceDetailContext } from './SurfaceDetailContext.js'
+import CharacterRig from './CharacterRig.jsx'
+import WalkAtmosphere from './WalkAtmosphere.jsx'
+import WalkRouteTrail from './WalkRouteTrail.jsx'
+import { footSurface, resolvePeriod } from '../../lib/walkEnvironment.js'
+import { ACTIVITY_TIMING, peerWalkSpeed, turnTowards } from '../../lib/walkAnimation.js'
+import { nearestSpot, roomAt, spawnOf, spotPosition, worldOf } from '../../lib/walk.js'
+import { resetWalkInput, sampleQuality, simulateWalk, viewGestures } from '../../lib/walkControls.js'
+import { cameraBoom, pickWalkSurface } from '../../lib/walkCamera.js'
 
 /*
  * One landmark's walkable grounds (/explore/3d/<id>): the landmark at about
@@ -19,16 +28,6 @@ import { CAMERA_MARGIN, RUN_SPEED, WALK_SPEED, cameraReach, keyDirection, neares
 
 const SPOT_COLOURS = { incense: '#e2a93b', lantern: '#ff9a3d', fire: '#ff5a1f', drum: '#b8372a', food: '#2f8f6f', flute: '#7a5cd6', photo: '#3d6bd1' }
 
-function Sky({ dark }) {
-  const material = useMemo(() => new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false,
-    uniforms: { top: { value: new THREE.Color(dark ? '#0d1a26' : '#8fc3e8') }, bottom: { value: new THREE.Color(dark ? '#1d2b2a' : '#f6e7cf') } },
-    vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-    fragmentShader: 'uniform vec3 top; uniform vec3 bottom; varying vec3 vP; void main(){ gl_FragColor = vec4(mix(bottom, top, smoothstep(-0.05, 0.55, vP.y)), 1.0); }',
-  }), [dark])
-  return <mesh material={material}><sphereGeometry args={[260, 32, 16]} /></mesh>
-}
-
 /** The grounds one may walk, paved or grassed, edged by a ring of lamps; what lies beyond is Surroundings. */
 function Grounds({ scene, dark }) {
   const R = scene.radius
@@ -38,7 +37,7 @@ function Grounds({ scene, dark }) {
     <group>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]} receiveShadow>
         <circleGeometry args={[R + 0.4, 96]} />
-        <Painted kind={scene.ground === 'stone' ? 'stone' : 'plaster'} rx={R * 1.6} ry={R * 1.6} color={scene.ground === 'stone' ? '#e4dccb' : '#b9d69a'} />
+        <Painted kind={scene.ground === 'stone' ? 'stone' : 'grass'} rx={R / 3} ry={R / 3} color={scene.ground === 'stone' ? '#e4dccb' : '#9fae7b'} />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}><ringGeometry args={[R + 0.2, R + 0.6, 96]} /><meshStandardMaterial color={PAL.stoneDark} /></mesh>
       {Array.from({ length: posts }, (_, i) => {
@@ -52,20 +51,6 @@ function Grounds({ scene, dark }) {
       })}
     </group>
   )
-}
-
-/** The sun, following the visitor so shadows stay sharp wherever they walk. */
-function Sun({ selfPos, dark, low }) {
-  const light = useRef(null)
-  useFrame(() => {
-    const l = light.current, p = selfPos.current
-    if (!l) return
-    l.position.set(p.x + 14, p.y + 22, p.z + 12)
-    l.target.position.set(p.x, p.y, p.z)
-    l.target.updateMatrixWorld()
-  })
-  return <directionalLight ref={light} intensity={dark ? 1.1 : 2} castShadow={!low} shadow-mapSize={[2048, 2048]}
-    shadow-camera-left={-22} shadow-camera-right={22} shadow-camera-top={22} shadow-camera-bottom={-22} shadow-camera-far={80} shadow-bias={-0.0004} />
 }
 
 /** What stands on each activity spot. */
@@ -102,57 +87,61 @@ function SpotProp({ kind }) {
   return null
 }
 
-function Spot({ spot, near }) {
+function Spot({ spot, near, motion, effects, input }) {
   const ring = useRef(null)
   const w = spotPosition(spot)
-  useFrame(({ clock }) => { if (ring.current) { ring.current.rotation.z = clock.elapsedTime * 0.6; ring.current.material.opacity = near ? 0.95 : 0.55 + Math.sin(clock.elapsedTime * 2) * 0.15 } })
+  useFrame(({ clock }) => { if (ring.current) {
+    const selected = input.current.guide?.spotId === spot.id
+    ring.current.rotation.z = motion ? clock.elapsedTime * 0.6 : 0; ring.current.material.opacity = near || selected ? 0.95 : motion ? 0.55 + Math.sin(clock.elapsedTime * 2) * 0.15 : 0.65
+    ring.current.material.color.set(selected ? '#f3bd47' : SPOT_COLOURS[spot.kind] ?? '#e8532f'); ring.current.scale.setScalar(selected ? 1.18 : 1)
+  } })
   return (
     <group position={[w.x, w.y, w.z]}>
       <mesh ref={ring} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, 0]}><ringGeometry args={[0.95, near ? 1.15 : 1.05, 40, 1, 0, Math.PI * 1.7]} /><meshBasicMaterial color={SPOT_COLOURS[spot.kind] ?? '#e8532f'} transparent /></mesh>
-      <SpotProp kind={spot.kind} />
+      <ActivityProp spot={spot} effects={effects} motion={motion} />
     </group>
   )
 }
 
-/** A traveller in a nón lá; walks with a bob and a sway when moving. */
-function Traveller({ color, objectRef, movingRef }) {
-  const body = useRef(null)
-  useFrame(({ clock }) => {
-    if (!body.current) return
-    const m = movingRef.current
-    body.current.position.y = m ? Math.abs(Math.sin(clock.elapsedTime * 10)) * 0.08 : 0
-    body.current.rotation.z = m ? Math.sin(clock.elapsedTime * 10) * 0.06 : 0
+function ActivityProp({ spot, effects, motion }) {
+  const group = useRef(null)
+  const latest = effects.filter((e) => e.spot === spot.id).at(-1)
+  useFrame(() => {
+    if (!group.current) return
+    const age = latest ? (performance.now() - latest.born) / 1000 : Infinity
+    const beat = motion && spot.kind === 'drum' && age < 1.6 ? Math.sin(age * 14) * Math.exp(-age) * 0.025 : 0
+    group.current.scale.set(1 + beat, 1 - beat * 0.5, 1 + beat)
   })
-  return (
-    <group ref={objectRef}>
-      <group ref={body}>
-        <mesh position={[0, 0.42, 0]} castShadow><capsuleGeometry args={[0.24, 0.36, 6, 14]} /><meshStandardMaterial color={color} roughness={0.5} /></mesh>
-        <mesh position={[0, 0.98, 0]} castShadow><sphereGeometry args={[0.2, 18, 14]} /><meshStandardMaterial color="#f0c9a0" roughness={0.7} /></mesh>
-        {[-1, 1].map((s) => <mesh key={s} position={[s * 0.07, 1.0, 0.18]}><sphereGeometry args={[0.025, 8, 8]} /><meshStandardMaterial color="#2b221c" /></mesh>)}
-        <mesh position={[0, 1.16, 0]} castShadow><coneGeometry args={[0.38, 0.2, 24]} /><meshStandardMaterial color="#e9d6a0" roughness={0.8} /></mesh>
-      </group>
-    </group>
-  )
+  return <group ref={group}><SpotProp kind={spot.kind} /></group>
+}
+
+function actorActivity(effects, key) {
+  for (let i = effects.length - 1; i >= 0; i--) if (effects[i].actor === key) return effects[i]
+  return null
 }
 
 /** Another visitor, eased towards the last position they sent. */
-function Peer({ peer, positions, register, spawn }) {
+function Peer({ peer, positions, register, spawn, motion, action }) {
   const obj = useRef(null)
-  const moving = useRef(false)
+  const movement = useRef({ distance: 0, speed: 0 }), placed = useRef(false)
   useEffect(() => { register(peer.key, obj.current); return () => register(peer.key, null) }, [peer.key, register])
   useFrame((_, dt) => {
     const o = obj.current
     if (!o) return
     const p = positions.current.get(peer.key) ?? { x: spawn.x, y: spawn.y, z: spawn.z, r: 0, moving: false }
-    const k = 1 - Math.exp(-dt * 10)
+    if (!placed.current || Math.hypot(p.x - o.position.x, p.z - o.position.z) > 12) {
+      o.position.set(p.x, p.y ?? 0, p.z); o.rotation.y = p.r; placed.current = true
+    }
+    const x = o.position.x, z = o.position.z
+    const k = motion ? 1 - Math.exp(-dt * 10) : 1
     o.position.x += (p.x - o.position.x) * k
     o.position.y += ((p.y ?? 0) - o.position.y) * k
     o.position.z += (p.z - o.position.z) * k
-    const diff = Math.atan2(Math.sin(p.r - o.rotation.y), Math.cos(p.r - o.rotation.y))
-    o.rotation.y += diff * k
-    moving.current = p.moving
+    o.rotation.y = turnTowards(o.rotation.y, p.r, dt, motion)
+    movement.current.distance = Math.hypot(o.position.x - x, o.position.z - z)
+    movement.current.speed = peerWalkSpeed(p, performance.now(), movement.current.distance, dt)
   })
-  return <Traveller color={peer.color ?? '#3d6bd1'} objectRef={obj} movingRef={moving} />
+  return <CharacterRig color={peer.color ?? '#3d6bd1'} objectRef={obj} movementRef={movement} action={action} motion={motion} />
 }
 
 /**
@@ -160,123 +149,145 @@ function Peer({ peer, positions, register, spawn }) {
  * into rooms; the camera follows behind, and comes in closer and higher while
  * indoors (the room's roof is lifted off meanwhile).
  */
-function Self({ scene, input, color, onMove, onNear, register, motion, selfPos, roof }) {
+function Self({ scene, input, color, onMove, onNear, register, motion, selfPos, roof, action }) {
   const obj = useRef(null)
-  const moving = useRef(false)
+  const movement = useRef({ distance: 0, speed: 0 })
   const { camera } = useThree()
   const world = useMemo(() => worldOf(scene), [scene])
   const pos = useRef(spawnOf(scene))
+  const simulation = useRef({ pos: pos.current, vx: 0, vz: 0, accumulator: 0 })
+  const orbit = useRef({ yaw: input.current.yaw, pitch: input.current.pitch, distance: input.current.distance, ready: false })
   const nearRef = useRef(null)
   const look = useMemo(() => new THREE.Vector3(), [])
-  const reach = scene.radius + CAMERA_MARGIN
   useEffect(() => { register('self', obj.current); return () => register('self', null) }, [register])
   useFrame((_, rawDt) => {
-    const dt = Math.min(rawDt, 0.05)
+    const dt = Math.min(rawDt, 0.1)
     const o = obj.current
     if (!o) return
-    const keyDir = keyDirection(input.current.keys, input.current.yaw)
-    if (keyDir) input.current.target = null
-    const dir = keyDir ?? towards(pos.current, input.current.target)
-    if (!dir && input.current.target) input.current.target = null
-    moving.current = Boolean(dir)
-    if (dir) {
-      const speed = input.current.keys.run ? RUN_SPEED : WALK_SPEED
-      // Small sub-steps, so a fast frame never skips a wall or a stair.
-      let next = pos.current
-      const n = Math.ceil((speed * dt) / 0.12)
-      for (let k = 0; k < n; k++) next = step(world, next, dir, (speed * dt) / n)
-      if (next.x === pos.current.x && next.z === pos.current.z) input.current.target = null // walked into something: stop
-      pos.current = next
-      o.rotation.y = Math.atan2(dir.x, dir.z)
-    }
+    const previous = pos.current
+    pos.current = simulateWalk(simulation.current, input.current, world, rawDt)
     const p = pos.current
+    const distanceMoved = Math.hypot(p.x - previous.x, p.z - previous.z)
+    const moving = distanceMoved > 0.0001
+    movement.current.distance = distanceMoved; movement.current.speed = moving ? distanceMoved / Math.max(dt, 0.001) : 0
+    if (moving) o.rotation.y = turnTowards(o.rotation.y, Math.atan2(p.x - previous.x, p.z - previous.z), dt, motion)
+    else if (action && performance.now() - action.born < (ACTIVITY_TIMING[action.kind]?.gesture ?? 0) * 1000) {
+      const target = scene.spots.find((s) => s.id === action.spot)
+      if (target) o.rotation.y = turnTowards(o.rotation.y, Math.atan2(target.at[0] - p.x, target.at[1] - p.z), dt, motion)
+    }
     selfPos.current = p
+    input.current.position = p
+    input.current.heading = o.rotation.y
     // Climbing follows the stairs; a drop off a ledge falls quickly rather than jumping.
     const fall = 1 - Math.exp(-dt * 14)
     o.position.set(p.x, p.y >= o.position.y ? p.y : o.position.y + (p.y - o.position.y) * fall, p.z)
-    onMove(p.x, p.z, o.rotation.y, moving.current, p.y)
+    onMove(p.x, p.z, o.rotation.y, moving, p.y, movement.current.speed)
 
     const spot = nearestSpot(p, scene)
     if ((spot?.id ?? null) !== nearRef.current) { nearRef.current = spot?.id ?? null; onNear(spot) }
     const room = roomAt(p, scene)
     roof.current = room?.roof ?? null
+    const environment = input.current.environment ?? (input.current.environment = { distance: 0 })
+    environment.distance += distanceMoved; environment.speed = movement.current.speed
+    environment.indoors = room?.roof ?? null; environment.surface = footSurface(scene, p, room?.roof)
+    if (motion && moving && input.current.travel?.status === 'walking' && !input.current.lookActive && performance.now() > (input.current.lookUntil ?? 0)) {
+      input.current.yaw = turnTowards(input.current.yaw, Math.atan2(-simulation.current.vx, -simulation.current.vz), dt * 0.35)
+    }
 
-    // Third-person camera: behind, above, turned by dragging; eased unless motion is off.
-    // It stays near the grounds, so the town around never gets between it and the visitor.
+    // Ease the orbit and the stair pivot together, retract immediately at walls,
+    // and extend slowly after leaving them. Navigation uses this visible heading.
     const indoors = Boolean(room)
-    const yaw = input.current.yaw
-    const pitch = indoors ? Math.max(input.current.pitch, 0.95) : input.current.pitch
-    const distance = indoors ? Math.min(input.current.distance, 6) : input.current.distance
-    const d = cameraReach(p, Math.sin(yaw) * Math.cos(pitch), Math.cos(yaw) * Math.cos(pitch), distance, reach)
-    const cx = p.x + Math.sin(yaw) * Math.cos(pitch) * d
-    const cz = p.z + Math.cos(yaw) * Math.cos(pitch) * d
-    const cy = o.position.y + Math.max(1.2, 1.2 + Math.sin(pitch) * d)
-    const k = motion ? 1 - Math.exp(-dt * 6) : 1
-    camera.position.x += (cx - camera.position.x) * k
-    camera.position.y += (cy - camera.position.y) * k
-    camera.position.z += (cz - camera.position.z) * k
-    look.set(p.x, o.position.y + 1.1, p.z)
+    const spacious = room && Math.min(room.rect[2] - room.rect[0], room.rect[3] - room.rect[1]) > 12
+    const view = orbit.current, ease = motion ? 1 - Math.exp(-dt * 14) : 1
+    view.yaw = turnTowards(view.yaw, input.current.yaw, dt, motion)
+    view.pitch += (input.current.pitch - view.pitch) * ease
+    input.current.cameraYaw = view.yaw
+    const yaw = view.yaw
+    const pitch = indoors ? Math.max(view.pitch, spacious ? 0.72 : 0.95) : view.pitch
+    const distance = indoors ? Math.min(input.current.distance, spacious ? 11 : 6) : input.current.distance
+    if (!view.ready) { look.set(p.x, o.position.y + 1.15, p.z); view.ready = true }
+    const k = motion ? 1 - Math.exp(-dt * 12) : 1
+    look.x += (p.x - look.x) * k; look.y += (o.position.y + 1.15 - look.y) * k; look.z += (p.z - look.z) * k
+    const boom = cameraBoom(world, look, yaw, pitch, distance)
+    view.distance += (boom.distance - view.distance) * (boom.distance < view.distance ? 1 : ease * 0.55)
+    camera.position.set(look.x + boom.direction.x * view.distance, look.y + boom.direction.y * view.distance, look.z + boom.direction.z * view.distance)
     camera.lookAt(look)
+    input.current.camera = { x: camera.position.x, y: camera.position.y, z: camera.position.z, distance: view.distance }
   })
-  return <Traveller color={color} objectRef={obj} movingRef={moving} />
+  return <CharacterRig color={color} objectRef={obj} movementRef={movement} action={action} motion={motion} />
 }
 
 // ── Effects people trigger ──────────────────────────────────────────────────
 
-function Smoke({ at, born }) {
+let smokeMap
+function softSmokeMap() {
+  if (smokeMap) return smokeMap
+  const canvas = document.createElement('canvas'); canvas.width = canvas.height = 64
+  const context = canvas.getContext('2d'), gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32)
+  gradient.addColorStop(0, 'rgba(255,255,255,.6)'); gradient.addColorStop(0.45, 'rgba(255,255,255,.22)'); gradient.addColorStop(1, 'rgba(255,255,255,0)')
+  context.fillStyle = gradient; context.fillRect(0, 0, 64, 64)
+  smokeMap = new THREE.CanvasTexture(canvas)
+  return smokeMap
+}
+function Smoke({ at, born, motion }) {
   const g = useRef(null)
   useFrame(() => {
     if (!g.current) return
     const t = (performance.now() - born) / 1000
     g.current.children.forEach((puff, i) => {
-      const local = (t * 0.6 + i / 6) % 1
-      puff.position.set(Math.sin(local * 6 + i) * 0.15, 1.2 + local * 2.6, Math.cos(local * 5 + i) * 0.1)
-      puff.scale.setScalar(0.15 + local * 0.5)
-      puff.material.opacity = (1 - local) * 0.45 * Math.min(1, (10 - t) / 2)
+      const local = motion ? (t * 0.3 + i / 6) % 1 : i / 6
+      puff.position.set(motion ? Math.sin(local * 6 + i) * 0.1 : 0, 1.05 + local * 1.6, motion ? Math.cos(local * 5 + i) * 0.06 : 0)
+      puff.scale.setScalar(0.16 + local * 0.4)
+      puff.material.opacity = (1 - local) * 0.65 * Math.max(0, Math.min(1, t * 2, (10 - t) / 2))
     })
   })
-  return <group ref={g} position={at}>{Array.from({ length: 6 }, (_, i) => <mesh key={i}><sphereGeometry args={[0.5, 10, 8]} /><meshStandardMaterial color="#efeae0" transparent opacity={0.4} depthWrite={false} /></mesh>)}</group>
+  return <group ref={g} position={at}>{Array.from({ length: 6 }, (_, i) => <sprite key={i}><spriteMaterial map={softSmokeMap()} color="#d8d4c9" transparent opacity={0.4} depthWrite={false} /></sprite>)}</group>
 }
 
-function FloatingLantern({ at, born, angle, dir = [0, -1], water = 0.2 }) {
+function FloatingLantern({ at, born, angle, dir = [0, -1], water = 0.2, motion }) {
   const g = useRef(null)
   useFrame(() => {
     if (!g.current) return
-    const t = (performance.now() - born) / 1000
-    // Set down on the water just beyond the spot, then drifting away (`dir`), spread a little by `angle`.
+    const elapsed = (performance.now() - born) / 1000
+    const release = motion ? 0.8 : 0.2
+    const t = Math.max(0, elapsed - release)
+    g.current.visible = elapsed >= release
+    // Release from the hands, then drift on the water in the spot's direction.
     const dx = dir[0] + Math.sin(angle) * Math.abs(dir[1]) * 0.6, dz = dir[1] + Math.sin(angle) * Math.abs(dir[0]) * 0.6
-    g.current.position.set(at[0] + dir[0] * 1.6 + dx * t * 0.3, water + Math.sin(t * 2) * 0.03, at[2] + dir[1] * 1.6 + dz * t * 0.3)
+    g.current.position.set(at[0] + dir[0] * 1.6 + (motion ? dx * t * 0.22 : 0), water + (motion ? Math.sin(t * 2) * 0.018 : 0), at[2] + dir[1] * 1.6 + (motion ? dz * t * 0.22 : 0))
     g.current.scale.setScalar(Math.max(0, Math.min(1, (20 - t) / 3)))
   })
   return (
     <group ref={g}>
       <mesh rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[0.3, 8]} /><meshStandardMaterial color={PAL.lotus} side={THREE.DoubleSide} /></mesh>
+      {Array.from({ length: 6 }, (_, i) => <mesh key={i} position={[Math.cos(i * Math.PI / 3) * 0.19, 0.035, Math.sin(i * Math.PI / 3) * 0.19]} rotation={[0, -i * Math.PI / 3, 0]} scale={[0.14, 0.045, 0.08]}><sphereGeometry args={[1, 8, 6]} /><meshStandardMaterial color="#d9a29f" roughness={0.85} /></mesh>)}
       <mesh position={[0, 0.18, 0]}><cylinderGeometry args={[0.12, 0.1, 0.25, 12]} /><meshStandardMaterial color="#ffb347" emissive="#ff8a1e" emissiveIntensity={1.8} transparent opacity={0.95} /></mesh>
     </group>
   )
 }
 
-function Ripples({ at, born }) {
+function Ripples({ at, born, motion }) {
   const g = useRef(null)
   useFrame(() => {
     if (!g.current) return
     const t = (performance.now() - born) / 1000
     g.current.children.forEach((ring, i) => {
       const local = Math.max(0, t - i * 0.35)
-      ring.scale.setScalar(1 + local * 4)
-      ring.material.opacity = Math.max(0, 0.8 - local * 0.4)
+      ring.scale.setScalar(motion ? 1 + local * 1.4 : 1 + i * 0.25)
+      ring.material.opacity = t < i * 0.35 ? 0 : Math.max(0, 0.55 - local * 0.35)
     })
   })
-  return <group ref={g} position={[at[0], at[1] + 1.0, at[2]]}>{[0, 1, 2].map((i) => <mesh key={i} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[0.5, 0.58, 40]} /><meshBasicMaterial color="#e2a93b" transparent side={THREE.DoubleSide} /></mesh>)}</group>
+  return <group ref={g} position={[at[0], at[1] + 0.9, at[2] + 0.36]}>{[0, 1, 2].map((i) => <mesh key={i}><ringGeometry args={[0.5, 0.53, 32]} /><meshBasicMaterial color="#d8bf82" transparent side={THREE.DoubleSide} depthWrite={false} /></mesh>)}</group>
 }
 
-function DragonFire({ at, born }) {
+function DragonFire({ at, born, motion }) {
   const g = useRef(null)
   useFrame(({ clock }) => {
     if (!g.current) return
     const t = (performance.now() - born) / 1000
     g.current.visible = t < 3
-    g.current.scale.set(1 + Math.sin(clock.elapsedTime * 30) * 0.08, 1, 1 + Math.sin(clock.elapsedTime * 27) * 0.08)
+    const fade = Math.max(0, Math.min(1, t * 4, (3 - t) * 3))
+    g.current.scale.set((motion ? 1 + Math.sin(clock.elapsedTime * 9) * 0.06 : 1) * fade, fade, fade)
   })
   return (
     <group ref={g} position={at} rotation={[Math.PI / 2, 0, 0]} scale={2.2}>
@@ -294,7 +305,7 @@ function emojiMap(e) {
   const g = c.getContext('2d'); g.font = '96px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(e, 64, 70)
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; EMOJI.set(e, t); return t
 }
-function RisingEmoji({ emoji, at, born, count = 4 }) {
+function RisingEmoji({ emoji, at, born, count = 3, motion }) {
   const g = useRef(null)
   const map = useMemo(() => emojiMap(emoji), [emoji])
   useFrame(() => {
@@ -302,24 +313,25 @@ function RisingEmoji({ emoji, at, born, count = 4 }) {
     const t = (performance.now() - born) / 1000
     g.current.children.forEach((sp, i) => {
       const local = Math.max(0, t - i * 0.35)
-      sp.position.set(Math.sin(local * 2 + i) * 0.6, 1.6 + local * 0.9, Math.cos(local * 2 + i) * 0.3)
-      sp.material.opacity = Math.max(0, 1 - local / 3)
+      sp.position.set(motion ? Math.sin(local * 2 + i) * 0.3 : i * 0.15, 1.4 + (motion ? local * 0.5 : 0), motion ? Math.cos(local * 2 + i) * 0.2 : 0)
+      sp.material.opacity = t < i * 0.35 ? 0 : Math.max(0, 1 - local / 3)
     })
   })
-  return <group ref={g} position={at}>{Array.from({ length: count }, (_, i) => <sprite key={i} scale={0.6}><spriteMaterial map={map} transparent depthWrite={false} /></sprite>)}</group>
+  return <group ref={g} position={at}>{Array.from({ length: count }, (_, i) => <sprite key={i} scale={0.35}><spriteMaterial map={map} transparent depthWrite={false} /></sprite>)}</group>
 }
 
-function Effect({ effect, scene }) {
+function Effect({ effect, scene, motion }) {
   const spot = scene.spots.find((s) => s.id === effect.spot)
   if (!spot) return null
   const w = spotPosition(spot)
   const at = [w.x, w.y, w.z]
-  if (spot.kind === 'incense') return <Smoke at={at} born={effect.born} />
-  if (spot.kind === 'lantern') return <FloatingLantern at={at} born={effect.born} angle={effect.angle} dir={spot.dir} water={scene.ground === 'water' ? 0.1 : 0.22} />
-  if (spot.kind === 'drum') return <Ripples at={at} born={effect.born} />
-  if (spot.kind === 'fire') return <DragonFire at={scene.fireAt ?? [w.x, w.y + 3, w.z]} born={effect.born} />
-  if (spot.kind === 'flute') return <RisingEmoji emoji="🎵" at={at} born={effect.born} />
-  if (spot.kind === 'food') return <RisingEmoji emoji="🍜" at={at} born={effect.born} count={3} />
+  if (spot.kind === 'incense') return <Smoke at={at} born={effect.born} motion={motion} />
+  if (spot.kind === 'lantern') return <FloatingLantern at={at} born={effect.born} angle={effect.angle} dir={spot.dir} water={scene.ground === 'water' ? 0.1 : 0.22} motion={motion} />
+  if (spot.kind === 'drum') return <Ripples at={at} born={effect.born} motion={motion} />
+  if (spot.kind === 'fire') return <DragonFire at={scene.fireAt ?? [w.x, w.y + 3, w.z]} born={effect.born} motion={motion} />
+  if (spot.kind === 'flute') return <RisingEmoji emoji="🎵" at={at} born={effect.born} motion={motion} />
+  if (spot.kind === 'food') return <RisingEmoji emoji="🍜" at={at} born={effect.born} count={1} motion={motion} />
+  if (spot.kind === 'photo') return <RisingEmoji emoji="📷" at={at} born={effect.born} count={1} motion={motion} />
   return null
 }
 
@@ -327,7 +339,11 @@ function Effect({ effect, scene }) {
 function TagProjector({ objects, tags }) {
   const { camera, size } = useThree()
   const v = useMemo(() => new THREE.Vector3(), [])
-  useFrame(() => {
+  const elapsed = useRef(0)
+  useFrame((_, dt) => {
+    elapsed.current += dt
+    if (elapsed.current < 1 / 30) return
+    elapsed.current = 0
     for (const [key, el] of tags.current) {
       const o = objects.current.get(key)
       if (!o || !el) { if (el) el.style.opacity = '0'; continue }
@@ -342,42 +358,43 @@ function TagProjector({ objects, tags }) {
 }
 
 /** Click on the ground (not a drag) → walk there. */
-function GroundClick({ input, selfPos }) {
+function GroundClick({ input, scene }) {
   const { camera, gl } = useThree()
   useEffect(() => {
     const el = gl.domElement
-    const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3(), ndc = new THREE.Vector2()
-    let down = null
-    const onDown = (e) => { down = { x: e.clientX, y: e.clientY, yaw: input.current.yaw, pitch: input.current.pitch }; el.setPointerCapture?.(e.pointerId) }
-    const onMove = (e) => {
-      if (!down) return
-      input.current.yaw = down.yaw - (e.clientX - down.x) * 0.006
-      input.current.pitch = Math.max(0.12, Math.min(1.2, down.pitch + (e.clientY - down.y) * 0.004))
-    }
-    const onUp = (e) => {
-      if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6) {
+    const ray = new THREE.Raycaster(), ndc = new THREE.Vector2()
+    const gestures = viewGestures(input.current, (e) => {
         const r = el.getBoundingClientRect()
         ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)
         ray.setFromCamera(ndc, camera)
-        plane.constant = -(selfPos.current?.y ?? 0)
-        if (ray.ray.intersectPlane(plane, hit)) input.current.target = { x: hit.x, z: hit.z }
-      }
-      down = null
-    }
-    const onWheel = (e) => { input.current.distance = Math.max(4, Math.min(14, input.current.distance + Math.sign(e.deltaY) * 0.8)); e.preventDefault() }
-    el.addEventListener('pointerdown', onDown); el.addEventListener('pointermove', onMove); el.addEventListener('pointerup', onUp); el.addEventListener('wheel', onWheel, { passive: false })
-    return () => { el.removeEventListener('pointerdown', onDown); el.removeEventListener('pointermove', onMove); el.removeEventListener('pointerup', onUp); el.removeEventListener('wheel', onWheel) }
-  }, [camera, gl, input, selfPos])
+        input.current.target = pickWalkSurface(ray.ray.origin, ray.ray.direction, scene)
+    })
+    const onDown = (e) => { if (gestures.down(e)) { el.setPointerCapture?.(e.pointerId); e.preventDefault() } }
+    const onWheel = (e) => { gestures.wheel(e); e.preventDefault() }
+    const cancel = () => gestures.cancel(), release = (e) => gestures.cancel(e.pointerId), context = (e) => e.preventDefault()
+    el.addEventListener('pointerdown', onDown); el.addEventListener('pointermove', gestures.move); el.addEventListener('pointerup', gestures.up); el.addEventListener('pointercancel', release); el.addEventListener('lostpointercapture', release); el.addEventListener('wheel', onWheel, { passive: false }); el.addEventListener('contextmenu', context)
+    window.addEventListener('blur', cancel)
+    return () => { el.removeEventListener('pointerdown', onDown); el.removeEventListener('pointermove', gestures.move); el.removeEventListener('pointerup', gestures.up); el.removeEventListener('pointercancel', release); el.removeEventListener('lostpointercapture', release); el.removeEventListener('wheel', onWheel); el.removeEventListener('contextmenu', context); window.removeEventListener('blur', cancel) }
+  }, [camera, gl, input, scene])
   return null
 }
 
 /** In development, the renderer's load (draw calls, triangles, frame time) on the canvas element, for profiling. */
-function PerfProbe() {
-  const { gl } = useThree()
-  const acc = useRef({ t: 0, n: 0 })
+function PerfProbe({ selfPos, roof, objects, effects, motion, input }) {
+  const { gl, camera } = useThree()
+  const acc = useRef({ t: 0, n: 0, tags: 0, total: 0 })
   useEffect(() => { gl.info.autoReset = false }, [gl])
   useFrame((_, dt) => {
+    const p = selfPos.current
     const a = acc.current
+    a.total += 1
+    a.tags += dt
+    if (a.tags >= 0.1) {
+      a.tags = 0
+      Object.assign(gl.domElement.dataset, { walkX: p.x.toFixed(3), walkY: p.y.toFixed(3), walkZ: p.z.toFixed(3), room: roof.current ?? '', selfPose: objects.current.get('self')?.userData.pose ?? 'idle', effects: effects.length, motion: motion ? 'on' : 'off', cameraX: camera.position.x.toFixed(3), cameraY: camera.position.y.toFixed(3), cameraZ: camera.position.z.toFixed(3), cameraDistance: Math.hypot(camera.position.x - p.x, camera.position.y - p.y - 1.15, camera.position.z - p.z).toFixed(3), frames: a.total })
+      Object.assign(gl.domElement.dataset, { routeSpot: input.current.guide?.spotId ?? '', routePoints: input.current.guide?.path?.length ?? 0, routeStatus: input.current.guide?.status ?? '' })
+      Object.assign(gl.domElement.dataset, { travelStatus: input.current.travel?.status ?? '', travelMode: input.current.travel?.mode ?? '', tourStop: input.current.travel?.stopIndex ?? 0 })
+    }
     a.t += dt; a.n += 1
     if (a.t > 1) {
       const r = gl.info.render
@@ -389,6 +406,32 @@ function PerfProbe() {
   return null
 }
 
+function FrameBudget({ input, adaptive, onQuality, low }) {
+  const { setFrameloop, gl, clock } = useThree()
+  const samples = useRef({})
+  useEffect(() => {
+    let elapsed = clock.elapsedTime, initialized = false
+    const visibility = () => {
+      if (initialized || document.hidden) resetWalkInput(input.current)
+      initialized = true; samples.current = {}
+      gl.domElement.dataset.rendering = document.hidden ? 'paused' : 'active'
+      if (document.hidden) elapsed = clock.elapsedTime
+      setFrameloop(document.hidden ? 'never' : 'always')
+      if (!document.hidden) clock.elapsedTime = elapsed
+    }
+    document.addEventListener('visibilitychange', visibility)
+    visibility()
+    return () => document.removeEventListener('visibilitychange', visibility)
+  }, [input, setFrameloop, gl, clock])
+  useEffect(() => { gl.domElement.dataset.quality = low ? 'smooth' : 'sharp' }, [gl, low])
+  useFrame((_, dt) => {
+    if (!adaptive || document.hidden) return
+    const next = sampleQuality(samples.current, dt)
+    if (next) onQuality(next === 'smooth')
+  })
+  return null
+}
+
 /**
  * The walkable scene. `input` is a ref the page shares: { keys, yaw, pitch,
  * distance, target }. Tags (name, bubble) are DOM elements the page renders;
@@ -396,47 +439,53 @@ function PerfProbe() {
  */
 // A machine that could not keep up once is started on the light settings next time.
 const LOW_KEY = 'foodtrip.3d.low'
-const startsLow = () => { try { return localStorage.getItem(LOW_KEY) === '1' } catch { return false } }
+const startsLow = () => { try { return localStorage.getItem(LOW_KEY) === '1' || window.matchMedia('(pointer: coarse)').matches || navigator.hardwareConcurrency <= 4 } catch { return false } }
 
-export default function PlaceScene({ landmark, scene, dark, motion, input, selfColor, peers, positions, effects, onMove, onNear, nearSpotId, tagRefs, objectRefs, onCanvas }) {
+function PlaceScene({ landmark, scene, dark: themeDark, period = 'auto', weather = 'clear', quality = 'auto', motion, input, selfColor, selfKey, peers, positions, effects, onMove, onNear, nearSpotId, tagRefs, objectRefs, onCanvas }) {
+  const resolved = resolvePeriod(period, themeDark), dark = resolved === 'night'
   const spawn = useMemo(() => spawnOf(scene), [scene])
   const selfPos = useRef(spawn)
   const roof = useRef(null)
   const register = useMemo(() => (key, obj) => { if (obj) objectRefs.current.set(key, obj); else objectRefs.current.delete(key) }, [objectRefs])
-  const R = scene.radius
   // Light settings when frames drop: native resolution and no sun shadows (the shadow pass draws the scene twice).
-  const [low, setLow] = useState(startsLow)
-  const goLow = () => { setLow(true); try { localStorage.setItem(LOW_KEY, '1') } catch { /* private mode */ } }
-  const goHigh = () => { setLow(false); try { localStorage.removeItem(LOW_KEY) } catch { /* private mode */ } }
+  const [autoLow, setAutoLow] = useState(startsLow)
+  const low = quality === 'smooth' || (quality !== 'sharp' && autoLow)
+  const adapt = (nextLow) => {
+    setAutoLow(nextLow)
+    try { if (nextLow) localStorage.setItem(LOW_KEY, '1'); else localStorage.removeItem(LOW_KEY) } catch { /* private mode */ }
+  }
   return (
-    <Canvas shadows="percentage" dpr={low ? 1 : [1, 1.75]} camera={{ position: [spawn.x, spawn.y + 6, spawn.z + 9], fov: 50, near: 0.1, far: 600 }} gl={{ antialias: true, preserveDrawingBuffer: true }}
-      onCreated={({ gl }) => onCanvas?.(gl.domElement)} aria-label={landmark.name.vi}>
-      <fog attach="fog" args={[dark ? '#16242a' : '#efe6d4', R + 25, R + 140]} />
-      <Sky dark={dark} />
-      <hemisphereLight args={['#fff6e5', dark ? '#1d2a26' : '#8fb5a6', dark ? 0.55 : 0.85]} />
-      <PerformanceMonitor onDecline={goLow} onIncline={goHigh} onFallback={goLow} flipflops={3} />
-      <Sun selfPos={selfPos} dark={dark} low={low} />
+    <Canvas shadows="percentage" dpr={low ? [0.8, 1] : [1, 1.5]} camera={{ position: [spawn.x, spawn.y + 6, spawn.z + 9], fov: 50, near: 0.1, far: 400 }} gl={{ antialias: !startsLow(), preserveDrawingBuffer: false, powerPreference: 'high-performance' }}
+      onCreated={({ gl, scene: rendered, camera }) => onCanvas?.(gl.domElement, () => { gl.render(rendered, camera); return gl.domElement.toDataURL('image/png') })} aria-label={landmark.name.vi}>
+      <WalkAtmosphere period={resolved} weather={weather} scene={scene} selfPos={selfPos} low={low} motion={motion} input={input} />
+      <FrameBudget input={input} adaptive={quality === 'auto'} onQuality={adapt} low={low} />
+      <SurfaceDetailContext.Provider value={!low}>
       <RoofContext.Provider value={roof}>
         <Suspense fallback={null}>
-          <Environment resolution={64} frames={1}>
-            <Lightformer intensity={dark ? 0.6 : 1.2} position={[0, 8, 0]} rotation-x={Math.PI / 2} scale={[20, 20, 1]} color="#fff4dd" />
+          <Environment key={`${resolved}-${weather}`} resolution={64} frames={1} environmentIntensity={weather === 'rain' ? 0.55 : dark ? 0.6 : 0.85}>
+            <Lightformer intensity={dark ? 0.6 : 1.2} position={[0, 8, 0]} rotation-x={Math.PI / 2} scale={[20, 20, 1]} color={resolved === 'sunset' ? '#ffc48a' : weather === 'rain' ? '#b8cbd7' : '#fff4dd'} />
             <Lightformer intensity={0.6} position={[-10, 3, 6]} rotation-y={Math.PI / 2} scale={[10, 4, 1]} color="#ffd9b0" />
           </Environment>
           {/* Everything that stands still, drawn as a few merged meshes; rebuilt when the theme changes. */}
-          <StaticBatch key={`${landmark.id}-${dark}-${motion}`} detail>
+          <StaticBatch key={`${landmark.id}-${dark}-${motion}`} detail={!low}>
             <Surroundings id={landmark.id} scene={scene} dark={dark} motion={motion} />
             <Grounds scene={scene} dark={dark} />
             <Walkable id={landmark.id} dark={dark} motion={motion} />
+            <WalkGarden id={landmark.id} dark={dark} />
           </StaticBatch>
-          {scene.spots.map((s) => <Spot key={s.id} spot={s} near={nearSpotId === s.id} />)}
-          {effects.map((e) => <Effect key={e.id} effect={e} scene={scene} />)}
-          <Self scene={scene} input={input} color={selfColor} onMove={onMove} onNear={onNear} register={register} motion={motion} selfPos={selfPos} roof={roof} />
-          {peers.map((p) => <Peer key={p.key} peer={p} positions={positions} register={register} spawn={spawn} />)}
+          {scene.spots.map((s) => <Spot key={s.id} spot={s} near={nearSpotId === s.id} motion={motion} effects={effects} input={input} />)}
+          <WalkRouteTrail input={input} />
+          {effects.map((e) => <Effect key={e.id} effect={e} scene={scene} motion={motion} />)}
+          <Self scene={scene} input={input} color={selfColor} onMove={onMove} onNear={onNear} register={register} motion={motion} selfPos={selfPos} roof={roof} action={actorActivity(effects, selfKey)} />
+          {peers.map((p) => <Peer key={p.key} peer={p} positions={positions} register={register} spawn={spawn} motion={motion} action={actorActivity(effects, p.key)} />)}
         </Suspense>
       </RoofContext.Provider>
-      <GroundClick input={input} selfPos={selfPos} />
+      </SurfaceDetailContext.Provider>
+      <GroundClick input={input} scene={scene} />
       <TagProjector objects={objectRefs} tags={tagRefs} />
-      {import.meta.env.DEV && <PerfProbe />}
+      {import.meta.env.DEV && <PerfProbe selfPos={selfPos} roof={roof} objects={objectRefs} effects={effects} motion={motion} input={input} />}
     </Canvas>
   )
 }
+
+export default memo(PlaceScene)

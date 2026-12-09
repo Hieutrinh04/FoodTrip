@@ -120,7 +120,7 @@ function batchStatic(root, detail = false) {
     m.color = new THREE.Color(1, 1, 1)
     if (detail && wantsDetail(material)) {
       const weathered = texture('weathered')
-      if (weathered) { worldUvs(merged); m.map = weathered.map; m.bumpMap = weathered.bump; m.bumpScale = 1.1 }
+      if (weathered) { worldUvs(merged); m.map = weathered.map; m.bumpMap = weathered.bump; m.bumpScale = 0.025 }
     }
     else for (const slot of ['map', 'bumpMap']) {
       if (!m[slot]) continue
