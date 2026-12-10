@@ -46,7 +46,48 @@ export function floorAt(f, x, z, pad = 0) {
   if (typeof f.y === 'number') return f.y
   const [x1, z1, x2, z2] = f.rect
   const t = f.along === 'x' ? (x - x1) / (x2 - x1) : (z - z1) / (z2 - z1)
-  return f.y[0] + (f.y[1] - f.y[0]) * Math.min(1, Math.max(0, t))
+  const height = f.y[0] + (f.y[1] - f.y[0]) * Math.min(1, Math.max(0, t))
+  if (!f.steps) return height
+  const low = Math.min(f.y[0], f.y[1]), rise = Math.abs(f.y[1] - f.y[0]) / f.steps
+  return rise ? low + Math.ceil((height - low) / rise - 1e-8) * rise : height
+}
+
+/** Keep surface travel controlled on authored stair ramps, including descent.
+ * Crossing a ramp sideways or walking on a deck keeps the requested speed. */
+export function surfaceSpeed(world, pos, direction, requested) {
+  const length = Math.hypot(direction.x, direction.z)
+  if (!length) return requested
+  for (const floor of world.floors ?? []) {
+    if (!Array.isArray(floor.y)) continue
+    const y = floorAt(floor, pos.x, pos.z)
+    if (y == null || Math.abs(y - pos.y) > 0.08) continue
+    const alongX = floor.along === 'x', span = floor.rect[alongX ? 2 : 3] - floor.rect[alongX ? 0 : 1]
+    if (!span) continue
+    const slope = (floor.y[1] - floor.y[0]) / span * (alongX ? direction.x : direction.z) / length
+    if (Math.abs(slope) < 0.06) continue
+    return Math.min(requested / Math.hypot(1, slope), slope > 0 ? 4.8 : 4.4)
+  }
+  return requested
+}
+
+/** Presentation follows the authored incline rather than stair-height pulses.
+ * Sideways travel keeps the ordinary cadence; diagonals cross fewer treads. */
+export function walkSurfaceMotion(world, from, to, out) {
+  const dx=to.x-from.x,dz=to.z-from.z,distance=Math.hypot(dx,dz)
+  out.rise=distance>.0001?Math.max(-1,Math.min(1,(to.y-from.y)/distance)):0
+  out.strideLength=undefined
+  if(distance<=.0001)return out
+  for(const floor of world.floors){
+    if(!Array.isArray(floor.y))continue
+    const height=floorAt(floor,to.x,to.z)
+    if(height==null || Math.abs(height-to.y)>.01)continue
+    const axis=floor.along==='x'?0:1,span=floor.rect[axis+2]-floor.rect[axis]
+    const along=(axis===0?dx:dz)/distance
+    out.rise=Math.max(-1,Math.min(1,(floor.y[1]-floor.y[0])/span*along))
+    if(floor.steps && Math.abs(along)>.15)out.strideLength=2*span/floor.steps/Math.abs(along)
+    break
+  }
+  return out
 }
 
 /** The blockers of one piece of furniture; turned a quarter, its width and depth swap. */
@@ -86,15 +127,61 @@ export function heightAt(world, x, z, fromY) {
 }
 
 /** Whether a body with its feet at (x, y, z) would overlap a wall, a solid floor above it, or leave the grounds. */
-export function blocked(world, x, z, y = 0) {
-  if (Math.hypot(x, z) > world.radius - BODY_RADIUS) return true
-  for (const w of world.walls) if (inRect(w.rect, x, z, BODY_RADIUS) && y < w.y1 && y + BODY_HEIGHT > w.y0) return true
+export function blocked(world, x, z, y = 0, radius = BODY_RADIUS, height = BODY_HEIGHT) {
+  if (Math.hypot(x, z) > world.radius - radius) return true
+  for (const w of world.walls) if (inRect(w.rect, x, z, radius) && y < w.y1 && y + height > w.y0) return true
   for (const f of world.floors) {
-    if (f.hollow) continue
-    const fy = floorAt(f, x, z, BODY_RADIUS)
-    if (fy != null && fy > y + STEP_UP) return true
+    const fy = floorAt(f, x, z, radius)
+    if (fy == null) continue
+    if (f.hollow) { if (fy > y + STEP_UP && fy < y + height - 1e-6) return true }
+    else if (fy > y + STEP_UP) return true
   }
+  if (world.water && (heightAt(world,x-radius,z,y)==null || heightAt(world,x+radius,z,y)==null || heightAt(world,x,z-radius,y)==null || heightAt(world,x,z+radius,y)==null)) return true
   return false
+}
+
+// Keep support until the body's footprint clears a tall ledge. Dropping at
+// the centre point would put the body inside the ledge's expanded side wall.
+function travelHeight(world, x, z, fromX, fromZ, fromY) {
+  let y = heightAt(world, x, z, fromY)
+  if (y == null || y >= fromY - STEP_UP) return y
+  for (const floor of world.floors) {
+    if (Array.isArray(floor.y)) continue
+    const previous = floorAt(floor, fromX, fromZ, BODY_RADIUS)
+    if (previous == null || Math.abs(previous - fromY) > 1e-6) continue
+    const support = floorAt(floor, x, z, BODY_RADIUS)
+    if (support != null && support <= fromY + 1e-6 && support > y) y = support
+  }
+  return y
+}
+
+// Only refine blocked moves. A tiny first probe avoids repeated searches
+// while someone holds a key or joystick against the same wall.
+function contactFraction(world, x, z, y, dx, dz) {
+  const length = Math.hypot(dx, dz)
+  if (length <= 0.0005) return 0
+  // Stair seams keep their existing discrete traversal rules; only a wall
+  // contact needs this refinement, so route planning stays deterministic.
+  const endY = travelHeight(world, x + dx, z + dz, x, z, y)
+  if (endY == null) return 0
+  let hitsWall = false
+  for (const wall of world.walls) {
+    if (inRect(wall.rect, x + dx, z + dz, BODY_RADIUS) && endY < wall.y1 && endY + BODY_HEIGHT > wall.y0) { hitsWall = true; break }
+  }
+  if (!hitsWall) return 0
+  let low = 0, high = 1
+  const probe = 0.0005 / length
+  const px = x + dx * probe, pz = z + dz * probe
+  const py = travelHeight(world, px, pz, x, z, y)
+  if (py == null || blocked(world, px, pz, py)) return 0
+  low = probe
+  for (let i = 0; i < 8 && (high - low) * length > 0.0005; i++) {
+    const mid = (low + high) / 2, nx = x + dx * mid, nz = z + dz * mid
+    const ny = travelHeight(world, nx, nz, x, z, y)
+    if (ny != null && !blocked(world, nx, nz, ny)) low = mid
+    else high = mid
+  }
+  return low
 }
 
 /**
@@ -104,13 +191,32 @@ export function blocked(world, x, z, y = 0) {
 export function step(world, pos, dir, distance) {
   const len = Math.hypot(dir.x, dir.z)
   if (!len || !distance) return pos
-  const dx = (dir.x / len) * distance, dz = (dir.z / len) * distance
+  // A bounded sweep also protects callers outside the fixed-step controller.
+  const count = Math.min(128, Math.ceil(Math.abs(distance) / 0.12))
+  const amount = Math.min(Math.abs(distance), count * 0.12) * Math.sign(distance)
+  const dx = (dir.x / len) * amount / count, dz = (dir.z / len) * amount / count
   let { x, y, z } = pos
-  const tx = heightAt(world, x + dx, z, y)
-  if (tx != null && !blocked(world, x + dx, z, tx)) { x += dx; y = tx }
-  const tz = heightAt(world, x, z + dz, y)
-  if (tz != null && !blocked(world, x, z + dz, tz)) { z += dz; y = tz }
-  return { x, y, z }
+  for (let i = 0; i < count; i++) {
+    const beforeX = x, beforeZ = z
+    {
+      const tx = travelHeight(world, x + dx, z, x, z, y)
+      if (tx != null && !blocked(world, x + dx, z, tx)) { x += dx; y = tx }
+      else {
+        const move = dx * contactFraction(world, x, z, y, dx, 0)
+        if (move) { y = travelHeight(world, x + move, z, x, z, y); x += move }
+      }
+    }
+    {
+      const tz = travelHeight(world, x, z + dz, x, z, y)
+      if (tz != null && !blocked(world, x, z + dz, tz)) { z += dz; y = tz }
+      else {
+        const move = dz * contactFraction(world, x, z, y, 0, dz)
+        if (move) { y = travelHeight(world, x, z + move, x, z, y); z += move }
+      }
+    }
+    if (beforeX === x && beforeZ === z) break
+  }
+  return x === pos.x && z === pos.z && y === pos.y ? pos : { x, y, z }
 }
 
 /** Where a visitor first stands. */

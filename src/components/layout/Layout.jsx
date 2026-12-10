@@ -56,7 +56,7 @@ export default function Layout() {
       {authError && <div role="alert" className="border-b border-line bg-paper-2 px-5 py-3 text-center text-sm">Chưa kiểm tra được phiên đăng nhập. / Could not check your session. <button className="underline" onClick={() => window.location.reload()}>Tải lại / Retry</button></div>}
       <motion.main
         id="main-content"
-        key={location.pathname}
+        key={isWalk ? 'walk-session' : location.pathname}
         ref={mainRef}
         tabIndex={-1}
         initial="initial"

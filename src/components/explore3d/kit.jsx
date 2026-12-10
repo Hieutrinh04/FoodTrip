@@ -2,7 +2,12 @@
 import { useContext, useMemo } from 'react'
 import * as THREE from 'three'
 import { roofGeometry } from '../../lib/landmarkGeometry.js'
-import { SurfaceDetailContext } from './SurfaceDetailContext.js'
+import { SceneryDetailContext, SurfaceDetailContext } from './SurfaceDetailContext.js'
+import { foliageCrownGeometry, lotusPetalsGeometry, roofEdgingGeometry } from '../../lib/walkSceneryGeometry.js'
+import { sceneAssets } from '../../lib/sceneAssets.js'
+import { warmSceneImages } from '../../lib/warmSceneImages.js'
+import { WALK_BLOCK, WALK_COLUMN, WALK_COLUMN_BASE } from '../../lib/walkPrimitiveGeometry.js'
+import { paintSink } from '../../lib/paintSink.js'
 
 /*
  * The parts the landmark models are built from: textures painted in code
@@ -19,6 +24,9 @@ export const PAL = {
 }
 
 const PALM_FROND = new THREE.PlaneGeometry(0.34, 0.09, 12, 2)
+const TREE_CROWN = foliageCrownGeometry()
+const TREE_CROWN_LIGHT = foliageCrownGeometry(1)
+const LOTUS_PETALS = lotusPetalsGeometry()
 {
   const p = PALM_FROND.attributes.position
   for (let i = 0; i < p.count; i++) {
@@ -45,15 +53,28 @@ function rng(seed) {
  * Paints a colour map and, on a second canvas, its relief (light = raised),
  * used as a bump map: mortar sinks, tiles round over, wood grain ripples.
  */
-function paint(w, h, seed, draw) {
+function paint(w, h, seed, draw, relief = true, colorImage = null) {
   if (typeof document === 'undefined') return null
-  const [c, g] = canvas2d(w, h), [bc, b] = canvas2d(w, h)
-  b.fillStyle = '#808080'; b.fillRect(0, 0, w, h)
-  draw(g, b, w, h, rng(seed))
-  const map = new THREE.CanvasTexture(c), bump = new THREE.CanvasTexture(bc)
+  let bump = null
+  if (!colorImage || relief) {
+    const [c, g] = colorImage ? [null, paintSink()] : canvas2d(w, h)
+    const [bc, b] = relief ? canvas2d(w, h) : [null, paintSink()]
+    b.fillStyle = '#808080'; b.fillRect(0, 0, w, h)
+    draw(g, b, w, h, rng(seed))
+    colorImage ??= c
+    if (relief) bump = new THREE.CanvasTexture(bc)
+  }
+  const map = new THREE.CanvasTexture(colorImage)
   map.colorSpace = THREE.SRGBColorSpace
-  for (const t of [map, bump]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8 }
-  return { map, bump }
+  const configure = (t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t }
+  configure(map); if (bump) configure(bump)
+  return { map, get bump() {
+    if (!bump) {
+      const full = paint(w, h, seed, draw, true, colorImage)
+      bump = full.bump; full.map.dispose()
+    }
+    return bump
+  }, dispose() { map.dispose(); bump?.dispose() } }
 }
 
 /** Speckles of grime, lichen or wear over a whole texture. */
@@ -83,9 +104,9 @@ const PAINTERS = {
       const x = col * tw, y = row * th, v = r()
       const base = glaze === 'green' ? [53 + v * 22, 105 + v * 24, 80 + v * 18] : glaze ? [226 + v * 20, 168 + v * 30, 50 + v * 25] : [150 + v * 45, 62 + v * 22, 38 + v * 14]
       const grad = g.createLinearGradient(x, 0, x + tw, 0)
-      grad.addColorStop(0, `rgb(${base.map((c) => c * 0.55).join(',')})`)
-      grad.addColorStop(0.45, `rgb(${base.map((c) => Math.min(255, c * 1.12)).join(',')})`)
-      grad.addColorStop(1, `rgb(${base.map((c) => c * 0.6).join(',')})`)
+      grad.addColorStop(0, `rgb(${base.map((c) => c * 0.72).join(',')})`)
+      grad.addColorStop(0.45, `rgb(${base.map((c) => Math.min(255, c * 1.05)).join(',')})`)
+      grad.addColorStop(1, `rgb(${base.map((c) => c * 0.78).join(',')})`)
       g.fillStyle = grad; g.fillRect(x + 0.5, y, tw - 1, th - 1.5)
       const bg = b.createLinearGradient(x, 0, x + tw, 0)
       bg.addColorStop(0, '#303030'); bg.addColorStop(0.5, '#e0e0e0'); bg.addColorStop(1, '#303030')
@@ -258,25 +279,27 @@ const BUMP = { tiles: 0.018, goldTiles: 0.012, greenTiles: 0.012, brick: 0.022, 
 
 const TEXTURES = new Map()
 /** A cached painted texture and its relief: 'tiles' | 'goldTiles' | 'brick' | 'stone' | 'wood' | 'plaster'. */
-export function texture(kind) {
+export function texture(kind, relief = true) {
   if (TEXTURES.has(kind)) return TEXTURES.get(kind)
   const painter = PAINTERS[kind]
   const size = kind === 'wood' ? [256, 512] : [512, 512]
-  const t = painter ? paint(size[0], size[1], kind.length * 7919, painter) : null
+  const cached = painter ? warmSceneImages.take(`surface:${kind}`) : null
+  const t = painter ? paint(size[0], size[1], kind.length * 7919, painter, relief, cached?.[0] ?? null) : null
   TEXTURES.set(kind, t)
   return t
 }
 
 const REPEATS = new Map()
 /** The texture repeated `rx` × `ry` times; one shared copy per repeat, so parts painted alike can be merged into one draw. */
-function repeated(kind, rx, ry) {
+function repeated(kind, rx, ry, detail) {
   const key = `${kind}|${rx.toFixed(2)}|${ry.toFixed(2)}`
   if (!REPEATS.has(key)) {
-    const t = texture(kind)
+    const t = texture(kind, detail)
     if (!t) return null
-    const map = t.map.clone(), bump = t.bump.clone()
-    for (const x of [map, bump]) { x.repeat.set(rx, ry); x.needsUpdate = true }
-    REPEATS.set(key, { map, bump })
+    const repeat = (original) => { const copy = original.clone(); copy.repeat.set(rx, ry); copy.needsUpdate = true; return copy }
+    const map = repeat(t.map)
+    let bump = null
+    REPEATS.set(key, { map, get bump() { return bump ??= repeat(t.bump) }, dispose() { map.dispose(); bump?.dispose() } })
   }
   return REPEATS.get(key)
 }
@@ -284,15 +307,20 @@ function repeated(kind, rx, ry) {
 /** A material with a painted texture repeated `rx` × `ry` times, with its relief. */
 export function Painted({ kind, rx = 1, ry = 1, color = '#ffffff', ...rest }) {
   const detail = useContext(SurfaceDetailContext)
-  const t = repeated(kind, rx, ry)
+  const t = repeated(kind, rx, ry, detail)
   return <meshStandardMaterial map={t?.map ?? null} bumpMap={detail ? t?.bump ?? null : null} bumpScale={detail ? BUMP[kind] ?? 0.015 : 0} color={color} roughness={ROUGHNESS[kind] ?? 0.8} {...rest} />
 }
+
+sceneAssets.register(() => {
+  for (const t of REPEATS.values()) t.dispose()
+  for (const [kind, t] of TEXTURES) if (t) { warmSceneImages.put(`surface:${kind}`, [t.map.image], 'surface'); t.dispose() }
+  REPEATS.clear(); TEXTURES.clear()
+})
 
 /** A box standing on `at` (its base, not its centre). */
 export function Block({ size, at = [0, 0, 0], color, tex, rx, ry, rotation }) {
   return (
-    <mesh position={[at[0], at[1] + size[1] / 2, at[2]]} rotation={rotation} castShadow receiveShadow>
-      <boxGeometry args={size} />
+    <mesh geometry={WALK_BLOCK} scale={size} position={[at[0], at[1] + size[1] / 2, at[2]]} rotation={rotation} castShadow receiveShadow>
       {tex ? <Painted kind={tex} rx={rx} ry={ry} color={color} /> : <meshStandardMaterial color={color} roughness={0.75} />}
     </mesh>
   )
@@ -305,12 +333,14 @@ export function Block({ size, at = [0, 0, 0], color, tex, rx, ry, rotation }) {
  */
 export function CurvedRoof({ width, depth, height, lift = height * 0.35, gable = false, at = [0, 0, 0], tex = 'tiles', color = '#ffffff', ridge = true, ridgeColor = PAL.tileDark }) {
   const geometry = useMemo(() => roofGeometry({ width, depth, height, lift, gable }), [width, depth, height, lift, gable])
+  const edging = useMemo(() => roofEdgingGeometry({ width, depth, height, lift, gable }), [width, depth, height, lift, gable])
   return (
     <group position={at}>
       <mesh geometry={geometry} castShadow receiveShadow>
-        <Painted attach="material-0" kind={tex} rx={Math.max(0.5, width * 0.8)} ry={Math.max(0.5, depth * 0.8)} color={color} />
+        <Painted attach="material-0" kind={tex} rx={Math.max(0.5, width / 4)} ry={Math.max(0.5, depth / 4)} color={color} />
         <meshStandardMaterial attach="material-1" color={ridgeColor} roughness={0.86} />
       </mesh>
+      <mesh geometry={edging} castShadow receiveShadow><meshStandardMaterial color={tex === 'wood' ? '#514335' : ridgeColor} roughness={0.78} /></mesh>
       {ridge && gable && <Block size={[width * 0.86, height * 0.1, height * 0.1]} at={[0, height * 0.98, 0]} color={ridgeColor} />}
       {ridge && gable && [-1, 1].map((s) => (
         <mesh key={s} position={[s * width * 0.43, height * 1.12, 0]} rotation={[0, 0, s * -0.6]} castShadow>
@@ -326,8 +356,8 @@ export function CurvedRoof({ width, depth, height, lift = height * 0.35, gable =
 export function Column({ at, height, radius = 0.025, color = PAL.lacquer }) {
   return (
     <group position={at}>
-      <mesh position={[0, height / 2, 0]} castShadow><cylinderGeometry args={[radius, radius * 1.1, height, 10]} /><meshStandardMaterial color={color} roughness={0.55} /></mesh>
-      <mesh position={[0, 0.01, 0]}><cylinderGeometry args={[radius * 1.7, radius * 1.8, 0.02, 10]} /><meshStandardMaterial color={PAL.stone} /></mesh>
+      <mesh geometry={WALK_COLUMN} scale={[radius, height, radius]} position={[0, height / 2, 0]} castShadow><meshStandardMaterial color={color} roughness={0.55} /></mesh>
+      <mesh geometry={WALK_COLUMN_BASE} scale={[radius, 0.02, radius]} position={[0, 0.01, 0]}><meshStandardMaterial color={PAL.stone} /></mesh>
     </group>
   )
 }
@@ -338,17 +368,18 @@ export function Railing({ from, to, y = 0, height = 0.08, color = PAL.woodRed, p
   const len = Math.hypot(dx, dz), angle = Math.atan2(dz, dx)
   return (
     <group position={[from[0], y, from[1]]} rotation={[0, -angle, 0]}>
-      <mesh position={[len / 2, height, 0]}><boxGeometry args={[len, 0.012, 0.012]} /><meshStandardMaterial color={color} /></mesh>
-      {Array.from({ length: posts + 1 }, (_, i) => <mesh key={i} position={[(len * i) / posts, height / 2, 0]}><boxGeometry args={[0.012, height, 0.012]} /><meshStandardMaterial color={color} /></mesh>)}
+      <mesh geometry={WALK_BLOCK} scale={[len, 0.012, 0.012]} position={[len / 2, height, 0]}><meshStandardMaterial color={color} /></mesh>
+      {Array.from({ length: posts + 1 }, (_, i) => <mesh key={i} geometry={WALK_BLOCK} scale={[0.012, height, 0.012]} position={[(len * i) / posts, height / 2, 0]}><meshStandardMaterial color={color} /></mesh>)}
     </group>
   )
 }
 
 /** A red hanging lantern with a gold cap and tassel. */
 export function Lantern({ at, size = 0.05, color = PAL.lantern, glow = 0.6 }) {
+  const detail = useContext(SceneryDetailContext)
   return (
     <group position={at}>
-      <mesh><sphereGeometry args={[size, 14, 12]} /><meshStandardMaterial color={color} emissive={color} emissiveIntensity={glow} roughness={0.6} /></mesh>
+      <mesh><sphereGeometry args={[size, detail ? 14 : 8, detail ? 12 : 6]} /><meshStandardMaterial color={color} emissive={color} emissiveIntensity={glow} roughness={0.6} /></mesh>
       {[-1, 1].map((s) => <mesh key={s} position={[0, s * size * 0.95, 0]}><cylinderGeometry args={[size * 0.45, size * 0.45, size * 0.18, 10]} /><meshStandardMaterial color={PAL.gold} /></mesh>)}
       <mesh position={[0, -size * 1.45, 0]}><cylinderGeometry args={[size * 0.08, size * 0.02, size * 0.6, 6]} /><meshStandardMaterial color={PAL.gold} /></mesh>
     </group>
@@ -357,6 +388,7 @@ export function Lantern({ at, size = 0.05, color = PAL.lantern, glow = 0.6 }) {
 
 /** A tree: 'round' (crown of balls), 'pine', 'palm' or 'bamboo'. */
 export function Tree({ at, kind = 'round', size = 1, rotation = 0 }) {
+  const detail = useContext(SceneryDetailContext)
   if (kind === 'palm') {
     return (
       <group position={at} scale={size} rotation={[0, rotation, 0]}>
@@ -391,9 +423,10 @@ export function Tree({ at, kind = 'round', size = 1, rotation = 0 }) {
   }
   return (
     <group position={at} scale={size} rotation={[0, rotation, 0]}>
-      <mesh position={[0, 0.08, 0]} castShadow><cylinderGeometry args={[0.018, 0.026, 0.16, 6]} /><meshStandardMaterial color={PAL.trunk} /></mesh>
+      <mesh position={[0, 0.1, 0]} castShadow><cylinderGeometry args={[0.014, 0.026, 0.2, 8]} /><meshStandardMaterial color={PAL.trunk} roughness={1} /></mesh>
+      {[-1, 1].map((s) => <mesh key={s} position={[s * 0.025, 0.175, s * 0.01]} rotation={[0, s * 0.4, s * -0.6]} castShadow><cylinderGeometry args={[0.006, 0.012, 0.1, 6]} /><meshStandardMaterial color={PAL.trunk} roughness={1} /></mesh>)}
       {[[0, 0.22, 0, 0.1], [0.06, 0.19, 0.03, 0.07], [-0.05, 0.2, -0.03, 0.075], [0.01, 0.28, -0.02, 0.07]].map(([x, y, z, r], i) => (
-        <mesh key={i} position={[x, y, z]} scale={[1.15, 0.85, 1]} castShadow><icosahedronGeometry args={[r, 2]} /><meshStandardMaterial color={i % 2 ? '#66834b' : '#425f38'} roughness={0.95} /></mesh>
+        <mesh key={i} geometry={detail ? TREE_CROWN : TREE_CROWN_LIGHT} position={[x, y, z]} rotation={[i * 0.4, i * 1.7, 0]} scale={[r * 1.15, r * 0.9, r]} castShadow><meshStandardMaterial color={i % 2 ? '#667c49' : '#435d3b'} roughness={0.98} /></mesh>
       ))}
     </group>
   )
@@ -404,7 +437,10 @@ export function Lotus({ at, flower = false, scale = 1 }) {
   return (
     <group position={at} scale={scale}>
       <mesh rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[0.05, 12, 0.3, Math.PI * 1.85]} /><meshStandardMaterial color={PAL.leaf} side={THREE.DoubleSide} /></mesh>
-      {flower && <mesh position={[0.01, 0.03, 0]}><coneGeometry args={[0.022, 0.05, 6]} /><meshStandardMaterial color={PAL.lotus} flatShading /></mesh>}
+      {flower && <group position={[0.01, 0.012, 0]}>
+        <mesh geometry={LOTUS_PETALS}><meshStandardMaterial color="#dca2b6" side={THREE.DoubleSide} roughness={0.85} /></mesh>
+        <mesh position={[0, 0.009, 0]}><sphereGeometry args={[0.007, 8, 6]} /><meshStandardMaterial color="#d8b65d" roughness={0.9} /></mesh>
+      </group>}
     </group>
   )
 }

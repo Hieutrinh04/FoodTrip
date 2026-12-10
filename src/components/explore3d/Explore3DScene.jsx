@@ -7,6 +7,7 @@ import { ISLANDS, LANDMARKS, VIETNAM_OUTLINE } from '../../data/landmarks.js'
 import { project } from '../../lib/geo3d.js'
 import { mountainGeometry } from '../../lib/landmarkGeometry.js'
 import { ArrowClockwise, ArrowCounterClockwise, House, Minus, Plus } from '@phosphor-icons/react'
+import { useSceneAssets } from './useSceneAssets.js'
 
 // Where each landmark's miniature stands: its real spot, moved by `display`, on a raised plinth.
 const PLINTH_Y = 0.55
@@ -323,6 +324,7 @@ function LabelProjector({ items, refs }) {
  * whichever is chosen. Labels are HTML, so they stay sharp and readable.
  */
 export default function Explore3DScene({ selectedId, onSelect, dark, motion, lang, onError, lanterns = [], explorers = [], selfKey = null, reactions = [] }) {
+  useSceneAssets()
   const colors = palette(dark)
   const [hovered, setHovered] = useState(null)
   const controls = useRef(null)

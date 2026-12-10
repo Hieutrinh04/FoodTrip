@@ -6,8 +6,12 @@ import { Karst, Sign } from './LandmarkModel.jsx'
 import { Ball, Box, Cyl, DYNAMIC, Decor, Person, Water, glowMat, mat } from './parts.jsx'
 import { RoofContext } from './roofs.js'
 import StaticBatch from './StaticBatch.jsx'
-import { ChamRelief, DragonHead, TimberScreen } from './ArchitecturalDetails.jsx'
+import { ChamRelief, DoorSurround, DragonHead, TimberScreen } from './ArchitecturalDetails.jsx'
 import { FloorMat, FlowerVase, TimberFrame, Vessel, WallLamp } from './RoomFurnishings.jsx'
+import { SurfaceDetailContext } from './SurfaceDetailContext.js'
+import { SCENES } from '../../data/landmarks.js'
+
+const stairCount = (id, axis, low, high) => SCENES[id].floors.find(f => f.steps && (f.along ?? 'z') === axis && f.rect[axis === 'x' ? 0 : 1] === low && f.rect[axis === 'x' ? 2 : 3] === high).steps
 
 /*
  * The landmarks at about life size, built to be walked into: one unit is
@@ -19,11 +23,12 @@ import { FloorMat, FlowerVase, TimberFrame, Vessel, WallLamp } from './RoomFurni
 
 /** Hidden while the visitor is in a room under any of `names`. */
 function Roof({ names, children }) {
+  const detail = useContext(SurfaceDetailContext)
   const lifted = useContext(RoofContext)
   const g = useRef(null)
   useFrame(() => { if (g.current) g.current.visible = !names.includes(lifted.current) })
   // Its own batch, so lifting it off hides its merged meshes with it.
-  return <group ref={g} userData={{ batch: true }}><StaticBatch detail>{children}</StaticBatch></group>
+  return <group ref={g} userData={{ batch: true }}><StaticBatch detail={detail}>{children}</StaticBatch></group>
 }
 
 /** A railing from `from` to `to` (x, z) at height `y`: posts and a top bar. */
@@ -139,12 +144,13 @@ function OnePillarPagoda({ dark }) {
       <Rail from={[-2.42, 2.42]} to={[-0.95, 2.42]} y={3.4} color={PAL.woodRed} />
       <Rail from={[0.95, 2.42]} to={[2.42, 2.42]} y={3.4} color={PAL.woodRed} />
       {/* The brick stairs from the pond's edge. */}
-      <Steps x1={-0.9} x2={0.9} z1={9} z2={2.5} y1={0} y2={3.4} n={17} tex="brick" color="#d08a6a" />
+      <Steps x1={-0.9} x2={0.9} z1={9} z2={2.5} y1={0} y2={3.4} n={stairCount('chua-mot-cot','z',2.5,9)} tex="brick" color="#d08a6a" />
       {[-1, 1].map((s) => <Slope key={s} x1={s - 0.1} x2={s + 0.1} z1={9} z2={2.5} y1={0.8} y2={4.3} thick={0.8} color="#b05a3a" />)}
       {/* The shrine: lacquered walls, a door to the front, the Bodhisattva inside. */}
       {[[0, -1.425, 3, 0.15], [-1.425, 0, 0.15, 3], [1.425, 0, 0.15, 3]].map(([x, z, w, d], i) => <Block key={i} size={[w, 2.4, d]} at={[x, 3.4, z]} tex="wood" rx={2} ry={2} color="#c8553a" />)}
       {[-1, 1].map((s) => <Block key={s} size={[0.95, 2.4, 0.15]} at={[s * 1.025, 3.4, 1.425]} tex="wood" rx={1} ry={2} color="#c8553a" />)}
       <Block size={[1.1, 0.7, 0.15]} at={[0, 5.1, 1.425]} tex="wood" color="#c8553a" />
+      <DoorSurround at={[0, 3.4, 1.52]} width={1.1} height={1.7} color="#703b28" />
       {[-1, 1].map((s) => <TimberScreen key={s} at={[s * 1.025, 4.65, 1.515]} width={0.7} height={1.35} color="#522e20" />)}
       {[-1, 1].flatMap((sx) => [-1, 1].map((sz) => <Cyl key={`${sx}${sz}`} at={[sx * 2.36, 3.4, sz * 2.36]} r={0.12} h={2.5} color={PAL.lacquer} />))}
       <Sign text="LIÊN HOA ĐÀI" at={[0, 5.55, 1.51]} width={1.3} height={0.32} bg="#2b1a10" fg="#f2c85c" />
@@ -187,7 +193,7 @@ function MeridianGate({ dark }) {
       {tunnels.map(([a, b]) => <Box key={a} at={[(a + b) / 2, 0.01, -2]} size={[b - a, 0.02, 8]} color="#b9b1a0" />)}
       {/* Stairs up, inside the citadel. */}
       {[[8, 10.5], [-10.5, -8]].map(([a, b]) => <group key={a}>
-        <Steps x1={a} x2={b} z1={-14} z2={-6} y1={0} y2={4.2} n={14} color="#c9c1ad" />
+        <Steps x1={a} x2={b} z1={-14} z2={-6} y1={0} y2={4.2} n={stairCount('ngo-mon-hue','z',-14,-6)} color="#c9c1ad" />
         <Slope x1={a - 0.3} x2={a} z1={-14} z2={-6} y1={0.9} y2={5.1} thick={0.9} color={stone} />
         <Slope x1={b} x2={b + 0.3} z1={-14} z2={-6} y1={0.9} y2={5.1} thick={0.9} color={stone} />
       </group>)}
@@ -285,8 +291,8 @@ function JapaneseBridge({ dark }) {
       <Block size={[14, 0.22, 3.6]} at={[0, 1.18, 0]} tex="wood" rx={8} ry={1} />
       <Block size={[4.4, 0.22, 3]} at={[0, 1.18, 3.3]} tex="wood" rx={3} ry={1} />
       {[-1.2, 1.2].map((x) => <Cyl key={x} at={[x, -0.2, 4.3]} r={0.22} h={1.4} color="#6b4a2e" />)}
-      <Steps x1={-10} x2={-7} z1={-1.8} z2={1.8} y1={0} y2={1.4} n={5} alongX color="#cfc4b0" />
-      <Steps x1={10} x2={7} z1={-1.8} z2={1.8} y1={0} y2={1.4} n={5} alongX color="#cfc4b0" />
+      <Steps x1={-10} x2={-7} z1={-1.8} z2={1.8} y1={0} y2={1.4} n={stairCount('chua-cau','x',-10,-7)} alongX color="#cfc4b0" />
+      <Steps x1={10} x2={7} z1={-1.8} z2={1.8} y1={0} y2={1.4} n={stairCount('chua-cau','x',7,10)} alongX color="#cfc4b0" />
       {/* Columns, railings, the temple's walls. */}
       {[-6.6, -4.4, -2.2, 0, 2.2, 4.4, 6.6].flatMap((x) => [-1.72, 1.72].map((z) => <Cyl key={`${x}${z}`} at={[x, 1.4, z]} r={0.13} h={2.7} color={PAL.lacquer} />))}
       <Rail from={[-7, -1.72]} to={[7, -1.72]} y={1.4} h={0.75} color={PAL.wood} />
@@ -347,7 +353,7 @@ function Ponagar({ dark }) {
       {/* The hill, its long stairs, and the pillar hall at its foot. */}
       <Block size={[28, 3, 19]} at={[0, 0, -6.5]} tex="stone" rx={10} ry={1.2} color="#a8977e" />
       <Box at={[0, 3, -6.5]} size={[27.8, 0.03, 18.8]} color={dark ? '#2f4a32' : '#8fae6a'} />
-      <Steps x1={-2.5} x2={2.5} z1={10} z2={3} y1={0} y2={3} n={12} tex="brick" color="#cf8a68" />
+      <Steps x1={-2.5} x2={2.5} z1={10} z2={3} y1={0} y2={3} n={stairCount('thap-ba-ponagar','z',3,10)} tex="brick" color="#cf8a68" />
       {[-1, 1].map((s) => <Slope key={s} x1={s * 2.65 - 0.15} x2={s * 2.65 + 0.15} z1={10} z2={3} y1={0.8} y2={3.8} thick={0.8} color={PAL.brickDark} />)}
       {[-3.4, 3.4].flatMap((x) => [12, 14.5, 17, 19.5].map((z) => <group key={`${x}${z}`} position={[x, 0, z]}><Decor kind="pillar" /></group>))}
       {/* The Main Tower, walked into: the goddess Thiên Y A Na sits inside. */}
@@ -393,11 +399,20 @@ function StallBlock({ rect, i }) {
     <group position={[cx, 0, cz]}>
       <Block size={[w, 0.9, d]} tex="wood" rx={2} ry={0.5} color="#c4a789" />
       <Block at={[0, 0.9, 0]} size={[w + 0.1, 0.06, d + 0.1]} tex="wood" rx={2} ry={1} />
-      {kind === 0 && Array.from({ length: 8 }, (_, k) => <Box key={k} at={[-w / 2 + 0.4 + (k % 4) * (w - 0.8) / 3, 0.96, k < 4 ? -d / 4 : d / 4]} size={[0.6, 0.35 + (k % 3) * 0.12, 0.5]} color={GOODS[(k + i) % GOODS.length]} />)}
+      {kind === 0 && Array.from({ length: 8 }, (_, k) => <group key={k} position={[-w / 2 + 0.4 + (k % 4) * (w - 0.8) / 3, 0.96, k < 4 ? -d / 4 : d / 4]}>
+        {[0, 1, 2].map((layer) => <Block key={layer} at={[layer % 2 * 0.025, layer * 0.11, 0]} size={[0.6 - layer * 0.025, 0.1, 0.5]} tex="woven" rx={0.5} ry={0.5} color={GOODS[(k + i + layer) % GOODS.length]} />)}
+      </group>)}
+      {kind === 1 && [-1, 1].map((s) => <group key={s} position={[0, 0.96, s * d / 4]}>
+        <Block at={[0, 0, 0]} size={[w - 0.3, 0.045, 0.65]} tex="wood" color="#ad9470" />
+        {[-1, 1].map((side) => <Block key={side} at={[0, 0.04, side * 0.3]} size={[w - 0.3, 0.11, 0.045]} tex="wood" color="#c7ad82" />)}
+      </group>)}
       {kind === 1 && Array.from({ length: 12 }, (_, k) => <Ball key={k} at={[-w / 2 + 0.45 + (k % 6) * (w - 0.9) / 5, 1.08, k < 6 ? -d / 4 : d / 4]} r={0.2} color={['#e86a2a', '#7fb04e', '#f2b705', '#b8372a'][(k + i) % 4]} />)}
-      {kind === 2 && Array.from({ length: 6 }, (_, k) => <Cyl key={k} at={[-w / 2 + 0.6 + (k % 3) * (w - 1.2) / 2, 0.96, k < 3 ? -d / 4 : d / 4]} r={0.32} h={0.55} color={['#d9c9a3', '#b88a4a', '#8a6a4a'][k % 3]} />)}
+      {kind === 2 && Array.from({ length: 6 }, (_, k) => <group key={k} position={[-w / 2 + 0.6 + (k % 3) * (w - 1.2) / 2, 0.96, k < 3 ? -d / 4 : d / 4]}>
+        <Vessel basket scale={1.25} color="#c7b48d" />
+        <mesh position={[0, 0.37, 0]} scale={[0.285, 0.075, 0.285]}><sphereGeometry args={[1, 12, 8]} /><meshStandardMaterial color={['#b6a575', '#a35f35', '#647648'][k % 3]} roughness={1} /></mesh>
+      </group>)}
       {kind === 0 && [-0.7, 0.7].map((x) => <group key={x}>
-        {[0, 1, 2].map((layer) => <Block key={layer} at={[x, 1.35 + layer * 0.09, -d * 0.1]} size={[0.6, 0.08, 0.45]} tex="woven" color={GOODS[(i + layer + 2) % GOODS.length]} />)}
+        {[0, 1, 2].map((layer) => <Block key={layer} at={[x, 0.96 + layer * 0.08, -d * 0.1]} size={[0.6, 0.08, 0.45]} tex="woven" color={GOODS[(i + layer + 2) % GOODS.length]} />)}
       </group>)}
       {kind === 2 && [-0.7, 0.7].map((x) => <Vessel key={x} at={[x, 0.96, d * 0.25]} scale={1.3} basket color="#c7b48d" />)}
       {[-1, 1].map((s) => <Cyl key={s} at={[s * (w / 2 - 0.1), 0.9, 0]} r={0.04} h={1.5} color="#555" />)}
@@ -587,12 +602,13 @@ function SapaHillside({ dark, motion }) {
           <primitive attach="material-1" object={earth} />
         </mesh>
       })}
-      <Steps x1={-1.2} x2={1.2} z1={7} z2={-7} y1={0} y2={5.4} n={18} color="#9a958a" />
+      <Steps x1={-1.2} x2={1.2} z1={7} z2={-7} y1={0} y2={5.4} n={stairCount('ruong-bac-thang-sa-pa','z',-7,7)} color="#9a958a" />
       <Block at={[0, 5.28, -7.29]} size={[2.4, 0.12, 0.62]} tex="stone" rx={1} ry={1} color="#9a958a" />
       {/* A H'Mông house on the top terrace: plank walls, a shingle roof, the hearth inside. */}
       <Block at={[0, 5.4, -13.5]} size={[5, 0.025, 3.8]} tex="wood" rx={2} ry={2} color="#c0a487" />
       {[[0, -15.4, 5.2, 0.2], [-2.5, -13.5, 0.2, 4], [2.5, -13.5, 0.2, 4]].map(([x, z, w, d], i) => <Block key={i} size={[w, 2.4, d]} at={[x, 5.4, z]} tex="wood" rx={w / 1.2} ry={1.5} color="#8a6a52" />)}
       {[-1, 1].map((s) => <Block key={s} size={[1.9, 2.4, 0.2]} at={[s * 1.65, 5.4, -11.6]} tex="wood" rx={1.5} ry={1.5} color="#8a6a52" />)}
+      <DoorSurround at={[0, 5.4, -11.47]} width={1.4} height={2.15} color="#a58a69" />
       <group position={[0, 5.4, -13.7]}>
         {Array.from({ length: 7 }, (_, k) => <Ball key={k} at={[Math.cos(k) * 0.5, 0.12, Math.sin(k) * 0.5]} r={0.16} color="#6d6a62" flat />)}
         <Fire motion={motion} />

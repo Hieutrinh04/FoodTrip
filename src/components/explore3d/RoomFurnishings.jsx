@@ -2,6 +2,7 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import { Block, Painted, PAL } from './kit.jsx'
+import { Beam } from './ArchitecturalDetails.jsx'
 
 /** Open vessel profiles: actual rims and interiors remain visible from above. */
 export function Vessel({ at = [0, 0, 0], scale = 1, basket = false, color = '#eee5d0', textureKind }) {
@@ -40,7 +41,13 @@ export function PottedPlant() {
 }
 
 export function FloorMat({ at, size, color = '#667588' }) {
-  return <Block at={at} size={[size[0], 0.012, size[1]]} tex="woven" rx={2} ry={2} color={color} />
+  return <group position={at}>
+    <Block size={[size[0], 0.012, size[1]]} tex="woven" rx={2} ry={2} color={color} />
+    {[-1, 1].map((s) => <group key={s}>
+      <Block at={[s * (size[0] / 2 - 0.02), 0.013, 0]} size={[0.035, 0.006, size[1]]} color="#baa47d" />
+      <Block at={[0, 0.013, s * (size[1] / 2 - 0.02)]} size={[size[0], 0.006, 0.035]} color="#baa47d" />
+    </group>)}
+  </group>
 }
 
 export function Cabinet() {
@@ -57,8 +64,35 @@ export function TeaTable() {
   return <group>
     {[-1, 1].flatMap((x) => [-1, 1].map((z) => <Block key={`${x}${z}`} at={[x * 0.35, 0, z * 0.2]} size={[0.07, 0.4, 0.07]} tex="wood" />))}
     <Block at={[0, 0.4, 0]} size={[0.9, 0.07, 0.55]} tex="wood" />
-    <Vessel at={[-0.15, 0.47, 0]} scale={0.45} color="#c5d0ca" />
-    {[0.07, 0.27].map((x) => <mesh key={x} position={[x, 0.495, 0.06]} castShadow><cylinderGeometry args={[0.05, 0.035, 0.05, 12]} /><Painted kind="ceramic" /></mesh>)}
+    <Block at={[0, 0.17, 0]} size={[0.72, 0.055, 0.05]} tex="wood" />
+    <TeaSet at={[0, 0.47, 0]} />
+  </group>
+}
+
+/** Small glazed cups have a visible inner wall and tea surface below the rim. */
+export function TeaSet({ at = [0, 0, 0] }) {
+  const cup = useMemo(() => new THREE.LatheGeometry([
+    [0, 0], [0.032, 0], [0.043, 0.015], [0.052, 0.065],
+    [0.046, 0.065], [0.038, 0.018], [0, 0.012],
+  ].map(([x, y]) => new THREE.Vector2(x, y)), 16), [])
+  const spout = useMemo(() => new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.12, 0.085, 0), new THREE.Vector3(-0.2, 0.13, 0), new THREE.Vector3(-0.22, 0.19, 0),
+  ]), 12, 0.022, 8, false), [])
+  return <group position={at}>
+    <Block size={[0.7, 0.018, 0.4]} tex="wood" color="#b69a72" />
+    {[-1, 1].map((s) => <Block key={s} at={[s * 0.34, 0.018, 0]} size={[0.018, 0.022, 0.4]} color="#7e6240" />)}
+    <group position={[-0.12, 0.022, -0.04]}>
+      <mesh position={[0, 0.09, 0]} scale={[0.12, 0.09, 0.1]} castShadow><sphereGeometry args={[1, 18, 12]} /><Painted kind="ceramic" color="#c4d4cf" /></mesh>
+      <mesh geometry={spout}><Painted kind="ceramic" color="#c4d4cf" side={THREE.DoubleSide} /></mesh>
+      <mesh position={[0.115, 0.105, 0]}><torusGeometry args={[0.065, 0.014, 6, 16]} /><Painted kind="ceramic" color="#b9c9c1" /></mesh>
+      <mesh position={[0, 0.165, 0]} scale={[1, 0.45, 0.85]}><sphereGeometry args={[0.075, 16, 8]} /><Painted kind="ceramic" color="#c4d4cf" /></mesh>
+      <mesh position={[0, 0.202, 0]}><sphereGeometry args={[0.016, 10, 6]} /><meshStandardMaterial color="#6c8791" roughness={0.35} /></mesh>
+    </group>
+    {[[-0.01, 0.12], [0.18, 0.1], [0.22, -0.12]].map(([x, z]) => <group key={x} position={[x, 0.02, z]}>
+      <mesh><cylinderGeometry args={[0.069, 0.061, 0.01, 16]} /><Painted kind="ceramic" /></mesh>
+      <mesh geometry={cup} position={[0, 0.006, 0]} castShadow><Painted kind="ceramic" /></mesh>
+      <mesh position={[0, 0.052, 0]} rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[0.043, 16]} /><meshStandardMaterial color="#805529" roughness={0.22} metalness={0.08} /></mesh>
+    </group>)}
   </group>
 }
 
@@ -78,6 +112,7 @@ export function TimberFrame({ at, width, depth, color = PAL.wood }) {
   return <group position={at}>
     {[-1, 1].map((s) => <Block key={s} at={[s * width / 2, 0, 0]} size={[0.12, 0.16, depth]} tex="wood" color={color} />)}
     {[-0.5, 0, 0.5].map((t) => <Block key={t} at={[0, 0, t * depth]} size={[width, 0.14, 0.12]} tex="wood" color={color} />)}
+    {[-1, 1].flatMap((x) => [-1, 1].map((z) => <Beam key={`${x}${z}`} from={[x * width / 2, -0.4, z * depth * 0.45]} to={[x * (width / 2 - Math.min(0.5, width * 0.18)), 0, z * depth * 0.45]} radius={0.045} color={color} />))}
   </group>
 }
 

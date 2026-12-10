@@ -18,6 +18,7 @@ import { REACTIONS, addStamp, explorerIdentity, readStamps } from '../lib/explor
 import { useAuth } from '../auth/AuthContext.jsx'
 import { profileOf } from '../lib/profile.js'
 import SceneBoundary from '../components/explore3d/SceneBoundary.jsx'
+import { webglAvailable } from '../lib/webgl.js'
 
 const Explore3DScene = lazy(() => import('../components/explore3d/Explore3DScene.jsx'))
 
@@ -52,16 +53,6 @@ const C = {
     badge: 'FoodTrip Explorer', react: 'React', withYou: 'Here with you', you: 'You',
     metaDesc: "Explore Việt Nam's landmarks in 3D: One Pillar Pagoda, Huế's Meridian Gate, Dragon Bridge, Hội An's Covered Bridge, Po Nagar towers, Bến Thành Market, Tràng An, Sa Pa's rice terraces.",
   },
-}
-
-function webglAvailable() {
-  try {
-    const canvas = document.createElement('canvas')
-    const context = canvas.getContext('webgl2')
-    const available = Boolean(context)
-    context?.getExtension('WEBGL_lose_context')?.loseContext()
-    return available
-  } catch { return false }
 }
 
 /** One landmark: its story, real 360° viewpoints, and FoodTrip's places to eat nearby. */

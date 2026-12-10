@@ -5,18 +5,22 @@ import './WalkControls.css'
 
 export default function WalkJoystick({ input, labels }) {
   const root = useRef(null), thumb = useRef(null), pointer = useRef(null), timer = useRef(null)
+  const bounds = useRef(null)
   const reset = useCallback(() => {
-    pointer.current = null; input.current.stick = null
+    pointer.current = null; bounds.current = null; input.current.stick = null
     if (thumb.current) thumb.current.style.transform = 'translate(0px, 0px)'
   }, [input])
   useEffect(() => {
     const clear = () => { clearTimeout(timer.current); reset() }
-    window.addEventListener('blur', clear); document.addEventListener('visibilitychange', clear)
-    return () => { clear(); window.removeEventListener('blur', clear); document.removeEventListener('visibilitychange', clear) }
+    window.addEventListener('blur', clear); window.addEventListener('resize', clear); document.addEventListener('visibilitychange', clear)
+    window.visualViewport?.addEventListener('resize', clear)
+    return () => { clear(); window.removeEventListener('blur', clear); window.removeEventListener('resize', clear); document.removeEventListener('visibilitychange', clear); window.visualViewport?.removeEventListener('resize', clear) }
   }, [input, reset])
   const move = (e) => {
     if (pointer.current !== e.pointerId) return
-    const rect = root.current.getBoundingClientRect(), x = e.clientX - rect.left - rect.width / 2, y = e.clientY - rect.top - rect.height / 2
+    const rect = bounds.current
+    if (!rect) return
+    const x = e.clientX - rect.left - rect.width / 2, y = e.clientY - rect.top - rect.height / 2
     const value = stickVector(x, y)
     input.current.stick = value
     thumb.current.style.transform = `translate(${value.x * 30}px, ${value.y * 30}px)`
@@ -24,6 +28,7 @@ export default function WalkJoystick({ input, labels }) {
   const start = (e) => {
     if (pointer.current !== null) return
     e.preventDefault(); clearTimeout(timer.current); pointer.current = e.pointerId
+    bounds.current = root.current.getBoundingClientRect()
     root.current.setPointerCapture(e.pointerId); move(e)
   }
   const end = (e) => { if (pointer.current === e.pointerId) reset() }

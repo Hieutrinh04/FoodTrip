@@ -60,6 +60,12 @@ test('điện thoại: đêm, sương và giảm chuyển động, lưu lựa ch
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('foodtrip.walk.environment')).weather)).toBe('mist')
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
   await page.screenshot({ path: testInfo.outputPath('mobile-night-atmosphere.png') })
+  await page.getByLabel('Thời tiết', { exact: true }).selectOption('clear')
+  await page.locator('#walk-environment').getByRole('button', { name: '×', exact: true }).click()
+  await page.mouse.move(180, 430); await page.mouse.down(); await page.mouse.move(180, 350, { steps: 4 }); await page.mouse.up()
+  const frames = Number(await page.locator('canvas').getAttribute('data-frames'))
+  await expect.poll(async () => Number(await page.locator('canvas').getAttribute('data-frames')), { timeout: 45000 }).toBeGreaterThan(frames + 1)
+  await page.screenshot({ path: testInfo.outputPath('mobile-night-stars.png') })
   expect(errors).toEqual([])
 })
 
@@ -101,4 +107,23 @@ test('audio lifecycle khi rời trang, không cần chờ WebGL', async ({ page 
   await page.getByRole('button', { name: 'Tắt âm thanh', exact: true }).click()
   await page.getByRole('link', { name: 'FoodTrip', exact: true }).click()
   await expect.poll(() => page.evaluate(() => window.audioProbe.map((c) => c.state))).toEqual(['closed'])
+})
+
+test('âm thanh stereo có hướng nghe rõ và không tạo mẫu lỗi hoặc clipping', async ({ page }) => {
+  await mockBackend(page)
+  await page.goto('/login')
+  const result = await page.evaluate(async () => {
+    const { WalkAudio } = await import('/src/lib/walkAudio.js')
+    const context = new OfflineAudioContext(2, 48000 * 2, 48000), audio = new WalkAudio(context)
+    const rendered = context.startRendering()
+    audio.master.gain.value = 0.6
+    audio.activity('flute', 1, 0.8)
+    const buffer = await rendered
+    const channels = [buffer.getChannelData(0), buffer.getChannelData(1)]
+    return { energy: channels.map((values) => values.reduce((sum, value) => sum + value * value, 0)),
+      valid: channels.every((values) => values.every((value) => Number.isFinite(value) && Math.abs(value) <= 1)) }
+  })
+  expect(result.valid).toBe(true)
+  expect(result.energy[1]).toBeGreaterThan(0)
+  expect(result.energy[1]).toBeGreaterThan(result.energy[0] * 5)
 })

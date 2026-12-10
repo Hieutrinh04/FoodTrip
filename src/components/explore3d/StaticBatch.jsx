@@ -1,7 +1,10 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useContext, useLayoutEffect, useRef } from 'react'
 import * as THREE from 'three'
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { texture } from './kit.jsx'
+import { mergeStaticGeometry, restoreStaticGeometry, staticGeometryBuffers } from '../../lib/staticGeometry.js'
+import { sceneryMaterial } from '../../lib/sceneryMaterial.js'
+import { SceneCacheContext, SurfaceDetailContext } from './SurfaceDetailContext.js'
+import { warmSceneBuffers } from '../../lib/warmSceneBuffers.js'
 
 /*
  * Draw calls, not triangles, are what made the walkable scenes slow: every
@@ -46,31 +49,6 @@ function cellOf(mesh) {
   return `${Math.floor(_sphere.center.x / CELL)},${Math.floor(_sphere.center.z / CELL)}`
 }
 
-/** One part, baked: its shape moved into the batch's space, as plain triangles with normals, uvs and its colour. */
-function bake(mesh, toBatch) {
-  let g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone()
-  for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(name)) g.deleteAttribute(name)
-  if (!g.attributes.normal) g.computeVertexNormals()
-  const n = g.attributes.position.count
-  if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2))
-  // A texture's repeat goes into the uvs, so parts sharing an image share a draw whatever their repeat.
-  const map = mesh.material.map
-  if (map) {
-    map.updateMatrix()
-    const uv = g.attributes.uv
-    const v = new THREE.Vector3()
-    for (let i = 0; i < uv.count; i++) { v.set(uv.getX(i), uv.getY(i), 1).applyMatrix3(map.matrix); uv.setXY(i, v.x, v.y) }
-  }
-  const matrix = new THREE.Matrix4().multiplyMatrices(toBatch, mesh.matrixWorld)
-  g.applyMatrix4(matrix)
-  const c = mesh.material.color ?? new THREE.Color(1, 1, 1)
-  const colours = new Float32Array(n * 3)
-  for (let i = 0; i < n; i++) { colours[i * 3] = c.r; colours[i * 3 + 1] = c.g; colours[i * 3 + 2] = c.b }
-  g.setAttribute('color', new THREE.BufferAttribute(colours, 3))
-  g.groups = []
-  return g
-}
-
 // How many world units one repeat of the weathering texture covers.
 const DETAIL_SIZE = 5
 
@@ -93,7 +71,7 @@ function worldUvs(geometry) {
 }
 
 /** Merge the static parts under `root` (not crossing into dynamic or separately batched groups); returns an undo. */
-function batchStatic(root, detail = false) {
+function batchStatic(root, detail = false, scenery = false, cachePrefix = null) {
   root.updateWorldMatrix(true, true)
   const toBatch = new THREE.Matrix4().copy(root.matrixWorld).invert()
   const buckets = new Map()
@@ -110,12 +88,18 @@ function batchStatic(root, detail = false) {
   visit(root, true)
 
   const added = [], hidden = [], owned = []
+  let slot = 0
   for (const { material, mesh, parts } of buckets.values()) {
-    if (parts.length < 2 && !(detail && wantsDetail(material))) continue
-    const merged = mergeGeometries(parts.map((p) => bake(p, toBatch)), false)
-    if (!merged) continue
-    merged.computeBoundingSphere()
-    const m = material.clone()
+    const partSlot = slot++
+    if (parts.length < 2 && !scenery && !(detail && wantsDetail(material))) continue
+    const vertices = parts.reduce((sum, part) => sum + part.geometry.attributes.position.count, 0)
+    const indices = parts.reduce((sum, part) => sum + (part.geometry.index?.count ?? part.geometry.attributes.position.count), 0)
+    const warmKey = cachePrefix ? `${cachePrefix}/${partSlot}/${parts.length}/${vertices}/${indices}` : null
+    const cached = warmKey ? warmSceneBuffers.take(warmKey) : null
+    const merged = cached ? restoreStaticGeometry(cached) : mergeStaticGeometry(parts, toBatch)
+    if (!merged.boundingSphere) merged.computeBoundingSphere()
+    const m = scenery ? sceneryMaterial(material) : material.clone()
+    delete m.userData.sharedWalkMaterial
     m.vertexColors = true
     m.color = new THREE.Color(1, 1, 1)
     if (detail && wantsDetail(material)) {
@@ -133,21 +117,29 @@ function batchStatic(root, detail = false) {
     out.castShadow = mesh.castShadow
     out.receiveShadow = mesh.receiveShadow
     out.userData.merged = true
+    out.userData.warmKey = warmKey
+    out.userData.warmHit = Boolean(cached)
     out.matrixAutoUpdate = false
     root.add(out)
     added.push(out)
     for (const p of parts) { p.visible = false; hidden.push(p) }
   }
   return () => {
-    for (const out of added) { root.remove(out); out.geometry.dispose(); out.material.dispose() }
+    for (const out of added) {
+      root.remove(out); out.geometry.dispose(); if (!out.material.userData.retiredForScene) out.material.dispose()
+      if (out.userData.warmKey) warmSceneBuffers.put(out.userData.warmKey, staticGeometryBuffers(out.geometry), 'geometry')
+    }
     for (const p of hidden) p.visible = true
     for (const t of owned) t.dispose()
   }
 }
 
 /** A group whose static contents are drawn as a handful of merged meshes. */
-export default function StaticBatch({ children, own = false, detail = false, ...rest }) {
+export default function StaticBatch({ children, own = false, detail = false, scenery = false, cacheKey = null, ...rest }) {
   const group = useRef(null)
-  useLayoutEffect(() => batchStatic(group.current, detail), [detail])
+  const surfaceDetail = useContext(SurfaceDetailContext)
+  const scope = useContext(SceneCacheContext)
+  const prefix = scope && cacheKey ? `${scope}/${cacheKey}/${detail}/${scenery}` : null
+  useLayoutEffect(() => batchStatic(group.current, detail, scenery, prefix), [detail, scenery, surfaceDetail, prefix])
   return <group ref={group} userData={own ? { batch: true } : undefined} {...rest}>{children}</group>
 }

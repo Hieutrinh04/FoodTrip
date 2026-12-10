@@ -1,4 +1,4 @@
-import { keyDirection, RUN_SPEED, WALK_SPEED, step, towards } from './walk.js'
+import { keyDirection, RUN_SPEED, WALK_SPEED, step, surfaceSpeed, towards } from './walk.js'
 import { driveRoute, pauseTravel } from './walkTour.js'
 
 export const WALK_QUALITY = ['auto', 'smooth', 'sharp']
@@ -34,8 +34,13 @@ export function simulateWalk(state, input, world, rawDt) {
     const dir = keys ?? analog ?? towards(state.pos, input.target)
     if (!dir && input.target) input.target = null
     const magnitude = dir ? Math.hypot(dir.x, dir.z) : 0
-    const speed = (input.keys.run || input.runToggle ? RUN_SPEED : WALK_SPEED) * (analog && !keys ? Math.min(1, magnitude) : 1)
-    const response = 1 - Math.exp(-h * (dir ? 16 : 28))
+    const requested = (input.keys.run || input.runToggle ? RUN_SPEED : WALK_SPEED) * (analog && !keys ? Math.min(1, magnitude) : 1)
+    const speed = dir ? surfaceSpeed(world, state.pos, dir, requested) : requested
+    const velocity = Math.hypot(state.vx ?? 0, state.vz ?? 0)
+    const alignment = magnitude && velocity > .1 ? clamp(((state.vx??0)*dir.x+(state.vz??0)*dir.z)/(velocity*magnitude),0,1) : 1
+    // Brake the old direction promptly when steering through a doorway.
+    // Straight movement keeps its familiar acceleration and top speed.
+    const response = 1 - Math.exp(-h * (dir ? 16+12*(1-alignment) : 28))
     state.vx += ((magnitude ? dir.x / magnitude * speed : 0) - (state.vx ?? 0)) * response
     state.vz += ((magnitude ? dir.z / magnitude * speed : 0) - (state.vz ?? 0)) * response
     let distance = Math.hypot(state.vx, state.vz) * h
@@ -111,5 +116,25 @@ export function sampleQuality(state, dt) {
   state.time = state.frames = 0
   if (state.bad >= 2) { state.bad = 0; return 'smooth' }
   if (state.good >= 8) { state.good = 0; return 'sharp' }
+  return null
+}
+
+/** A lighter framebuffer inside the smooth profile, without rebuilding models. */
+export function sampleRenderScale(state, dt, current = 1) {
+  if (!Number.isFinite(dt) || dt <= 0) return null
+  if (dt > 1) {
+    state.time = state.frames = 0; state.stalls = (state.stalls ?? 0) + 1
+    if (state.stalls >= 3) { state.stalls = 0; return current > 0.7 ? Math.max(0.7, Math.round((current - 0.15) * 100) / 100) : null }
+    return null
+  }
+  state.stalls = 0
+  state.time = (state.time ?? 0) + dt; state.frames = (state.frames ?? 0) + 1
+  if (state.time < 2) return null
+  const fps = state.frames / state.time
+  state.time = state.frames = 0
+  state.bad = fps < 28 ? (state.bad ?? 0) + 1 : 0
+  state.good = fps > 55 ? (state.good ?? 0) + 1 : 0
+  if (state.bad >= 2) { state.bad = 0; return current > 0.7 ? Math.max(0.7, Math.round((current - 0.15) * 100) / 100) : null }
+  if (state.good >= 6) { state.good = 0; return current < 1 ? Math.min(1, Math.round((current + 0.15) * 100) / 100) : null }
   return null
 }

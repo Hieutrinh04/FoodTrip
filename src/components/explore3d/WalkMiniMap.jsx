@@ -9,6 +9,7 @@ import WalkTourControls, { TourComplete } from './WalkTourControls.jsx'
 import WalkStoryPanel, { NarrationButtons } from './WalkStoryPanel.jsx'
 import { narrationScript, stopStory } from '../../data/walkStories.js'
 import { useTourNarration } from '../../hooks/useTourNarration.js'
+import WalkTourItinerary from './WalkTourItinerary.jsx'
 
 const TEXT = {
   vi: { map: 'Bản đồ nhỏ', hint: 'Chọn điểm để xem đường đi', close: 'Thu gọn bản đồ nhỏ', here: 'Bạn đang ở đây', guide: 'Chỉ đường đến', choose: 'Chọn điểm', visited: 'Đã ghé', above: 'Ở phía trên', below: 'Ở phía dưới', ready: 'Trong tầm tương tác', finding: 'Đang tìm đường…', following: 'Đi theo đường vàng', arrived: 'Đã đến điểm tương tác', unavailable: 'Chưa tìm thấy lối đi từ đây.', cancel: 'Dừng chỉ dẫn', retry: 'Tìm lại đường', up: 'Theo lối đi lên', down: 'Theo lối đi xuống', stairs: 'Bậc thang', path: 'Lối đi', diagram: 'Sơ đồ khu tham quan', interact: 'Dùng nút tương tác hoặc phím E', level: 'Khác tầng' },
@@ -30,7 +31,7 @@ function MapGround({ scene, label }) {
 }
 
 export default function WalkMiniMap({ landmark, scene, placeId, input, actions, lang, nearId, visited, obscured }) {
-  const c = TEXT[lang], guide = useWalkGuide(scene, input)
+  const c = TEXT[lang], guide = useWalkGuide(scene, input, placeId)
   const { position, navigation, select, cancel: cancelGuide, travel, pause } = guide
   const [expanded, setExpanded] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 1024)
   const [unvisitedOnly, setUnvisitedOnly] = useState(false)
@@ -69,9 +70,17 @@ export default function WalkMiniMap({ landmark, scene, placeId, input, actions, 
       </button>
       {expanded && !obscured && !reader.open && <div id="walk-mini-content" className="walk-mini-content border-t border-line p-2.5">
         {(!travel || travel.mode !== 'tour' || travel.status === 'complete') && <div className="mb-3 rounded-xl border border-line bg-paper-2 p-2">
+          {guide.savedTour && <div className="mb-3 rounded-xl border border-herb/30 bg-herb/5 p-2" role="group" aria-label={lang === 'vi' ? 'Tour đã lưu' : 'Saved tour'}>
+            <p className="text-xs font-bold">{lang === 'vi' ? 'Tour đang dở' : 'Tour in progress'} · {guide.savedTour.stopIndex + 1}/{guide.savedTour.stops.length}</p>
+            <p className="mt-1 text-2xs text-ink-muted">{lang === 'vi' ? 'Đi tiếp từ vị trí hiện tại đến điểm đã lưu.' : 'Walk from your current position to the saved stop.'}</p>
+            <button type="button" onClick={() => { stopNarration(); guide.resumeSavedTour(); if (window.innerWidth < 1024) setExpanded(false) }} className="mt-2 w-full rounded-full bg-herb px-2 py-2 text-xs font-bold text-white">{lang === 'vi' ? 'Tiếp tục tour đã lưu' : 'Continue saved tour'}</button>
+            <button type="button" onClick={guide.discardSavedTour} className="mt-1 min-h-8 w-full text-2xs underline underline-offset-2">{lang === 'vi' ? 'Xoá tiến độ tour' : 'Discard saved progress'}</button>
+          </div>}
           <button type="button" disabled={!stops.length} onClick={() => { guide.startTour(stops); if (window.innerWidth < 1024) setExpanded(false) }} className="w-full rounded-full bg-ink px-2 py-2 text-xs font-bold text-paper disabled:opacity-40">{lang === 'vi' ? 'Bắt đầu tour' : 'Start tour'} · {stops.length}</button>
           <label className="mt-2 flex items-center gap-1.5 text-2xs"><input type="checkbox" checked={unvisitedOnly} onChange={(e) => setUnvisitedOnly(e.target.checked)} className="accent-chili" />{lang === 'vi' ? 'Chỉ các điểm chưa ghé' : 'Only unvisited stops'}</label>
           <p className="mt-1 text-2xs text-ink-muted">{lang === 'vi' ? 'Tour dừng ở từng điểm để bạn tương tác rồi chọn đi tiếp.' : 'The tour stops at each place for you to interact and choose to continue.'}</p>
+          <WalkTourItinerary stops={stops} scene={scene} placeId={placeId} lang={lang} />
+          <p className="mt-2 text-2xs text-ink-muted">{lang === 'vi' ? 'Tiến độ tour được lưu trên trình duyệt này.' : 'Tour progress is saved in this browser.'}</p>
         </div>}
         <button type="button" onClick={() => openReader(null)} className="mb-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-line-strong px-2 py-2 text-xs font-bold"><BookOpen size={14} />{lang === 'vi' ? 'Giới thiệu địa điểm' : 'Destination introduction'}</button>
         <p className="mb-2 text-2xs text-ink-muted">{c.hint}</p>
@@ -95,7 +104,7 @@ export default function WalkMiniMap({ landmark, scene, placeId, input, actions, 
       <div role="status" className="mt-2 text-xs text-ink-muted">{navigation.status === 'following' ? <span className="flex items-center gap-2"><ArrowUp size={20} weight="bold" className="shrink-0 text-lantern" style={{ transform: `rotate(${next ? guideAngle(position, next, position.cameraYaw) : 0}deg)` }} /><span><span>{stepHint}</span><strong className="block font-utility text-ink">~{Math.max(1, Math.round(navigation.remaining * 1.25))} m</strong></span></span> : c[navigation.status]}</div>
       {navigation.status === 'arrived' && <p className="mt-1 text-2xs text-ink-muted">{c.interact}</p>}
       {navigation.status === 'unavailable' && !travel && <button type="button" onClick={() => select(selected.id)} className="mt-2 rounded-full border border-line-strong px-2.5 py-1 text-xs font-bold">{c.retry}</button>}
-      <WalkTourControls guide={{ ...guide, nextStop: (skip) => { stopNarration(); guide.nextStop(skip) } }} lang={lang} />
+      <WalkTourControls guide={{ ...guide, nextStop: (skip) => { stopNarration(); guide.nextStop(skip) } }} lang={lang} scene={scene} placeId={placeId} />
       <div className="mt-2 border-t border-line pt-2"><button type="button" onClick={() => openReader(selected)} className="mb-2 flex w-full items-center justify-center gap-1.5 rounded-full border border-line-strong px-2 py-1.5 text-xs font-bold"><BookOpen size={13} />{lang === 'vi' ? 'Thuyết minh tại điểm' : 'Stop commentary'}</button><NarrationButtons narration={narration} lang={lang} /></div>
     </aside>}
     {!selected && near && !obscured && !reader.open && travel?.status !== 'complete' && <aside className="walk-route-card absolute right-3 top-32 w-44 rounded-2xl border border-line bg-surface/95 p-3 shadow-lifted md:right-5 md:top-20 md:w-60"><p className="text-xs font-bold">{guideTitle(placeId, near, lang)}</p><button type="button" onClick={() => openReader(near)} className="my-2 w-full rounded-full border border-line-strong px-2 py-1.5 text-xs font-bold">{lang === 'vi' ? 'Thuyết minh tại điểm' : 'Stop commentary'}</button><NarrationButtons narration={narration} lang={lang} /></aside>}

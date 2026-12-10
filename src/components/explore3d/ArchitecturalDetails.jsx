@@ -29,6 +29,18 @@ export function Beam({ from, to, radius, color = PAL.wood }) {
   return <mesh position={midpoint} quaternion={rotation} castShadow><cylinderGeometry args={[radius, radius, length, 8]} /><meshStandardMaterial color={color} roughness={0.85} /></mesh>
 }
 
+/** Trim stays outside the existing clear doorway, preserving its walking width. */
+export function DoorSurround({ at, width, height, color = '#744731' }) {
+  return <group position={at}>
+    {[-1, 1].map((s) => <group key={s}>
+      <Block at={[s * (width / 2 + 0.06), 0, 0]} size={[0.1, height, 0.12]} tex="wood" color={color} />
+      <Block at={[s * (width / 2 + 0.06), 0.02, 0.015]} size={[0.14, 0.12, 0.15]} tex="stone" color="#b6ab96" />
+    </group>)}
+    <Block at={[0, height - 0.05, 0]} size={[width + 0.3, 0.13, 0.17]} tex="wood" color={color} />
+    <Block at={[0, height + 0.06, 0.03]} size={[width + 0.4, 0.045, 0.19]} color="#b69659" />
+  </group>
+}
+
 /** Recessed false doors and stepped pilasters on all four faces of a Cham tower. */
 export function ChamRelief({ size, height, at = [0, 0, 0] }) {
   return <group position={at}>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { WalkAudio } from '../lib/walkAudio.js'
-import { PERIODS, WEATHER, clampVolume, resolvePeriod } from '../lib/walkEnvironment.js'
+import { PERIODS, WEATHER, clampVolume, resolvePeriod, spatialSound } from '../lib/walkEnvironment.js'
 import { WALK_QUALITY } from '../lib/walkControls.js'
 
 const KEY = 'foodtrip.walk.environment'
@@ -66,7 +66,7 @@ export function useWalkEnvironment({ id, input, dark }) {
       if (!telemetry) return
       const distance = telemetry.distance ?? 0, t = performance.now()
       if (telemetry.speed > 0.1 && distance - lastDistance >= (telemetry.speed > 5 ? 0.9 : 0.58) && t - lastStep > 160) {
-        engine.current.step(telemetry.surface, telemetry.speed > 5); lastDistance = distance; lastStep = t
+        engine.current.step(telemetry.surface, telemetry.speed > 5, current.current.weather === 'rain' && !telemetry.indoors); lastDistance = distance; lastStep = t
       } else if (telemetry.speed <= 0.1) lastDistance = distance
     }
     const timer = setInterval(tick, 100)
@@ -84,8 +84,8 @@ export function useWalkEnvironment({ id, input, dark }) {
   const playActivity = useCallback((kind, spot) => {
     if (!enabledRef.current || document.hidden) return
     const p = input.current.position
-    const distance = p && spot ? Math.hypot(p.x - spot.at[0], p.z - spot.at[1], p.y - (spot.y ?? 0)) : 0
-    engine.current?.activity(kind, distance)
+    const { distance, pan } = spatialSound(p, spot, input.current.cameraYaw ?? 0)
+    engine.current?.activity(kind, distance, pan)
   }, [input])
 
   return { period, setPeriod, resolved, weather, setWeather, volume, setVolume, quality, setQuality, enabled, toggleSound, audioError, playActivity }

@@ -1,4 +1,5 @@
 import { Pause, Play, SkipForward } from '@phosphor-icons/react'
+import WalkTourItinerary from './WalkTourItinerary.jsx'
 
 const TEXT = {
   vi: { auto: 'Tự đi đến đây', pause: 'Tạm dừng tự đi', resume: 'Tự đi tiếp', retry: 'Thử đi tiếp', paused: 'Đã tạm dừng. Bạn có thể đi tay hoặc tiếp tục tự đi.', manual: 'Đã chuyển sang điều khiển tay.', walking: 'Đang tự đi theo đường', planning: 'Đang chuẩn bị đường tự đi…', blocked: 'Chưa đi tiếp được. Hãy thử tìm lại lối đi.', waiting: 'Dừng để khám phá điểm này', arrived: 'Đã dừng tại điểm đến', next: 'Điểm tiếp theo', finish: 'Hoàn tất tour', skip: 'Bỏ qua điểm này', hint: 'WASD / cần điều hướng để đi tay · Esc để tạm dừng', tour: 'Tour', ended: 'Đã kết thúc tour', reached: 'điểm đã tới', skipped: 'điểm đã bỏ qua', free: 'Bạn có thể tiếp tục khám phá tự do.', close: 'Đóng tour' },
@@ -17,12 +18,13 @@ export function TourComplete({ guide, lang }) {
   </>
 }
 
-export default function WalkTourControls({ guide, lang }) {
+export default function WalkTourControls({ guide, lang, scene, placeId }) {
   const c = TEXT[lang], t = guide.travel
   if (!t) return guide.navigation?.status !== 'arrived' && <button type="button" onClick={guide.autoWalk} className={button}><Play size={13} weight="fill" />{c.auto}</button>
   const active = ['walking', 'planning'].includes(t.status), stopped = ['paused', 'blocked'].includes(t.status)
   return <div className="mt-2 border-t border-line pt-2">
     {t.mode === 'tour' && <p className="mb-1 font-utility text-2xs font-bold text-herb">{c.tour} · {t.stopIndex + 1}/{t.stops.length}</p>}
+    {t.mode === 'tour' && <WalkTourItinerary stops={t.stops} travel={t} scene={scene} placeId={placeId} lang={lang} />}
     <p role="status" className="text-2xs text-ink-muted">{t.status === 'paused' && t.reason === 'manual' ? c.manual : c[t.status]}</p>
     {active && <button type="button" onClick={guide.pause} className={button}><Pause size={13} weight="fill" />{c.pause}</button>}
     {stopped && <button type="button" onClick={guide.resume} className={button}><Play size={13} weight="fill" />{t.status === 'blocked' ? c.retry : c.resume}</button>}

@@ -1,4 +1,4 @@
-import { WALK_SPEED, step } from './walk.js'
+import { WALK_SPEED, step, surfaceSpeed } from './walk.js'
 import { walkSegment } from './walkNavigation.js'
 
 const TOURS = {
@@ -65,7 +65,7 @@ export function driveRoute(state, input, world, dt) {
   const ax = after.x - target.x, az = after.z - target.z, length = Math.hypot(ax, az)
   const turn = length ? (dx * ax + dz * az) / (distance * length) : 0
   const cornerSpeed = length ? Math.max(1.2, WALK_SPEED * Math.max(0.3, turn)) : 0.5
-  const desired = Math.min(WALK_SPEED, Math.sqrt(cornerSpeed * cornerSpeed + 18 * distance))
+  const desired = surfaceSpeed(world, state.pos, { x: dx, z: dz }, Math.min(WALK_SPEED, Math.sqrt(cornerSpeed * cornerSpeed + 18 * distance)))
   state.driveSpeed = (state.driveSpeed ?? 0) + (desired - (state.driveSpeed ?? 0)) * (1 - Math.exp(-16 * dt))
   const amount = Math.min(distance, state.driveSpeed * dt), previous = state.pos
   const next = step(world, previous, { x: dx, z: dz }, amount)

@@ -39,6 +39,26 @@ test('running cannot tunnel through a wall and slides on the free axis', () => {
   assert.ok(s.pos.x < 0.66); assert.ok(s.pos.z < -4)
 })
 
+test('wall contact is precise across frame rates, stays still under pressure and releases from corners', () => {
+  for (const hz of [15,30,60,144]) for (const touch of [false,true]) {
+    const s=state(), i=input(), w=world([[1.2,-8,1.23,8],[-8,-2,1.23,-1.97]])
+    if(touch)i.stick={x:1,y:0};else i.keys={right:true,run:true}
+    for(let n=0;n<hz;n++)simulateWalk(s,i,w,1/hz)
+    assert.ok(s.pos.x>.849 && s.pos.x<=.85, `close contact at ${hz} Hz`)
+    const contact={...s.pos}
+    for(let n=0;n<hz;n++)simulateWalk(s,i,w,1/hz)
+    assert.deepEqual(s.pos,contact,'holding against a wall does not creep')
+    if(touch)i.stick={x:Math.SQRT1_2,y:-Math.SQRT1_2};else i.keys.forward=true
+    for(let n=0;n<hz;n++)simulateWalk(s,i,w,1/hz)
+    assert.ok(s.pos.z>=-1.62 && s.pos.z<-1.619,'slide along the wall into the corner')
+    assert.ok(s.pos.x>.849 && s.pos.x<=.85)
+    if(touch)i.stick={x:-1,y:0};else i.keys={left:true,run:true}
+    for(let n=0;n<hz/4;n++)simulateWalk(s,i,w,1/hz)
+    assert.ok(s.pos.x<.2,'reversing input frees the character immediately')
+    assert.ok(s.pos.z>=-1.62,'never cross the second wall')
+  }
+})
+
 test('analog has a dead zone, proportional speed, no diagonal boost, and uses visible camera yaw', () => {
   assert.deepEqual(stickVector(2, 2), { x: 0, y: 0 })
   const half = stickVector(20, 0), full = stickVector(100, 100)

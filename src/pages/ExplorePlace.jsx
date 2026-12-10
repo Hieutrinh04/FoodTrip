@@ -1,5 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, ArrowsClockwise, ChatCircleDots, CloudSun, CubeFocus, Footprints, Globe, Info, PaperPlaneRight, Users, X } from '@phosphor-icons/react'
 import { LANDMARKS, SCENES } from '../data/landmarks.js'
 import { getCity, getPlace } from '../data/destinations.js'
@@ -13,8 +13,8 @@ import { REACTIONS, addStamp, explorerIdentity } from '../lib/explorePassport.js
 import { usePlaceRoom } from '../hooks/usePlaceRoom.js'
 import { bearing, streetViewLink } from '../lib/geo3d.js'
 import { CHAT_MAX, nearestSpot } from '../lib/walk.js'
-import { ACTIVITY_TIMING, activityCooldown } from '../lib/walkAnimation.js'
-import { explore3dPath } from '../lib/exploreUrl.js'
+import { ACTIVITY_TIMING, activityCooldown, reactionActivity } from '../lib/walkAnimation.js'
+import { explore3dPath, walkPath } from '../lib/exploreUrl.js'
 import { useToast } from '../components/ui/Toast.jsx'
 import NotFound from './NotFound.jsx'
 import { useWalkEnvironment } from '../hooks/useWalkEnvironment.js'
@@ -23,6 +23,9 @@ import WalkJoystick from '../components/explore3d/WalkJoystick.jsx'
 import WalkMiniMap from '../components/explore3d/WalkMiniMap.jsx'
 import { resetWalkInput } from '../lib/walkControls.js'
 import { WALK_REFERENCES } from '../data/walkStories.js'
+import { webglAvailable } from '../lib/webgl.js'
+import SceneBoundary from '../components/explore3d/SceneBoundary.jsx'
+import WalkSceneFallback from '../components/explore3d/WalkSceneFallback.jsx'
 
 const PlaceScene = lazy(() => import('../components/explore3d/PlaceScene.jsx'))
 
@@ -63,10 +66,36 @@ const KEYMAP = { KeyW: 'forward', ArrowUp: 'forward', KeyS: 'back', ArrowDown: '
 export default function ExplorePlace() {
   const { id } = useParams()
   const landmark = LANDMARKS.find((l) => l.id === id)
-  return landmark ? <PlaceRoom key={landmark.id} landmark={landmark} scene={SCENES[landmark.id]} /> : <NotFound />
+  return landmark ? <LandmarkExperience landmark={landmark} /> : <NotFound />
 }
 
-function PlaceRoom({ landmark, scene }) {
+function LandmarkExperience({ landmark }) {
+  const { lang } = useLanguage()
+  const [supported, setSupported] = useState(webglAvailable), [failed, setFailed] = useState(false), [attempt, setAttempt] = useState(0)
+  const [Renderer, setRenderer] = useState(() => PlaceScene)
+  const [sceneProps, setSceneProps] = useState(null), [readyId, setReadyId] = useState(null)
+  const ready = useCallback((id) => setReadyId(id), [])
+  const fail = useCallback(() => { setSceneProps(null); setReadyId(null); setFailed(true) }, [])
+  usePageMeta({ title: landmark.name[lang], description: landmark.blurb[lang] })
+  useEffect(() => { setFailed(false) }, [landmark.id])
+  const retry = () => {
+    setSupported(webglAvailable()); setFailed(false); setReadyId(null); setSceneProps(null); setAttempt((n) => n + 1)
+    setRenderer(() => lazy(() => import('../components/explore3d/PlaceScene.jsx')))
+  }
+  const fallback = <WalkSceneFallback landmark={landmark} lang={lang} onRetry={retry} />
+  return <SceneBoundary key={attempt} resetKey={landmark.id} fallback={fallback} onError={fail}>
+    {supported && !failed ? <section className="walk-scene relative h-[calc(100dvh-72px)] min-h-[240px] overflow-hidden bg-paper-2 select-none">
+      <div className="absolute inset-0 touch-none">
+        <Suspense fallback={null}>{sceneProps && <Renderer {...sceneProps} onReady={ready} />}</Suspense>
+        {readyId !== landmark.id && <div role="status" className="pointer-events-none absolute inset-0 grid place-items-center bg-paper-2 font-utility text-sm text-ink-muted"><span className="flex items-center gap-2"><CubeFocus size={18} className="float-soft" />{C[lang].loading}</span></div>}
+      </div>
+      <PlaceRoom key={landmark.id} landmark={landmark} scene={SCENES[landmark.id]} publishScene={setSceneProps} onSceneLost={fail} />
+    </section> : fallback}
+  </SceneBoundary>
+}
+
+function PlaceRoom({ landmark, scene, publishScene, onSceneLost }) {
+  const navigate = useNavigate()
   const { lang } = useLanguage()
   const c = C[lang]
   const { effectiveTheme } = useTheme()
@@ -75,7 +104,6 @@ function PlaceRoom({ landmark, scene }) {
   const { user } = useAuth()
   const [seed] = useState(() => Math.random())
   const identity = useMemo(() => explorerIdentity(profileOf(user).name, seed), [user, seed])
-  usePageMeta({ title: landmark.name[lang], description: landmark.blurb[lang] })
 
   const input = useRef({ keys: {}, yaw: 0, pitch: 0.42, distance: 8.5, target: null })
   const environment = useWalkEnvironment({ id: landmark.id, input, dark: effectiveTheme === 'dark' })
@@ -84,7 +112,19 @@ function PlaceRoom({ landmark, scene }) {
   const tagRefs = useRef(new Map())
   const canvasRef = useRef(null)
   const captureRef = useRef(null)
-  const receiveCanvas = useCallback((canvas, capture) => { canvasRef.current = canvas; captureRef.current = capture }, [])
+  const releaseCanvas = useRef(null)
+  const surface = useRef(null)
+  const bindCanvas = useCallback(() => {
+    releaseCanvas.current?.()
+    if (!surface.current) return
+    const { canvas, capture } = surface.current
+    canvasRef.current = canvas; captureRef.current = capture
+    const lost = (event) => { event.preventDefault(); resetWalkInput(input.current); onSceneLost() }
+    canvas.addEventListener('webglcontextlost', lost)
+    releaseCanvas.current = () => { canvas.removeEventListener('webglcontextlost', lost); canvasRef.current = captureRef.current = null }
+  }, [onSceneLost])
+  const receiveCanvas = useCallback((canvas, capture) => { surface.current = { canvas, capture }; bindCanvas() }, [bindCanvas])
+  useEffect(() => { bindCanvas(); return () => releaseCanvas.current?.() }, [bindCanvas])
   const [near, setNear] = useState(null)
   const [visited, setVisited] = useState(() => {
     try { const values = JSON.parse(localStorage.getItem(`foodtrip.walk.visited.${landmark.id}`)); return new Set(Array.isArray(values) ? values.filter((id) => scene.spots.some((s) => s.id === id)) : []) } catch { return new Set() }
@@ -138,9 +178,10 @@ function PlaceRoom({ landmark, scene }) {
   }, [scene, bubble, nameOf, lang, expire, playActivity])
   const onReact = useCallback((key, emoji) => {
     bubble(key, emoji)
-    const effect = { id: `${Date.now()}-${Math.random()}`, actor: key, kind: 'wave', spot: null, born: performance.now() }
+    const kind = reactionActivity(emoji)
+    const effect = { id: `${Date.now()}-${Math.random()}`, actor: key, kind, spot: null, born: performance.now() }
     setEffects((list) => [...list.slice(-24), effect])
-    expire(() => setEffects((list) => list.filter((x) => x.id !== effect.id)), ACTIVITY_TIMING.wave.life)
+    expire(() => setEffects((list) => list.filter((x) => x.id !== effect.id)), ACTIVITY_TIMING[kind].life)
   }, [bubble, expire])
 
   const room = usePlaceRoom(landmark.id, identity, { onAct, onReact })
@@ -218,16 +259,16 @@ function PlaceRoom({ landmark, scene }) {
   const action = near && ACTIONS[near.kind]
   const city = getCity(landmark.city)
   const food = landmark.food.map(getPlace).filter(Boolean)
+  const rendererProps = useMemo(() => ({ landmark, scene, dark: effectiveTheme === 'dark', period: environment.resolved,
+    weather: environment.weather, quality: environment.quality, motion: effective === 'on', input, selfColor: identity.color, selfKey: room.selfKey,
+    peers: room.peers, positions: room.positions, effects, onMove: room.reportPosition, onNear: receiveNear, nearSpotId: near?.id,
+    tagRefs, objectRefs, onCanvas: receiveCanvas }),
+  [landmark, scene, effectiveTheme, environment.resolved, environment.weather, environment.quality, effective, identity.color, room.selfKey,
+    room.peers, room.positions, effects, room.reportPosition, receiveNear, near?.id, receiveCanvas])
+  useLayoutEffect(() => { publishScene(rendererProps) }, [publishScene, rendererProps])
 
   return (
-    <section className="relative h-[calc(100dvh-72px)] min-h-[240px] overflow-hidden bg-paper-2 select-none">
-      <Suspense fallback={<div role="status" className="grid h-full place-items-center font-utility text-sm text-ink-muted"><span className="flex items-center gap-2"><CubeFocus size={18} className="float-soft" />{c.loading}</span></div>}>
-        <div className="absolute inset-0 touch-none">
-          <PlaceScene landmark={landmark} scene={scene} dark={effectiveTheme === 'dark'} period={environment.resolved} weather={environment.weather} quality={environment.quality} motion={effective === 'on'} input={input} selfColor={identity.color} selfKey={room.selfKey}
-            peers={room.peers} positions={room.positions} effects={effects} onMove={room.reportPosition} onNear={receiveNear} nearSpotId={near?.id}
-            tagRefs={tagRefs} objectRefs={objectRefs} onCanvas={receiveCanvas} />
-        </div>
-      </Suspense>
+    <>
 
       {/* Name tags and bubbles, moved over each traveller by the scene. */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
@@ -246,9 +287,14 @@ function PlaceRoom({ landmark, scene }) {
 
       {/* Top bar. */}
       <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-start justify-between gap-2 p-3 md:p-5">
-        <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-line bg-surface/90 py-1.5 pl-1.5 pr-4 shadow-lifted backdrop-blur">
+        <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-line bg-surface/90 py-0.5 pl-1.5 pr-4 shadow-lifted backdrop-blur">
           <Link to={explore3dPath(landmark.id)} className="press inline-flex items-center gap-1.5 rounded-full bg-ink px-3 py-1.5 font-utility text-xs font-bold text-paper"><ArrowLeft size={14} />{c.back}</Link>
-          <span className="min-w-0"><span className="block truncate font-display text-sm font-bold md:text-base">{landmark.name[lang]}</span><span className="block font-utility text-2xs text-ink-muted">{city?.name[lang]}</span></span>
+          <div className="relative min-w-0">
+            <select aria-label={lang === 'vi' ? 'Địa điểm tham quan' : 'Tour destination'} value={landmark.id} onChange={(event) => navigate(walkPath(event.target.value))} className="block h-11 max-w-[172px] truncate bg-transparent pb-3 font-display text-sm font-bold md:max-w-[240px] md:text-base">
+              {LANDMARKS.map((place) => <option key={place.id} value={place.id}>{place.name[lang]}</option>)}
+            </select>
+            <span className="pointer-events-none absolute bottom-1 left-0 font-utility text-2xs text-ink-muted">{city?.name[lang]}</span>
+          </div>
         </div>
         <div className="pointer-events-auto flex items-center gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface/90 px-3 py-2 font-utility text-xs font-bold text-herb shadow-lifted backdrop-blur"><Users size={14} />{c.here(room.peers.length + 1)}</span>
@@ -321,6 +367,6 @@ function PlaceRoom({ landmark, scene }) {
       {!action && !activity && <p className="walk-touch-hint pointer-events-none absolute bottom-52 left-3 right-3 text-center text-2xs text-ink-muted md:hidden">{c.touchHelp}</p>}
 
       <p className="walk-desktop-hint pointer-events-none absolute inset-x-0 top-[72px] hidden text-center font-utility text-2xs text-ink-muted md:block">{c.help}</p>
-    </section>
+    </>
   )
 }

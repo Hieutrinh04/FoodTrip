@@ -5,6 +5,14 @@
   .walk-touch-hint { display: block; }
 }
 
+/* Laptop GPUs benefit too: keep HUD panels legible without repeatedly blurring
+   the animated canvas beneath each panel. */
+.walk-scene [class*="backdrop-blur"] {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background-color: var(--surface);
+}
+
 @media (max-height: 520px) {
   .walk-touch-hint, .walk-desktop-hint { display: none; }
 }
@@ -12,6 +20,8 @@
 .walk-mini-map.is-expanded { width: 224px; max-height: calc(100% - 340px); display: flex; flex-direction: column; }
 .walk-mini-map > button { flex-shrink: 0; }
 .walk-mini-content { min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+.walk-route-card { max-height: calc(100% - 360px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; scrollbar-width: thin; }
+.walk-tour-itinerary > summary { min-height: 32px; align-content: center; }
 .walk-story-panel { max-height: calc(100% - 160px); }
 .walk-story-body { overscroll-behavior: contain; touch-action: pan-y; }
 @media (min-width: 768px) {
@@ -19,6 +29,7 @@
 }
 @media (min-width: 768px) {
   .walk-mini-map.is-expanded { max-height: calc(100% - 220px); }
+  .walk-route-card { max-height: calc(100% - 220px); }
 }
 @media (max-height: 520px) {
   .walk-mini-map, .walk-route-card { top: 76px; }

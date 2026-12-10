@@ -1,11 +1,22 @@
-import { useMemo } from 'react'
-import { Line } from '@react-three/drei'
+import { useEffect, useMemo } from 'react'
+import { BufferGeometry, Float32BufferAttribute } from 'three'
 import { CurvedRoof, Lantern, PAL, Tree } from './kit.jsx'
 import { HmongHouse, Karst, TerraceHill } from './LandmarkModel.jsx'
 import {
   BigTree, Birds, Boat, Boats, Box, Buffalo, Clouds, Crowd, Cyl, Decor, Flag, HouseRing, HouseRow, Mountain, RiverLanterns, Road,
   TAPER, Towers, Traffic, Water, around, facadeMat, mat, seeded,
 } from './parts.jsx'
+
+/** Lantern cords are one-pixel scenery wires; no wide-line renderer needed. */
+function SceneryWire({ points, color }) {
+  const geometry = useMemo(() => {
+    const geometry = new BufferGeometry()
+    geometry.setAttribute('position', new Float32BufferAttribute(points.flat(), 3))
+    return geometry
+  }, [points])
+  useEffect(() => () => geometry.dispose(), [geometry])
+  return <line geometry={geometry}><lineBasicMaterial color={color} /></line>
+}
 
 /*
  * What lies around each landmark's walkable grounds, in world units (a
@@ -178,7 +189,7 @@ function HoiAn({ dark, motion }) {
       <RiverLanterns z0={-2.4} z1={2.4} along="z" motion={motion} />
       {strings.map((pts, i) => (
         <group key={i}>
-          <Line points={pts} color="#3a2a1a" lineWidth={1} />
+          <SceneryWire points={pts} color="#3a2a1a" />
           {pts.slice(1, -1).map((p, k) => <Lantern key={k} at={[p[0], p[1] - 0.3, p[2]]} size={0.2} color={LANTERN_COLOURS[(k + i) % LANTERN_COLOURS.length]} glow={dark ? 1.8 : 0.6} />)}
         </group>
       ))}

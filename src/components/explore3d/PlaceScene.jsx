@@ -1,22 +1,31 @@
-import { memo, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { Environment, Lightformer } from '@react-three/drei'
+import WalkEnvironmentMap from './WalkEnvironmentMap.jsx'
+import WalkFirstFrame from './WalkFirstFrame.jsx'
 import { Painted, PAL, Lantern as HangingLantern } from './kit.jsx'
 import Surroundings from './Surroundings.jsx'
 import Walkable from './Walkables.jsx'
 import { RoofContext } from './roofs.js'
 import StaticBatch from './StaticBatch.jsx'
 import WalkGarden from './WalkGarden.jsx'
-import { SurfaceDetailContext } from './SurfaceDetailContext.js'
+import { SceneCacheContext, SceneryDetailContext, SurfaceDetailContext } from './SurfaceDetailContext.js'
 import CharacterRig from './CharacterRig.jsx'
 import WalkAtmosphere from './WalkAtmosphere.jsx'
 import WalkRouteTrail from './WalkRouteTrail.jsx'
 import { footSurface, resolvePeriod } from '../../lib/walkEnvironment.js'
-import { ACTIVITY_TIMING, peerWalkSpeed, turnTowards } from '../../lib/walkAnimation.js'
-import { nearestSpot, roomAt, spawnOf, spotPosition, worldOf } from '../../lib/walk.js'
-import { resetWalkInput, sampleQuality, simulateWalk, viewGestures } from '../../lib/walkControls.js'
-import { cameraBoom, pickWalkSurface } from '../../lib/walkCamera.js'
+import { ACTIVITY_TIMING, advanceWalkHeading, peerWalkSpeed, turnTowards } from '../../lib/walkAnimation.js'
+import { nearestSpot, roomAt, spawnOf, spotPosition, walkSurfaceMotion, worldOf } from '../../lib/walk.js'
+import { resetWalkInput, sampleQuality, sampleRenderScale, simulateWalk, viewGestures } from '../../lib/walkControls.js'
+import { cameraBoom, pickWalkSurface, walkCameraFov, walkCameraProfile } from '../../lib/walkCamera.js'
+import { constrainedWalkDevice } from '../../lib/walkDeviceBudget.js'
+import { useSceneAssets } from './useSceneAssets.js'
+import { sceneAssets } from '../../lib/sceneAssets.js'
+import { disposeWalkScene } from '../../lib/disposeWalkScene.js'
+import { disposeCharacterMaterials } from '../../lib/characterMaterials.js'
+import { createWalkMaterialRetirement } from '../../lib/walkMaterialRetirement.js'
+import { sampleWalkFrame } from '../../lib/walkFrameTiming.js'
+import { followWalkDistance, followWalkPivot, updateWalkHeight } from '../../lib/walkFollow.js'
 
 /*
  * One landmark's walkable grounds (/explore/3d/<id>): the landmark at about
@@ -137,25 +146,30 @@ function Peer({ peer, positions, register, spawn, motion, action }) {
     o.position.x += (p.x - o.position.x) * k
     o.position.y += ((p.y ?? 0) - o.position.y) * k
     o.position.z += (p.z - o.position.z) * k
-    o.rotation.y = turnTowards(o.rotation.y, p.r, dt, motion)
+    const heading = o.rotation.y
+    o.rotation.y = turnTowards(heading, p.r, dt, motion)
+    movement.current.turn = Math.atan2(Math.sin(o.rotation.y - heading), Math.cos(o.rotation.y - heading)) / Math.max(dt, 0.001)
     movement.current.distance = Math.hypot(o.position.x - x, o.position.z - z)
     movement.current.speed = peerWalkSpeed(p, performance.now(), movement.current.distance, dt)
-  })
+  }, -2)
   return <CharacterRig color={peer.color ?? '#3d6bd1'} objectRef={obj} movementRef={movement} action={action} motion={motion} />
 }
 
 /**
  * This visitor: moves from keys, the pad or a clicked target, up stairs and
- * into rooms; the camera follows behind, and comes in closer and higher while
- * indoors (the room's roof is lifted off meanwhile).
+ * into rooms; the camera follows behind and widens smoothly indoors (the room's
+ * roof is lifted off meanwhile), while still retracting at solid walls.
  */
 function Self({ scene, input, color, onMove, onNear, register, motion, selfPos, roof, action }) {
   const obj = useRef(null)
   const movement = useRef({ distance: 0, speed: 0 })
-  const { camera } = useThree()
+  const { camera, gl } = useThree()
   const world = useMemo(() => worldOf(scene), [scene])
   const pos = useRef(spawnOf(scene))
   const simulation = useRef({ pos: pos.current, vx: 0, vz: 0, accumulator: 0 })
+  const presentation = useRef({ y: pos.current.y, velocity: 0, falling: false, slope: 0 })
+  const facing = useRef({})
+  const follow = useRef({})
   const orbit = useRef({ yaw: input.current.yaw, pitch: input.current.pitch, distance: input.current.distance, ready: false })
   const nearRef = useRef(null)
   const look = useMemo(() => new THREE.Vector3(), [])
@@ -165,22 +179,35 @@ function Self({ scene, input, color, onMove, onNear, register, motion, selfPos, 
     const o = obj.current
     if (!o) return
     const previous = pos.current
-    pos.current = simulateWalk(simulation.current, input.current, world, rawDt)
+    const reset = Boolean(input.current.resetMotion)
+    if (gl.domElement.dataset.sceneReady === 'ready') pos.current = simulateWalk(simulation.current, input.current, world, rawDt)
     const p = pos.current
     const distanceMoved = Math.hypot(p.x - previous.x, p.z - previous.z)
     const moving = distanceMoved > 0.0001
     movement.current.distance = distanceMoved; movement.current.speed = moving ? distanceMoved / Math.max(dt, 0.001) : 0
-    if (moving) o.rotation.y = turnTowards(o.rotation.y, Math.atan2(p.x - previous.x, p.z - previous.z), dt, motion)
-    else if (action && performance.now() - action.born < (ACTIVITY_TIMING[action.kind]?.gesture ?? 0) * 1000) {
+    const height = presentation.current
+    walkSurfaceMotion(world, previous, p, movement.current)
+    const slope = movement.current.rise
+    height.slope += (slope - height.slope) * (motion ? 1 - Math.exp(-dt * 12) : 1)
+    movement.current.rise = height.slope
+    let headingTarget = facing.current.target ?? o.rotation.y
+    if (moving) headingTarget = Math.atan2(p.x - previous.x, p.z - previous.z)
+    else if (action && o.userData.interruptedAction !== action.id && performance.now() - action.born < (ACTIVITY_TIMING[action.kind]?.gesture ?? 0) * 1000) {
       const target = scene.spots.find((s) => s.id === action.spot)
-      if (target) o.rotation.y = turnTowards(o.rotation.y, Math.atan2(target.at[0] - p.x, target.at[1] - p.z), dt, motion)
+      if (target) headingTarget = Math.atan2(target.at[0] - p.x, target.at[1] - p.z)
     }
+    facing.current.yaw ??= o.rotation.y
+    if(reset){facing.current.velocity=0;facing.current.rate=0}
+    o.rotation.y = advanceWalkHeading(facing.current, headingTarget, dt, motion)
+    movement.current.turn = facing.current.rate
+    movement.current.facingError = Math.atan2(Math.sin(headingTarget-o.rotation.y),Math.cos(headingTarget-o.rotation.y))
     selfPos.current = p
     input.current.position = p
     input.current.heading = o.rotation.y
-    // Climbing follows the stairs; a drop off a ledge falls quickly rather than jumping.
-    const fall = 1 - Math.exp(-dt * 14)
-    o.position.set(p.x, p.y >= o.position.y ? p.y : o.position.y + (p.y - o.position.y) * fall, p.z)
+    if (reset) { height.y = p.y; height.velocity = 0; height.falling = false }
+    o.position.set(p.x, updateWalkHeight(height, p.y, dt, motion), p.z)
+    movement.current.airborne = height.falling
+    movement.current.world = world
     onMove(p.x, p.z, o.rotation.y, moving, p.y, movement.current.speed)
 
     const spot = nearestSpot(p, scene)
@@ -197,23 +224,27 @@ function Self({ scene, input, color, onMove, onNear, register, motion, selfPos, 
     // Ease the orbit and the stair pivot together, retract immediately at walls,
     // and extend slowly after leaving them. Navigation uses this visible heading.
     const indoors = Boolean(room)
-    const spacious = room && Math.min(room.rect[2] - room.rect[0], room.rect[3] - room.rect[1]) > 12
     const view = orbit.current, ease = motion ? 1 - Math.exp(-dt * 14) : 1
     view.yaw = turnTowards(view.yaw, input.current.yaw, dt, motion)
     view.pitch += (input.current.pitch - view.pitch) * ease
     input.current.cameraYaw = view.yaw
     const yaw = view.yaw
-    const pitch = indoors ? Math.max(view.pitch, spacious ? 0.72 : 0.95) : view.pitch
-    const distance = indoors ? Math.min(input.current.distance, spacious ? 11 : 6) : input.current.distance
-    if (!view.ready) { look.set(p.x, o.position.y + 1.15, p.z); view.ready = true }
-    const k = motion ? 1 - Math.exp(-dt * 12) : 1
-    look.x += (p.x - look.x) * k; look.y += (o.position.y + 1.15 - look.y) * k; look.z += (p.z - look.z) * k
-    const boom = cameraBoom(world, look, yaw, pitch, distance)
-    view.distance += (boom.distance - view.distance) * (boom.distance < view.distance ? 1 : ease * 0.55)
+    const profile = walkCameraProfile(room, view.pitch, input.current.distance)
+    view.cameraPitch ??= profile.pitch
+    view.cameraPitch += (profile.pitch - view.cameraPitch) * ease
+    const pivot = followWalkPivot(follow.current, p.x, o.position.y + 1.15, p.z, dt, motion, reset)
+    look.set(pivot.x, pivot.y, pivot.z)
+    const boom = cameraBoom(world, look, yaw, view.cameraPitch, profile.distance)
+    followWalkDistance(view, boom.distance, dt, motion)
     camera.position.set(look.x + boom.direction.x * view.distance, look.y + boom.direction.y * view.distance, look.z + boom.direction.z * view.distance)
     camera.lookAt(look)
-    input.current.camera = { x: camera.position.x, y: camera.position.y, z: camera.position.z, distance: view.distance }
-  })
+    const targetFov = walkCameraFov(profile, boom.distance, indoors)
+    const fov = camera.fov + (targetFov - camera.fov) * (motion ? 1 - Math.exp(-dt * 7) : 1)
+    if (Math.abs(fov - camera.fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix() }
+    camera.updateMatrixWorld()
+    input.current.camera = { x: camera.position.x, y: camera.position.y, z: camera.position.z, distance: view.distance, focusY: look.y }
+    o.userData.rise = height.slope; o.userData.airborne = height.falling; o.userData.turnRate = facing.current.rate
+  }, -2)
   return <CharacterRig color={color} objectRef={obj} movementRef={movement} action={action} motion={motion} />
 }
 
@@ -382,7 +413,8 @@ function GroundClick({ input, scene }) {
 /** In development, the renderer's load (draw calls, triangles, frame time) on the canvas element, for profiling. */
 function PerfProbe({ selfPos, roof, objects, effects, motion, input }) {
   const { gl, camera } = useThree()
-  const acc = useRef({ t: 0, n: 0, tags: 0, total: 0 })
+  const rendered = useThree((state) => state.scene)
+  const acc = useRef({ t: 0, n: 0, tags: 0, total: 0, serial: 0 })
   useEffect(() => { gl.info.autoReset = false }, [gl])
   useFrame((_, dt) => {
     const p = selfPos.current
@@ -392,13 +424,25 @@ function PerfProbe({ selfPos, roof, objects, effects, motion, input }) {
     if (a.tags >= 0.1) {
       a.tags = 0
       Object.assign(gl.domElement.dataset, { walkX: p.x.toFixed(3), walkY: p.y.toFixed(3), walkZ: p.z.toFixed(3), room: roof.current ?? '', selfPose: objects.current.get('self')?.userData.pose ?? 'idle', effects: effects.length, motion: motion ? 'on' : 'off', cameraX: camera.position.x.toFixed(3), cameraY: camera.position.y.toFixed(3), cameraZ: camera.position.z.toFixed(3), cameraDistance: Math.hypot(camera.position.x - p.x, camera.position.y - p.y - 1.15, camera.position.z - p.z).toFixed(3), frames: a.total })
+      Object.assign(gl.domElement.dataset, { cameraFov: camera.fov.toFixed(2), gaitPhase: objects.current.get('self')?.userData.gaitPhase ?? 0, strideWeight: objects.current.get('self')?.userData.strideWeight ?? 0 })
+      Object.assign(gl.domElement.dataset, { avatarY: objects.current.get('self')?.position.y ?? p.y, moveSpeed: input.current.environment?.speed ?? 0, moveRise: objects.current.get('self')?.userData.rise ?? 0, airborne: objects.current.get('self')?.userData.airborne ? 'true' : 'false', cameraFocusY: input.current.camera?.focusY ?? p.y + 1.15 })
+      Object.assign(gl.domElement.dataset,{footPlants:objects.current.get('self')?.userData.footPlants??0,footError:objects.current.get('self')?.userData.footError??0})
+      Object.assign(gl.domElement.dataset,{avatarHeading:objects.current.get('self')?.rotation.y??0,turnRate:objects.current.get('self')?.userData.turnRate??0})
+      Object.assign(gl.domElement.dataset,{footTransition:objects.current.get('self')?.userData.footTransition??'grounded',restSteps:objects.current.get('self')?.userData.restSteps??0})
       Object.assign(gl.domElement.dataset, { routeSpot: input.current.guide?.spotId ?? '', routePoints: input.current.guide?.path?.length ?? 0, routeStatus: input.current.guide?.status ?? '' })
       Object.assign(gl.domElement.dataset, { travelStatus: input.current.travel?.status ?? '', travelMode: input.current.travel?.mode ?? '', tourStop: input.current.travel?.stopIndex ?? 0 })
     }
-    a.t += dt; a.n += 1
+    const frame = input.current.renderFrame
+    const renderedFrames = (frame?.serial ?? 0) - a.serial
+    a.serial = frame?.serial ?? 0
+    a.t += dt; a.n += Math.max(0, renderedFrames)
     if (a.t > 1) {
       const r = gl.info.render
-      Object.assign(gl.domElement.dataset, { calls: Math.round(r.calls / a.n), tris: Math.round(r.triangles / a.n), fps: Math.round(a.n / a.t), geos: gl.info.memory.geometries, progs: gl.info.programs?.length ?? 0 })
+      let fleetBatches = 0, fleetParts = 0, warmBatches = 0
+      rendered.traverse((object) => { if (object.userData.fleet) { fleetBatches++; fleetParts += object.count }; if (object.userData.warmHit) warmBatches++ })
+      Object.assign(gl.domElement.dataset, { calls: Math.round(r.calls / Math.max(1, a.n)), tris: Math.round(r.triangles / Math.max(1, a.n)), fps: Math.round(a.n / a.t), geos: gl.info.memory.geometries, textures: gl.info.memory.textures, progs: gl.info.programs?.length ?? 0 })
+      Object.assign(gl.domElement.dataset, { renderFrames: frame?.serial ?? 0 })
+      Object.assign(gl.domElement.dataset, { fleetBatches, fleetParts, warmBatches })
       a.t = 0; a.n = 0
       gl.info.reset()
     }
@@ -406,14 +450,21 @@ function PerfProbe({ selfPos, roof, objects, effects, motion, input }) {
   return null
 }
 
-function FrameBudget({ input, adaptive, onQuality, low }) {
+function FrameBudget({ input, adaptive, onQuality, low, onDpr, constrained }) {
   const { setFrameloop, gl, clock } = useThree()
   const samples = useRef({})
+  const renderedFrame = useRef({})
+  const resolution = useRef({ scale: constrained ? 0.85 : 1, samples: {} })
+  useEffect(() => {
+    const scale = constrained ? 0.85 : 1
+    resolution.current = { scale, samples: {} }; onDpr(scale)
+  }, [low, onDpr, constrained])
   useEffect(() => {
     let elapsed = clock.elapsedTime, initialized = false
     const visibility = () => {
       if (initialized || document.hidden) resetWalkInput(input.current)
       initialized = true; samples.current = {}
+      resolution.current.samples = {}
       gl.domElement.dataset.rendering = document.hidden ? 'paused' : 'active'
       if (document.hidden) elapsed = clock.elapsedTime
       setFrameloop(document.hidden ? 'never' : 'always')
@@ -424,10 +475,17 @@ function FrameBudget({ input, adaptive, onQuality, low }) {
     return () => document.removeEventListener('visibilitychange', visibility)
   }, [input, setFrameloop, gl, clock])
   useEffect(() => { gl.domElement.dataset.quality = low ? 'smooth' : 'sharp' }, [gl, low])
-  useFrame((_, dt) => {
-    if (!adaptive || document.hidden) return
+  useFrame(() => {
+    if (document.hidden || gl.domElement.dataset.sceneReady !== 'ready') { samples.current = {}; resolution.current.samples = {}; return }
+    const dt = sampleWalkFrame(renderedFrame.current, input.current.renderFrame)
+    if (dt == null) return
+    if (low) {
+      const nextScale = sampleRenderScale(resolution.current.samples, dt, resolution.current.scale)
+      if (nextScale != null) { resolution.current.scale = nextScale; onDpr(nextScale) }
+    }
+    if (!adaptive) return
     const next = sampleQuality(samples.current, dt)
-    if (next) onQuality(next === 'smooth')
+    if (next && !(constrained && next === 'sharp')) onQuality(next === 'smooth')
   })
   return null
 }
@@ -439,40 +497,69 @@ function FrameBudget({ input, adaptive, onQuality, low }) {
  */
 // A machine that could not keep up once is started on the light settings next time.
 const LOW_KEY = 'foodtrip.3d.low'
-const startsLow = () => { try { return localStorage.getItem(LOW_KEY) === '1' || window.matchMedia('(pointer: coarse)').matches || navigator.hardwareConcurrency <= 4 } catch { return false } }
+const startsLow = () => { try { return localStorage.getItem(LOW_KEY) === '1' || window.matchMedia('(pointer: coarse)').matches || constrainedWalkDevice(navigator) } catch { return false } }
 
-function PlaceScene({ landmark, scene, dark: themeDark, period = 'auto', weather = 'clear', quality = 'auto', motion, input, selfColor, selfKey, peers, positions, effects, onMove, onNear, nearSpotId, tagRefs, objectRefs, onCanvas }) {
+function CanvasBinding({ onCanvas }) {
+  const { gl, scene, camera } = useThree()
+  useLayoutEffect(() => { onCanvas?.(gl.domElement, () => { gl.render(scene, camera); return gl.domElement.toDataURL('image/png') }) }, [gl, scene, camera, onCanvas])
+  return null
+}
+
+/** One empty commit lets outgoing effects/assets release before the next world
+ * is built. The Canvas and its environment stay mounted throughout. */
+function SceneSwitch(props) {
+  const [mountedId, setMountedId] = useState(props.landmark.id)
+  const { gl, camera } = useThree()
+  useEffect(() => {
+    if (mountedId === props.landmark.id) return
+    sceneAssets.flushUnused()
+    gl.renderLists.dispose(); gl.info.reset()
+    const spawn = spawnOf(props.scene)
+    camera.position.set(spawn.x, spawn.y + 6, spawn.z + 9)
+    camera.lookAt(0, 0, 0)
+    setMountedId(props.landmark.id)
+  }, [mountedId, props.landmark.id, props.scene, gl, camera])
+  return mountedId === props.landmark.id ? <SceneContents key={mountedId} {...props} /> : null
+}
+
+function SceneContents({ landmark, scene, dark: themeDark, period = 'auto', weather = 'clear', low, motion, input, selfColor, selfKey, peers, positions, effects, onMove, onNear, nearSpotId, tagRefs, objectRefs, onReady, retireMaterials, frameSubmitted, registerDisposal }) {
+  useSceneAssets()
+  const world = useRef(null)
+  const { gl, scene: rendered, clock } = useThree()
   const resolved = resolvePeriod(period, themeDark), dark = resolved === 'night'
   const spawn = useMemo(() => spawnOf(scene), [scene])
   const selfPos = useRef(spawn)
   const roof = useRef(null)
   const register = useMemo(() => (key, obj) => { if (obj) objectRefs.current.set(key, obj); else objectRefs.current.delete(key) }, [objectRefs])
-  // Light settings when frames drop: native resolution and no sun shadows (the shadow pass draws the scene twice).
-  const [autoLow, setAutoLow] = useState(startsLow)
-  const low = quality === 'smooth' || (quality !== 'sharp' && autoLow)
-  const adapt = (nextLow) => {
-    setAutoLow(nextLow)
-    try { if (nextLow) localStorage.setItem(LOW_KEY, '1'); else localStorage.removeItem(LOW_KEY) } catch { /* private mode */ }
-  }
+  useLayoutEffect(() => {
+    const root = world.current
+    clock.start()
+    gl.domElement.dataset.placeId = landmark.id; gl.domElement.dataset.sceneReady = 'loading'
+    let released = false
+    const release = () => {
+      if (released) return
+      released = true
+      disposeWalkScene(root, [rendered.environment, rendered.background], retireMaterials)
+      for (const key of ['placeId', 'sceneReady', 'selfPose', 'frames', 'walkX', 'walkY', 'walkZ', 'travelStatus', 'geos', 'textures', 'progs', 'calls', 'tris', 'fps', 'warmBatches', 'fleetBatches', 'fleetParts', 'renderFrames', 'cameraFov', 'gaitPhase', 'strideWeight', 'avatarY', 'moveSpeed', 'moveRise', 'airborne', 'cameraFocusY','footPlants','footError','avatarHeading','turnRate','footTransition','restSteps']) delete gl.domElement.dataset[key]
+    }
+    const unregister = registerDisposal?.(release)
+    return () => { release(); unregister?.() }
+  }, [landmark.id, gl, rendered, clock, retireMaterials, registerDisposal])
   return (
-    <Canvas shadows="percentage" dpr={low ? [0.8, 1] : [1, 1.5]} camera={{ position: [spawn.x, spawn.y + 6, spawn.z + 9], fov: 50, near: 0.1, far: 400 }} gl={{ antialias: !startsLow(), preserveDrawingBuffer: false, powerPreference: 'high-performance' }}
-      onCreated={({ gl, scene: rendered, camera }) => onCanvas?.(gl.domElement, () => { gl.render(rendered, camera); return gl.domElement.toDataURL('image/png') })} aria-label={landmark.name.vi}>
+    <group ref={world} dispose={null}>
       <WalkAtmosphere period={resolved} weather={weather} scene={scene} selfPos={selfPos} low={low} motion={motion} input={input} />
-      <FrameBudget input={input} adaptive={quality === 'auto'} onQuality={adapt} low={low} />
       <SurfaceDetailContext.Provider value={!low}>
       <RoofContext.Provider value={roof}>
         <Suspense fallback={null}>
-          <Environment key={`${resolved}-${weather}`} resolution={64} frames={1} environmentIntensity={weather === 'rain' ? 0.55 : dark ? 0.6 : 0.85}>
-            <Lightformer intensity={dark ? 0.6 : 1.2} position={[0, 8, 0]} rotation-x={Math.PI / 2} scale={[20, 20, 1]} color={resolved === 'sunset' ? '#ffc48a' : weather === 'rain' ? '#b8cbd7' : '#fff4dd'} />
-            <Lightformer intensity={0.6} position={[-10, 3, 6]} rotation-y={Math.PI / 2} scale={[10, 4, 1]} color="#ffd9b0" />
-          </Environment>
-          {/* Everything that stands still, drawn as a few merged meshes; rebuilt when the theme changes. */}
-          <StaticBatch key={`${landmark.id}-${dark}-${motion}`} detail={!low}>
-            <Surroundings id={landmark.id} scene={scene} dark={dark} motion={motion} />
+          <SceneCacheContext.Provider value={`${landmark.id}/${dark}/${motion}/${low}`}>
+          <StaticBatch key={`${landmark.id}-${dark}-${motion}`} detail={!low} cacheKey="grounds">
+            {low ? <StaticBatch own scenery cacheKey="surroundings"><SceneryDetailContext.Provider value={false}><Surroundings id={landmark.id} scene={scene} dark={dark} motion={motion} /></SceneryDetailContext.Provider></StaticBatch>
+              : <Surroundings id={landmark.id} scene={scene} dark={dark} motion={motion} />}
             <Grounds scene={scene} dark={dark} />
             <Walkable id={landmark.id} dark={dark} motion={motion} />
             <WalkGarden id={landmark.id} dark={dark} />
           </StaticBatch>
+          </SceneCacheContext.Provider>
           {scene.spots.map((s) => <Spot key={s.id} spot={s} near={nearSpotId === s.id} motion={motion} effects={effects} input={input} />)}
           <WalkRouteTrail input={input} />
           {effects.map((e) => <Effect key={e.id} effect={e} scene={scene} motion={motion} />)}
@@ -484,6 +571,51 @@ function PlaceScene({ landmark, scene, dark: themeDark, period = 'auto', weather
       <GroundClick input={input} scene={scene} />
       <TagProjector objects={objectRefs} tags={tagRefs} />
       {import.meta.env.DEV && <PerfProbe selfPos={selfPos} roof={roof} objects={objectRefs} effects={effects} motion={motion} input={input} />}
+      <WalkFirstFrame world={world} id={landmark.id} input={input} onReady={onReady} frameSubmitted={frameSubmitted} />
+    </group>
+  )
+}
+
+function PlaceScene(props) {
+  const releaseWorld = useRef(null)
+  const retirement = useMemo(() => createWalkMaterialRetirement({ canHold: () => !document.hidden }), [])
+  const retireMaterials = useMemo(() => retirement.retire, [retirement])
+  const frameSubmitted = useMemo(() => retirement.flush, [retirement])
+  const registerDisposal = useMemo(() => (release) => {
+    releaseWorld.current = release
+    return () => { if (releaseWorld.current === release) releaseWorld.current = null }
+  }, [])
+  useLayoutEffect(() => {
+    retirement.open()
+    return () => {
+      releaseWorld.current?.()
+      retirement.close(); disposeCharacterMaterials()
+    }
+  }, [retirement])
+  useEffect(() => {
+    const hidden = () => { if (document.hidden) retirement.flush() }
+    document.addEventListener('visibilitychange', hidden)
+    return () => document.removeEventListener('visibilitychange', hidden)
+  }, [retirement])
+  const { landmark, scene, dark: themeDark, period = 'auto', weather = 'clear', quality = 'auto', input, onCanvas } = props
+  const resolved = resolvePeriod(period, themeDark), spawn = spawnOf(scene)
+  const [initialCamera] = useState(() => ({ position: [spawn.x, spawn.y + 6, spawn.z + 9], fov: 50, near: 0.1, far: 400 }))
+  // Smooth mode reduces resolution under load and omits the extra sun shadow pass.
+  const [autoLow, setAutoLow] = useState(startsLow)
+  const [constrained] = useState(() => constrainedWalkDevice(navigator))
+  const [renderDpr, setRenderDpr] = useState(() => constrained ? 0.85 : 1)
+  const low = quality === 'smooth' || (quality !== 'sharp' && autoLow)
+  const adapt = (nextLow) => {
+    setAutoLow(nextLow)
+    try { if (nextLow) localStorage.setItem(LOW_KEY, '1'); else localStorage.removeItem(LOW_KEY) } catch { /* private mode */ }
+  }
+  return (
+    <Canvas shadows="percentage" dpr={low ? renderDpr : [1, 1.5]} camera={initialCamera} gl={{ antialias: !startsLow(), preserveDrawingBuffer: false, powerPreference: 'high-performance' }}
+      aria-label={landmark.name.vi}>
+      <CanvasBinding onCanvas={onCanvas} />
+      <FrameBudget input={input} adaptive={quality === 'auto'} onQuality={adapt} low={low} onDpr={setRenderDpr} constrained={constrained} />
+      <WalkEnvironmentMap period={resolved} weather={weather} />
+      <SceneSwitch {...props} low={low} retireMaterials={retireMaterials} frameSubmitted={frameSubmitted} registerDisposal={registerDisposal} />
     </Canvas>
   )
 }

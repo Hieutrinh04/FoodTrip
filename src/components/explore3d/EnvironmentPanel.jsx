@@ -5,13 +5,13 @@ import { WALK_QUALITY } from '../../lib/walkControls.js'
 const TEXT = {
   vi: { title: 'Không gian tham quan', simulated: 'Bối cảnh mô phỏng, bạn có thể đổi bất cứ lúc nào.', light: 'Ánh sáng', weather: 'Thời tiết',
     auto: 'Theo giao diện', day: 'Ban ngày', sunset: 'Hoàng hôn', night: 'Ban đêm', clear: 'Trời quang', rain: 'Mưa nhẹ', mist: 'Sương mù',
-    on: 'Bật âm thanh', off: 'Tắt âm thanh', volume: 'Âm lượng môi trường', optIn: 'Tiếng gió, nước, chim và bước chân theo địa điểm. Âm thanh dịu lại khi vào trong nhà, tạm dừng khi ẩn trang.',
-    quality: 'Chất lượng hình ảnh', qualityOptions: { auto: 'Tự động', smooth: 'Ưu tiên mượt', sharp: 'Ưu tiên chi tiết' }, qualityHint: 'Ưu tiên mượt giảm bóng đổ và độ phân giải để điều khiển nhẹ hơn.',
+    on: 'Bật âm thanh', off: 'Tắt âm thanh', volume: 'Âm lượng môi trường', optIn: 'Gió, nước và hoạt động có hướng trái/phải khi dùng tai nghe. Có tiếng mưa dưới mái, bước chân trên nền ướt; âm thanh tạm dừng khi ẩn trang.',
+    quality: 'Chất lượng hình ảnh', qualityOptions: { auto: 'Tự động', smooth: 'Ưu tiên mượt', sharp: 'Ưu tiên chi tiết' }, qualityHint: 'Ưu tiên mượt giảm bóng đổ và tự hạ độ phân giải cảnh khi khung hình chậm.',
     reduced: 'Đang giảm chuyển động: giữ ánh sáng và sương, tắt hạt mưa và chuyển động mây.', error: 'Chưa bật được âm thanh trên trình duyệt này. Bạn có thể thử lại.' },
   en: { title: 'Tour atmosphere', simulated: 'Simulated conditions. Change them at any time.', light: 'Lighting', weather: 'Weather',
     auto: 'Match appearance', day: 'Daytime', sunset: 'Sunset', night: 'Night', clear: 'Clear skies', rain: 'Light rain', mist: 'Mist',
-    on: 'Enable sound', off: 'Mute sound', volume: 'Ambient volume', optIn: 'Wind, water, birds and footsteps suit each place. Sound softens indoors and pauses when the page is hidden.',
-    quality: 'Image quality', qualityOptions: { auto: 'Automatic', smooth: 'Prefer smoothness', sharp: 'Prefer detail' }, qualityHint: 'Prefer smoothness reduces shadows and resolution for lighter controls.',
+    on: 'Enable sound', off: 'Mute sound', volume: 'Ambient volume', optIn: 'Headphones reveal wind, water and activity directions. Hear sheltered rain and wet footsteps; sound pauses when the page is hidden.',
+    quality: 'Image quality', qualityOptions: { auto: 'Automatic', smooth: 'Prefer smoothness', sharp: 'Prefer detail' }, qualityHint: 'Prefer smoothness reduces shadows and adapts scene resolution when frames remain slow.',
     reduced: 'Reduced motion: lighting and mist remain; raindrops and cloud motion are off.', error: 'Could not enable sound in this browser. You can try again.' },
 }
 

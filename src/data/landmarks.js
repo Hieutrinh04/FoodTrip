@@ -247,7 +247,7 @@ export const SCENES = {
     radius: 20, ground: 'stone', spawn: [0, 13],
     floors: [
       { rect: [-2.5, -2.5, 2.5, 2.5], y: 3.4, hollow: true }, // the shrine's platform on its pillar
-      { rect: [-0.9, 2.5, 0.9, 9], y: [3.4, 0], along: 'z' }, // the brick stairs up from the pond's edge
+      { rect: [-0.9, 2.5, 0.9, 9], y: [3.4, 0], along: 'z', steps: 17 }, // the brick stairs up from the pond's edge
     ],
     walls: [
       [-7, -7, 7, 7, -1, 0.5], // the lotus pond
@@ -266,7 +266,7 @@ export const SCENES = {
     floors: [
       { rect: [-20, -6, 20, 2], y: 4.2, hollow: true }, // the gate's top, over its three tunnels
       { rect: [-20, 2, -12, 12], y: 4.2, hollow: true }, { rect: [12, 2, 20, 12], y: 4.2, hollow: true }, // the two wings
-      { rect: [-10.5, -14, -8, -6], y: [0, 4.2], along: 'z' }, { rect: [8, -14, 10.5, -6], y: [0, 4.2], along: 'z' }, // stairs up, inside the citadel
+      { rect: [-10.5, -14, -8, -6], y: [0, 4.2], along: 'z', steps: 14 }, { rect: [8, -14, 10.5, -6], y: [0, 4.2], along: 'z', steps: 14 }, // stairs up, inside the citadel
     ],
     walls: [
       // The gate's solid base, between its tunnels; the wings.
@@ -315,7 +315,7 @@ export const SCENES = {
     floors: [
       { rect: [-7, -1.8, 7, 1.8], y: 1.4, hollow: true }, // the covered bridge's floor
       { rect: [-2.2, 1.8, 2.2, 4.8], y: 1.4, hollow: true }, // the little temple on its north side
-      { rect: [-10, -1.8, -7, 1.8], y: [0, 1.4], along: 'x' }, { rect: [7, -1.8, 10, 1.8], y: [1.4, 0], along: 'x' }, // steps at either end
+      { rect: [-10, -1.8, -7, 1.8], y: [0, 1.4], along: 'x', steps: 5 }, { rect: [7, -1.8, 10, 1.8], y: [1.4, 0], along: 'x', steps: 5 }, // steps at either end
     ],
     walls: [
       [-4, -24, 4, 24, -1, 0.5], // the canal
@@ -335,7 +335,7 @@ export const SCENES = {
     radius: 30, ground: 'grass', spawn: [0, 25],
     floors: [
       { rect: [-14, -16, 14, 3], y: 3 }, // the hill the towers stand on
-      { rect: [-2.5, 3, 2.5, 10], y: [3, 0], along: 'z' }, // the long stairs up from the pillar hall
+      { rect: [-2.5, 3, 2.5, 10], y: [3, 0], along: 'z', steps: 12 }, // the long stairs up from the pillar hall
     ],
     walls: [
       [-2.8, 3, -2.5, 10, -1, 4], [2.5, 3, 2.8, 10, -1, 4],
@@ -385,7 +385,7 @@ export const SCENES = {
   },
   'ruong-bac-thang-sa-pa': {
     radius: 30, ground: 'grass', spawn: [0, 16],
-    floors: [...SAPA_TERRACES, { rect: [-1.2, -7, 1.2, 7], y: [5.4, 0], along: 'z' }, { rect: [-1.2, -7.6, 1.2, -6.98], y: 5.4 }],
+    floors: [...SAPA_TERRACES, { rect: [-1.2, -7, 1.2, 7], y: [5.4, 0], along: 'z', steps: 18 }, { rect: [-1.2, -7.6, 1.2, -6.98], y: 5.4 }],
     walls: [
       ...shell([-2.6, -15.5, 2.6, -11.5], 0.2, 5.3, 9, [-0.7, 0.7]), // a H'Mông house on the top terrace
       [-0.6, -14.2, 0.6, -13.2, 5.3, 6.2], // its hearth

@@ -1,18 +1,24 @@
-import { useRef } from 'react'
+import { useContext, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
-import { advanceGait, characterPose } from '../../lib/walkAnimation.js'
+import { advanceGait, characterPose, gestureKind } from '../../lib/walkAnimation.js'
+import StaticBatch from './StaticBatch.jsx'
+import { SurfaceDetailContext } from './SurfaceDetailContext.js'
+import { characterMaterial as material } from '../../lib/characterMaterials.js'
+import { createWalkFoot, createWalkRest, resetWalkRest, solveWalkLeg, updateWalkFoot, updateWalkRest } from '../../lib/walkFooting.js'
 
 const BALL = new THREE.SphereGeometry(1, 12, 10)
 const LIMB = new THREE.CapsuleGeometry(1, 1, 3, 8)
+const LIGHT_BALL = new THREE.SphereGeometry(1, 8, 6)
+const LIGHT_LIMB = new THREE.CapsuleGeometry(1, 1, 2, 6)
 const BOX = new THREE.BoxGeometry(1, 1, 1)
-const MATERIALS = new Map()
-function material(color) {
-  if (!MATERIALS.has(color)) MATERIALS.set(color, new THREE.MeshStandardMaterial({ color, roughness: 0.86 }))
-  return MATERIALS.get(color)
+function footRig() {
+  return { feet:[createWalkFoot(),createWalkFoot()], rest:createWalkRest(), point:new THREE.Vector3(), hip:new THREE.Vector3(), local:new THREE.Vector3(), normal:new THREE.Vector3(), up:new THREE.Vector3(0,1,0), inverse:new THREE.Matrix4(), desired:new THREE.Quaternion(), parentQ:new THREE.Quaternion(), solution:{}, lastX:NaN,lastZ:NaN,world:null }
 }
 function Part({ at, size, color, geometry = LIMB }) {
-  return <mesh geometry={geometry} position={at} scale={size} material={material(color)} castShadow />
+  const detail = useContext(SurfaceDetailContext)
+  const shape = detail ? geometry : geometry === LIMB ? LIGHT_LIMB : geometry === BALL ? LIGHT_BALL : geometry
+  return <mesh geometry={shape} position={at} scale={size} material={material(color)} castShadow />
 }
 
 /** One articulated rig for visitors, peers and locals; root feet stay on y=0. */
@@ -20,27 +26,92 @@ export default function CharacterRig({ color = '#3d6bd1', look = 'visitor', hat 
   const root = useRef(null), body = useRef(null), head = useRef(null)
   const leftArm = useRef(null), rightArm = useRef(null), leftElbow = useRef(null), rightElbow = useRef(null)
   const leftLeg = useRef(null), rightLeg = useRef(null), leftKnee = useRef(null), rightKnee = useRef(null)
+  const leftFoot = useRef(null), rightFoot = useRef(null)
+  const leftWrist = useRef(null), rightWrist = useRef(null), eyes = useRef(null)
   const props = useRef({})
+  const blended = useRef(null)
+  const gesture = useRef({})
   const gait = useRef({ phase: 0, speed: 0, weight: 0 })
+  const grounding = useRef(null)
   const phaseOffset = [...`${look}${color}`].reduce((sum, char) => sum + char.charCodeAt(0), 0) * 0.1
   const cloth = look === 'monk' ? '#b47b45' : look === 'hmong' ? '#34445f' : look === 'guard' ? '#a9503d' : color
   const skin = '#dfb592', trousers = look === 'monk' ? '#8e6446' : '#3c4545'
   useFrame(({ clock }, dt) => {
     if (!animated || !root.current || root.current.parent?.visible === false) return
     const m = movementRef?.current ?? { distance: 0, speed: 0 }
-    advanceGait(gait.current, m.distance, m.speed, Math.min(dt, 0.1), motion)
+    advanceGait(gait.current, m.airborne ? 0 : m.distance, m.airborne ? 0 : m.speed, Math.min(dt, 0.1), motion, m.strideLength)
     const age = action ? (performance.now() - action.born) / 1000 : Infinity
-    const pose = characterPose(gait.current, action?.kind, age, motion, clock.elapsedTime + phaseOffset)
+    const kind = gestureKind(gesture.current, action, age, m.speed)
+    const target = characterPose(gait.current, kind, age, motion, clock.elapsedTime + phaseOffset, m)
+    if (!blended.current) blended.current = { ...target }
+    const pose = blended.current, ease = motion ? 1 - Math.exp(-Math.min(dt, 0.1) * 24) : 1
+    for (const key of Object.keys(target)) {
+      if (key === 'active' || key === 'blink') pose[key] = target[key]
+      else pose[key] += (target[key] - pose[key]) * ease
+    }
     if (look === 'vendor' && !pose.active) { pose.leftArm = pose.rightArm = -0.5; pose.leftElbow = pose.rightElbow = -0.5 }
-    body.current.position.y = pose.bob; body.current.rotation.x = pose.lean
-    head.current.rotation.x = pose.head
+    body.current.position.y = pose.bob - pose.crouch; body.current.rotation.set(pose.lean, pose.twist, pose.roll)
+    head.current.rotation.set(pose.head, pose.headYaw - pose.twist * 0.4, -pose.roll * 0.4)
+    if (eyes.current) eyes.current.scale.y = pose.blink
     leftArm.current.rotation.set(pose.leftArm, 0, pose.leftSpread)
     rightArm.current.rotation.set(pose.rightArm, 0, pose.rightSpread)
     leftElbow.current.rotation.x = pose.leftElbow; rightElbow.current.rotation.x = pose.rightElbow
     leftLeg.current.rotation.x = pose.leftLeg; rightLeg.current.rotation.x = pose.rightLeg
     leftKnee.current.rotation.x = pose.leftKnee; rightKnee.current.rotation.x = pose.rightKnee
-    for (const [kind, group] of Object.entries(props.current)) if (group) group.visible = pose.active === kind.split(':')[0] && (kind !== 'lantern' || age < (motion ? 0.8 : 0.2))
-    root.current.userData.pose = pose.active ?? (m.speed > 5 ? 'run' : m.speed > 0.05 ? 'walk' : 'idle')
+    leftFoot.current.rotation.set(pose.leftFoot,0,0); rightFoot.current.rotation.set(pose.rightFoot,0,0)
+    leftLeg.current.rotation.z = rightLeg.current.rotation.z = 0
+    if (m.world) {
+      const rig = grounding.current ??= footRig()
+      root.current.updateWorldMatrix(true,false)
+      rig.point.setFromMatrixPosition(root.current.matrixWorld)
+      rig.point.yaw = Math.atan2(root.current.matrixWorld.elements[8],root.current.matrixWorld.elements[10])
+      if(rig.world!==m.world||Math.hypot(rig.point.x-rig.lastX,rig.point.z-rig.lastZ)>1){
+        resetWalkRest(rig.rest)
+        for(const foot of rig.feet){foot.valid=foot.planted=false;foot.wasStance=false;foot.released=false;foot.wasMoving=false}
+      }
+      rig.world=m.world;rig.lastX=rig.point.x;rig.lastZ=rig.point.z
+      const resting=m.speed<=.05&&!m.airborne
+      if(resting)updateWalkRest(rig.rest,rig.feet,m.world,rig.point,dt,motion)
+      else resetWalkRest(rig.rest)
+      // Give the support leg room to bend instead of stretching the sole off
+      // the floor. The existing pelvis/torso motion remains active above it.
+      body.current.position.y -= .012 + .03*gait.current.weight
+      if(resting&&motion)body.current.position.y-=.025*Math.min(1,Math.abs(m.turn??0)/2)
+      body.current.updateWorldMatrix(true,false)
+      rig.inverse.copy(body.current.matrixWorld).invert()
+      let planted=0,error=0
+      for(let i=0;i<2;i++){
+        const side=i===0?-1:1, leg=i===0?leftLeg.current:rightLeg.current, knee=i===0?leftKnee.current:rightKnee.current, ankle=i===0?leftFoot.current:rightFoot.current
+        rig.hip.set(side*.095,.5,0).applyMatrix4(body.current.matrixWorld)
+        const foot=resting?rig.feet[i]:updateWalkFoot(rig.feet[i],m.world,rig.point,rig.hip,gait.current.phase+i*Math.PI,gait.current.weight,m.speed>.05,m.airborne,side,motion,dt)
+        if(!foot.valid)continue
+        rig.local.set(foot.x,foot.y,foot.z).applyMatrix4(rig.inverse)
+        const result=solveWalkLeg(rig.local.x-side*.095,rig.local.y-.5,rig.local.z,rig.solution)
+        leg.rotation.set(result.hip,0,result.roll,'ZXY');knee.rotation.x=result.knee
+        knee.updateWorldMatrix(true,false)
+        rig.normal.set(foot.nx,foot.ny,foot.nz)
+        rig.desired.setFromUnitVectors(rig.up,rig.normal)
+        rig.parentQ.setFromAxisAngle(rig.up,foot.yaw)
+        rig.desired.multiply(rig.parentQ)
+        knee.getWorldQuaternion(rig.parentQ).invert()
+        ankle.quaternion.copy(rig.parentQ).multiply(rig.desired)
+        ankle.updateWorldMatrix(true,false)
+        rig.local.setFromMatrixPosition(ankle.matrixWorld)
+        const drift=rig.local.distanceTo(foot)
+        if(foot.planted){error=Math.max(error,drift);if(drift<.015)planted++}
+      }
+      root.current.userData.footPlants=planted;root.current.userData.footError=error
+      root.current.userData.footTransition=rig.rest.active>=0?'settling':'grounded'
+      root.current.userData.restSteps=rig.rest.steps??0
+    }
+    leftWrist.current.rotation.z = pose.leftWrist; rightWrist.current.rotation.z = pose.rightWrist
+    for (const [kind, group] of Object.entries(props.current)) if (group) {
+      group.visible = pose.active === kind.split(':')[0] && (kind !== 'lantern' || age < (motion ? 0.8 : 0.2))
+      group.scale.setScalar(pose.propScale)
+    }
+    root.current.userData.pose = pose.active ?? (m.airborne ? 'fall' : m.speed > 5 ? 'run' : m.speed > 0.05 ? 'walk' : 'idle')
+    root.current.userData.gaitPhase = gait.current.phase; root.current.userData.strideWeight = gait.current.weight
+    root.current.userData.interruptedAction = gesture.current.interrupted ? gesture.current.id : null
   })
   const propRef = (kind) => (el) => { props.current[kind] = el }
   const robe = ['monk', 'aodai', 'cham'].includes(look)
@@ -51,18 +122,28 @@ export default function CharacterRig({ color = '#3d6bd1', look = 'visitor', hat 
       <Part at={[0, 0.54, 0]} size={[0.17, 0.065, 0.13]} color={trousers} />
       {robe && <mesh position={[0, 0.56, 0]} material={material(cloth)} castShadow><cylinderGeometry args={[0.15, 0.22, 0.46, 12]} /></mesh>}
       {[-1, 1].map((s) => <group key={s}>
-        <group ref={s < 0 ? leftLeg : rightLeg} position={[s * (seated ? 0.17 : 0.095), 0.5, 0]} rotation={[seated ? -1.2 : 0, 0, 0]}>
+        <group ref={s < 0 ? leftLeg : rightLeg} position={[s * (seated ? 0.17 : 0.095), 0.5, 0]} rotation={[seated ? -1.2 : 0, 0, 0]} rotation-order="ZXY">
           <Part at={[0, -0.11, 0]} size={[0.06, 0.09, 0.06]} color={trousers} />
           <group ref={s < 0 ? leftKnee : rightKnee} position={[0, -0.22, 0]} rotation={[seated ? 1.35 : 0, 0, 0]}>
             <Part at={[0, -0.1, 0]} size={[0.05, 0.085, 0.05]} color={trousers} />
-            <Part at={[0, -0.235, 0.055]} size={[0.075, 0.045, 0.115]} color="#4a3c32" geometry={BALL} />
+            <group ref={s < 0 ? leftFoot : rightFoot} position={[0, -0.235, 0.055]}>
+              <Part at={[0, 0, 0]} size={[0.075, 0.045, 0.115]} color="#4a3c32" geometry={BALL} />
+            </group>
           </group>
         </group>
         <group ref={s < 0 ? leftArm : rightArm} position={[s * 0.235, 0.92, 0]} rotation={[seated ? -0.8 : 0, 0, 0]}>
           <Part at={[0, -0.105, 0]} size={[0.065, 0.085, 0.06]} color={cloth} />
           <group ref={s < 0 ? leftElbow : rightElbow} position={[0, -0.22, 0]} rotation={[seated ? -0.4 : 0, 0, 0]}>
             <Part at={[0, -0.09, 0]} size={[0.042, 0.075, 0.042]} color={skin} />
-            <Part at={[0, -0.205, 0]} size={[0.045, 0.055, 0.035]} color={skin} geometry={BALL} />
+            <group ref={s < 0 ? leftWrist : rightWrist} position={[0, -0.205, 0]}>
+              <StaticBatch>
+              <Part at={[0, 0, 0]} size={[0.04, 0.05, 0.028]} color={skin} geometry={BALL} />
+              {detailed && <>
+                <Part at={[s * 0.036, -0.005, 0.012]} size={[0.014, 0.026, 0.014]} color={skin} />
+                {[-1, 0, 1].map((finger) => <Part key={finger} at={[finger * 0.018, -0.04, 0]} size={[0.009, 0.02, 0.01]} color={skin} />)}
+              </>}
+              </StaticBatch>
+            </group>
             {animated && detailed && s > 0 && <group ref={propRef('drum')} visible={false} position={[0, -0.2, 0.08]} rotation={[Math.PI / 3, 0, 0]}>
               <mesh material={material('#a58b61')}><cylinderGeometry args={[0.008, 0.008, 0.24, 6]} /></mesh>
               <Part at={[0, 0.13, 0]} size={[0.025, 0.035, 0.025]} color="#d4c3a0" geometry={BALL} />
@@ -77,8 +158,15 @@ export default function CharacterRig({ color = '#3d6bd1', look = 'visitor', hat 
       <Part at={[0, 1.005, 0]} size={[0.052, 0.035, 0.05]} color={skin} />
       <group ref={head} position={[0, 1.12, 0]}>
         <Part at={[0, 0, 0]} size={[0.14, 0.155, 0.135]} color={skin} geometry={BALL} />
-        {[-1, 1].map((s) => <Part key={s} at={[s * 0.046, 0.017, 0.125]} size={[0.012, 0.014, 0.008]} color="#352b26" geometry={BALL} />)}
-        {detailed && <Part at={[0, -0.008, 0.135]} size={[0.018, 0.025, 0.025]} color={skin} geometry={BALL} />}
+        <group ref={eyes} position={[0, 0.017, 0.125]}>{[-1, 1].map((s) => <Part key={s} at={[s * 0.046, 0, 0]} size={[0.012, 0.014, 0.008]} color="#352b26" geometry={BALL} />)}</group>
+        {detailed && <>
+          <Part at={[0, -0.008, 0.135]} size={[0.018, 0.025, 0.025]} color={skin} geometry={BALL} />
+          <Part at={[0, -0.055, 0.124]} size={[0.028, 0.006, 0.008]} color="#9d6554" geometry={BALL} />
+          {[-1, 1].map((s) => <group key={s}>
+            <Part at={[s * 0.137, -0.01, 0]} size={[0.019, 0.035, 0.022]} color={skin} geometry={BALL} />
+            <Part at={[s * 0.046, 0.05, 0.12]} size={[0.024, 0.005, 0.01]} color="#655044" geometry={BALL} />
+          </group>)}
+        </>}
         {conical ? <group position={[0, 0.2, 0]}>
           <mesh material={material('#d7c38c')} castShadow><coneGeometry args={[0.3, 0.14, detailed ? 24 : 12]} /></mesh>
           {detailed && <mesh position={[0, -0.067, 0]} rotation={[Math.PI / 2, 0, 0]} material={material('#a78c55')}><torusGeometry args={[0.295, 0.007, 4, 24]} /></mesh>}
@@ -86,7 +174,13 @@ export default function CharacterRig({ color = '#3d6bd1', look = 'visitor', hat 
       </group>
       {detailed && look === 'visitor' && <>
         <Part at={[0, 0.78, -0.17]} size={[0.24, 0.28, 0.12]} color="#8a795c" geometry={BOX} />
+        <Part at={[0, 0.72, -0.242]} size={[0.17, 0.12, 0.035]} color="#70634f" geometry={BOX} />
+        <Part at={[0, 0.79, -0.263]} size={[0.06, 0.012, 0.014]} color="#c8b88c" geometry={BOX} />
         {[-1, 1].map((s) => <Part key={s} at={[s * 0.11, 0.8, 0.139]} size={[0.025, 0.29, 0.018]} color="#d1c3a0" geometry={BOX} />)}
+      </>}
+      {['hmong', 'cham'].includes(look) && <>
+        <Part at={[0, 0.91, 0.135]} size={[0.23, 0.025, 0.025]} color="#b89874" geometry={BOX} />
+        <Part at={[0, 0.7, 0.135]} size={[0.025, 0.33, 0.025]} color="#9c6b74" geometry={BOX} />
       </>}
       {look === 'hmong' && <Part at={[0, 0.72, -0.2]} size={[0.22, 0.33, 0.18]} color="#9a825b" geometry={BOX} />}
       {look === 'vendor' && <group>

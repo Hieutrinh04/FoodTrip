@@ -8,25 +8,27 @@ const flat = (extra = {}) => worldOf({ radius: 30, ground: 'stone', walls: [[-1,
 test('walking stops at a wall and slides along it', () => {
   const w = flat()
   const hit = step(w, { x: -3, y: 0, z: 0.5 }, { x: 1, z: 0 }, 2.5)
-  assert.equal(hit.x, -3, 'straight into the wall: no movement on x')
+  assert.ok(hit.x > -3 && hit.x <= -1.35, 'advance to the wall without entering it')
   const slide = step(w, { x: -1.5, y: 0, z: 0 }, { x: 1, z: 1 }, 1)
-  assert.ok(slide.z > 0 && slide.x === -1.5, 'at an angle it slides along the wall')
-  assert.deepEqual(step(w, { x: -3, y: 0, z: 3 }, { x: 1, z: 0 }, 1), { x: -2, y: 0, z: 3 })
+  assert.ok(slide.z > 0 && slide.x <= -1.35, 'at an angle it slides along the wall')
+  assert.ok(Math.abs(step(w, { x: -3, y: 0, z: 3 }, { x: 1, z: 0 }, 1).x + 2) < 1e-8)
 })
 
 test('nobody leaves the grounds', () => {
   const w = flat({ walls: [] })
   assert.equal(blocked(w, 30, 0, 0), true)
-  assert.equal(step(w, { x: 29.5, y: 0, z: 0 }, { x: 1, z: 0 }, 2).x, 29.5)
+  assert.ok(step(w, { x: 29.5, y: 0, z: 0 }, { x: 1, z: 0 }, 2).x <= 29.65)
 })
 
 test('stairs climb, a high ledge stops you, and you can drop off it', () => {
   const w = worldOf({ radius: 30, floors: [{ rect: [0, -2, 4, 2], y: [0, 3], along: 'x' }, { rect: [4, -2, 8, 2], y: 3 }] })
   let p = { x: -1, y: 0, z: 0 }
-  for (let i = 0; i < 60; i++) p = step(w, p, { x: 1, z: 0 }, 0.2)
+  for (let i = 0; i < 40; i++) p = step(w, p, { x: 1, z: 0 }, 0.2)
   assert.ok(p.x > 5 && p.y === 3, 'up the stairs onto the platform')
   const side = step(w, { x: 6, y: 0, z: 3 }, { x: 0, z: -1 }, 1)
-  assert.equal(side.z, 3, 'from the ground the platform is a wall')
+  assert.ok(side.z >= 2.35 && side.y === 0, 'from the ground stop before the platform')
+  const edge = step(w, { x: 6, y: 3, z: 1.9 }, { x: 0, z: 1 }, 0.2)
+  assert.ok(edge.z > 2 && edge.y === 3, 'keep support while the body still overlaps the ledge')
   const off = step(w, { x: 6, y: 3, z: 1.9 }, { x: 0, z: 1 }, 0.5)
   assert.ok(off.z > 2 && off.y === 0, 'stepping off its edge you land on the ground')
 })
@@ -36,8 +38,8 @@ test('a passage runs under an upper floor, and a water ground only holds floors'
   assert.equal(heightAt(w, 0, 0, 0), 0, 'from below you stay below')
   assert.equal(heightAt(w, 0, 0, 4), 4, 'from above you stay above')
   const lake = worldOf({ radius: 30, ground: 'water', floors: [{ rect: [-1, -5, 1, 5], y: 0.4 }] })
-  assert.equal(step(lake, { x: 0, y: 0.4, z: 0 }, { x: 1, z: 0 }, 2).x, 0, 'off the boardwalk is water')
-  assert.equal(step(lake, { x: 0, y: 0.4, z: 0 }, { x: 0, z: 1 }, 2).z, 2)
+  assert.ok(step(lake, { x: 0, y: 0.4, z: 0 }, { x: 1, z: 0 }, 2).x <= .65, 'keep body support on the boardwalk')
+  assert.ok(Math.abs(step(lake, { x: 0, y: 0.4, z: 0 }, { x: 0, z: 1 }, 2).z-2)<1e-8)
 })
 
 test('courtyard furniture is solid, and turning it a quarter swaps its sides', () => {

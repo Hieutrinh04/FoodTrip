@@ -3,10 +3,23 @@ import { nearestSpot, spawnOf } from '../lib/walk.js'
 import { routeProgress } from '../lib/walkNavigation.js'
 import { resetWalkInput } from '../lib/walkControls.js'
 import { advanceTour, arriveTravel, createTravel } from '../lib/walkTour.js'
+import { readTourProgress, restoreTourProgress, saveTourProgress } from '../lib/walkTourProgress.js'
 
-export function useWalkGuide(scene, input) {
+export function useWalkGuide(scene, input, placeId) {
   const [position, setPosition] = useState(() => ({ ...spawnOf(scene), heading: 0, cameraYaw: 0, room: null }))
   const [navigation, setNavigation] = useState(null), [travel, setTravel] = useState(null)
+  const [savedTour, setSavedTour] = useState(() => readTourProgress(placeId, scene))
+  const discardSavedTour = useCallback(() => {
+    saveTourProgress(placeId, null, scene); setSavedTour(null)
+  }, [placeId, scene])
+  useEffect(() => {
+    if (travel?.mode === 'tour') setSavedTour(saveTourProgress(placeId, travel, scene))
+  }, [placeId, scene, travel])
+  useEffect(() => {
+    const save = () => { if (input.current.travel?.mode === 'tour') saveTourProgress(placeId, input.current.travel, scene) }
+    window.addEventListener('pagehide', save)
+    return () => window.removeEventListener('pagehide', save)
+  }, [placeId, scene, input])
   const worker = useRef(null), epoch = useRef(0), lastRequest = useRef(0)
   const disposeJob = useCallback(() => { epoch.current++; worker.current?.terminate(); worker.current = null }, [])
   const publish = useCallback(() => {
@@ -14,9 +27,11 @@ export function useWalkGuide(scene, input) {
     setTravel((old) => !t ? null : old?.status === t.status && old?.stopIndex === t.stopIndex && old?.reason === t.reason && old?.reached.length === t.reached.length && old?.skipped.length === t.skipped.length && old?.request === t.request ? old : { ...t })
   }, [input])
   const cancel = useCallback(() => {
+    const endingTour = input.current.travel?.mode === 'tour'
     disposeJob(); input.current.travel = input.current.guide = null
     resetWalkInput(input.current); setNavigation(null); setTravel(null)
-  }, [input, disposeJob])
+    if (endingTour) discardSavedTour()
+  }, [input, disposeJob, discardSavedTour])
   const select = useCallback((spotId, traveller = null) => {
     if (!scene.spots.some((s) => s.id === spotId)) return
     worker.current?.terminate(); worker.current = null
@@ -59,6 +74,10 @@ export function useWalkGuide(scene, input) {
   const startTour = useCallback((stops) => {
     if (stops.length) select(stops[0], createTravel(stops, 'tour'))
   }, [select])
+  const resumeSavedTour = useCallback(() => {
+    const restored = restoreTourProgress(savedTour, scene)
+    if (restored) select(restored.stops[restored.stopIndex], restored)
+  }, [savedTour, scene, select])
   const pause = useCallback(() => { resetWalkInput(input.current, 'user'); publish() }, [input, publish])
   const resume = useCallback(() => {
     const t = input.current.travel
@@ -91,7 +110,10 @@ export function useWalkGuide(scene, input) {
       setNavigation((old) => old?.status !== guide.status || old?.index !== guide.index || Math.abs((old?.remaining ?? 0) - guide.remaining) > 0.1 ? { ...guide } : old)
       publish()
     }, 250)
-    return () => { clearInterval(timer); disposeJob(); controls.guide = controls.travel = null; resetWalkInput(controls) }
-  }, [scene, input, select, disposeJob, publish])
-  return { position, navigation, travel, select, cancel, autoWalk, startTour, pause, resume, nextStop }
+    return () => {
+      if (controls.travel?.mode === 'tour') saveTourProgress(placeId, controls.travel, scene)
+      clearInterval(timer); disposeJob(); controls.guide = controls.travel = null; resetWalkInput(controls)
+    }
+  }, [scene, input, select, disposeJob, publish, placeId])
+  return { position, navigation, travel, savedTour, discardSavedTour, resumeSavedTour, select, cancel, autoWalk, startTour, pause, resume, nextStop }
 }

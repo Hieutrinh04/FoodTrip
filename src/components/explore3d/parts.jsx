@@ -1,13 +1,20 @@
 /* oxlint-disable react/only-export-components -- shared 3D parts (materials, people, vehicles, furniture) used together */
-import { useMemo, useRef } from 'react'
+import { Fragment, startTransition, useContext, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { CurvedRoof, Lantern, PAL, Painted, Tree } from './kit.jsx'
 import StaticBatch from './StaticBatch.jsx'
+import MovingBatch from './MovingBatch.jsx'
 import { mountainGeometry } from '../../lib/landmarkGeometry.js'
 import { Cabinet, GardenBench, PottedPlant, TeaTable, Vessel } from './RoomFurnishings.jsx'
 import CharacterRig from './CharacterRig.jsx'
 import { sampleWalkRoute, turnTowards } from '../../lib/walkAnimation.js'
+import { foliageCrownGeometry } from '../../lib/walkSceneryGeometry.js'
+import { characterDetail } from '../../lib/staticGeometry.js'
+import { SceneryDetailContext, SurfaceDetailContext } from './SurfaceDetailContext.js'
+import { buildingShellGeometry } from '../../lib/buildingGeometry.js'
+import { sceneAssets } from '../../lib/sceneAssets.js'
+import { warmSceneImages } from '../../lib/warmSceneImages.js'
 
 /** Marks a group that moves, so StaticBatch leaves it out of the merged scenery. */
 export const DYNAMIC = Object.freeze({ dynamic: true })
@@ -29,6 +36,7 @@ export function mat(color, extra) {
 export const glowMat = (color, on) => mat(color, { emissive: color, emissiveIntensity: on ? 1.6 : 0.35 })
 
 export const BOX = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0) // base on y = 0
+const BUILDING = buildingShellGeometry()
 export const CYL = new THREE.CylinderGeometry(1, 1, 1, 14).translate(0, 0.5, 0)
 export const CONE = new THREE.ConeGeometry(1, 1, 12).translate(0, 0.5, 0)
 export const CONE7 = new THREE.ConeGeometry(1, 1, 7).translate(0, 0.5, 0)
@@ -38,6 +46,8 @@ export const HULL = new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, Math.PI /
 export const WHEEL = new THREE.TorusGeometry(1, 0.28, 8, 16).rotateY(Math.PI / 2)
 export const CAPSULE = new THREE.CapsuleGeometry(1, 1.5, 4, 10)
 export const TAPER = new THREE.CylinderGeometry(2.6, 4.4, 52, 16).translate(0, 26, 0)
+const FOLIAGE = foliageCrownGeometry()
+const FOLIAGE_LIGHT = foliageCrownGeometry(1)
 
 export function Box({ at = [0, 0, 0], size, color, m, rot = 0, shadow = false }) {
   return <mesh geometry={BOX} material={m ?? mat(color)} position={at} scale={size} rotation={[0, rot, 0]} castShadow={shadow} receiveShadow={shadow} />
@@ -72,11 +82,18 @@ export function around(r, count, { skip = [], jitter = 0, seed = 1, from = 0, to
 // ── Painted façades ─────────────────────────────────────────────────────────
 
 export const FACADES = new Map()
+const facadeTexture = (canvas) => { const t = new THREE.CanvasTexture(canvas); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t }
 /** A façade texture (and a glow map of its lit windows), `floors` × `cols` windows. */
 export function facade(wall, trim, floors, cols, style) {
   const key = [wall, trim, floors, cols, style].join('|')
   if (FACADES.has(key)) return FACADES.get(key)
   if (typeof document === 'undefined') return {}
+  const cached = warmSceneImages.take(`facade:${key}`)
+  if (cached) {
+    const out = { map: facadeTexture(cached[0]), glow: facadeTexture(cached[1]) }
+    FACADES.set(key, out)
+    return out
+  }
   const W = 64 * cols, H = 64 * floors
   const c = document.createElement('canvas'); c.width = W; c.height = H
   const e = document.createElement('canvas'); e.width = W; e.height = H
@@ -106,13 +123,21 @@ export function facade(wall, trim, floors, cols, style) {
     if (style === 'balcony') { g.fillStyle = '#3a3a3a'; g.fillRect(x + 4, y + 54, 56, 3); for (let p = 0; p < 7; p++) g.fillRect(x + 6 + p * 8, y + 54, 2, 10) }
     if (lit) { ge.fillStyle = '#ffcf8a'; ge.fillRect(x + 20, y + 12, 24, 36) }
   }
-  const tex = (canvas) => { const t = new THREE.CanvasTexture(canvas); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t }
-  const out = { map: tex(c), glow: tex(e) }
+  const out = { map: facadeTexture(c), glow: facadeTexture(e) }
   FACADES.set(key, out)
   return out
 }
 
 export const FACADE_MATS = new Map()
+sceneAssets.register(() => {
+  for (const material of MATS.values()) if (!material.userData.retiredForScene) material.dispose()
+  for (const material of FACADE_MATS.values()) if (!material.userData.retiredForScene) material.dispose()
+  for (const [key, { map, glow }] of FACADES) {
+    warmSceneImages.put(`facade:${key}`, [map.image, glow.image], 'facade')
+    map.dispose(); glow.dispose()
+  }
+  MATS.clear(); FACADE_MATS.clear(); FACADES.clear()
+})
 export function facadeMat(wall, trim, floors, cols, style, dark) {
   const key = [wall, trim, floors, cols, style, dark].join('|')
   if (!FACADE_MATS.has(key)) {
@@ -139,7 +164,8 @@ export function House({ at, rot, w, d, h, wall, trim, style, look, dark, lantern
   const roofTop = mat('#8d8a84')
   return (
     <group position={at} rotation={[0, rot, 0]}>
-      <mesh geometry={BOX} material={[face, face, roofTop, roofTop, face, face]} scale={[w, h, d]} receiveShadow />
+      <mesh geometry={BUILDING.walls} material={face} scale={[w, h, d]} receiveShadow />
+      <mesh geometry={BUILDING.caps} material={roofTop} scale={[w, h, d]} receiveShadow />
       {style.roof === 'flat' && <>
         <Box at={[0, h, d / 2 - 0.1]} size={[w, 0.5, 0.2]} color={wall} />
         <Cyl at={[w * 0.25, h, -d * 0.2]} r={0.45} h={0.9} color="#c9ccd0" m={mat('#c9ccd0', { metalness: 0.7, roughness: 0.3 })} />
@@ -191,7 +217,8 @@ export function Towers({ spots, dark, seed = 8 }) {
     const face = facadeMat(t.wall, t.wall, floors, cols, 'glass', dark)
     return (
       <group key={i} position={[t.x, 0, t.z]} rotation={[0, t.rot, 0]}>
-        <mesh geometry={BOX} material={[face, face, mat('#7d8790'), mat('#7d8790'), face, face]} scale={[t.w, t.h, t.d]} />
+        <mesh geometry={BUILDING.walls} material={face} scale={[t.w, t.h, t.d]} />
+        <mesh geometry={BUILDING.caps} material={mat('#7d8790')} scale={[t.w, t.h, t.d]} />
         <Box at={[0, t.h, 0]} size={[t.w * 0.6, 1.2, t.d * 0.6]} color="#8a9299" />
         {i % 3 === 0 && <Cyl at={[0, t.h + 1.2, 0]} r={0.08} h={4} color="#ccc" />}
         {i % 3 === 0 && <Ball at={[0, t.h + 5.3, 0]} r={0.25} m={glowMat('#ff3b30', dark)} />}
@@ -230,13 +257,15 @@ export function Flag({ at, height, size = 3, motion }) {
 
 // ── Nature ──────────────────────────────────────────────────────────────────
 
-/** A tree drawn at world size: a crown of balls in any colour (red for phượng, pink for bougainvillea). */
+/** Branching trees with irregular foliage lobes; all static parts remain batchable. */
 export function BigTree({ at, size = 1, crown = PAL.leaf, crown2 = PAL.leafDark, roots = false, shadow = false }) {
+  const detail = useContext(SceneryDetailContext)
   return (
     <group position={at} scale={size}>
-      <Cyl r={0.35} h={3} color={PAL.trunk} shadow={shadow} />
+      <mesh geometry={CYL} scale={[0.35, 3, 0.35]} castShadow={shadow}><Painted kind="wood" rx={0.4} ry={1.3} color="#9a8066" roughness={1} /></mesh>
+      {[-1, 1].map((side) => <mesh key={side} geometry={CYL} position={[0, 2.1, 0]} scale={[0.12, 2.1, 0.12]} rotation={[side * 0.2, side * 0.8, side * -0.6]} castShadow={shadow}><meshStandardMaterial color={PAL.trunk} roughness={1} /></mesh>)}
       {roots && [0, 1, 2, 3, 4, 5].map((i) => <Cyl key={i} at={[Math.cos(i) * 1.6, 0, Math.sin(i) * 1.6]} r={0.05} h={3.4} color="#7a5a3e" />)}
-      {[[0, 4, 0, 2.1], [1.4, 3.5, 0.6, 1.5], [-1.3, 3.6, -0.5, 1.6], [0.2, 5, -0.4, 1.4], [-0.5, 3.4, 1.2, 1.3]].map(([x, y, z, r], i) => <Ball key={i} at={[x, y, z]} r={[r * 1.1, r * 0.85, r]} color={i % 2 ? crown : crown2} shadow={shadow} />)}
+      {[[0, 4, 0, 2.1], [1.4, 3.5, 0.6, 1.5], [-1.3, 3.6, -0.5, 1.6], [0.2, 5, -0.4, 1.4], [-0.5, 3.4, 1.2, 1.3]].map(([x, y, z, r], i) => <mesh key={i} geometry={detail ? FOLIAGE : FOLIAGE_LIGHT} position={[x, y, z]} scale={[r * 1.1, r * 0.85, r]} rotation={[i * 0.31, i * 1.7, 0]} castShadow={shadow} receiveShadow={shadow}><meshStandardMaterial color={i % 2 ? crown : crown2} roughness={1} /></mesh>)}
     </group>
   )
 }
@@ -308,6 +337,14 @@ export function Walker({ path, look, color, hat, motion }) {
   const g = useRef(null), detailed = useRef(null), simple = useRef(null)
   const movement = useRef({ distance: 0, speed: 0 })
   const previous = useRef(null)
+  const fullQuality = useContext(SurfaceDetailContext)
+  const camera = useThree((state) => state.camera)
+  const [models, setModels] = useState(() => {
+    const p = sampleWalkRoute(path, 0), c = camera.position
+    const near = characterDetail((p.x - c.x) ** 2 + (p.y - c.y) ** 2 + (p.z - c.z) ** 2, false, fullQuality)
+    return { detailed: near, simple: !near }
+  })
+  const articulated = useRef(models.detailed)
   useFrame(({ clock, camera }, dt) => {
     const o = g.current
     if (!o) return
@@ -316,15 +353,21 @@ export function Walker({ path, look, color, hat, motion }) {
     const distance = previous.current ? Math.hypot(p.x - previous.current.x, p.z - previous.current.z) : 0
     movement.current.distance = distance; movement.current.speed = p.moving && motion ? Math.min(8, distance / Math.max(dt, 0.001)) : 0
     o.position.set(p.x, p.y, p.z)
-    o.rotation.y = previous.current ? turnTowards(o.rotation.y, p.yaw, dt, motion) : p.yaw
+    const heading = o.rotation.y
+    o.rotation.y = previous.current ? turnTowards(heading, p.yaw, dt, motion) : p.yaw
+    movement.current.turn = previous.current ? Math.atan2(Math.sin(o.rotation.y - heading), Math.cos(o.rotation.y - heading)) / Math.max(dt, 0.001) : 0
     previous.current = p
-    const near = o.position.distanceToSquared(camera.position) < 24 * 24
-    if (detailed.current) detailed.current.visible = near
-    if (simple.current) simple.current.visible = !near
-  })
+    const near = characterDetail(o.position.distanceToSquared(camera.position), articulated.current, fullQuality)
+    articulated.current = near
+    const wanted = near ? 'detailed' : 'simple'
+    if (!models[wanted]) startTransition(() => setModels((current) => current[wanted] ? current : { ...current, [wanted]: true }))
+    // Keep the existing model visible while React prepares its replacement.
+    if (detailed.current) detailed.current.visible = near || !simple.current
+    if (simple.current) simple.current.visible = !near || !detailed.current
+  }, -2)
   return <group ref={g} userData={DYNAMIC}>
-    <group ref={detailed}><CharacterRig look={look} color={color} hat={hat} detailed={false} movementRef={movement} motion={motion} /></group>
-    <group ref={simple} visible={false}><StaticBatch><Person look={look} color={color} hat={hat} /></StaticBatch></group>
+    {models.detailed && <group ref={detailed} visible={articulated.current || !models.simple}><CharacterRig look={look} color={color} hat={hat} detailed={false} movementRef={movement} motion={motion} /></group>}
+    {models.simple && <group ref={simple} visible={!articulated.current || !models.detailed}><StaticBatch><Person look={look} color={color} hat={hat} /></StaticBatch></group>}
   </group>
 }
 
@@ -376,6 +419,8 @@ export function Cyclo({ dark }) {
 /** Vehicles going round a ring road (`ring`) or along a straight road (`line`, wrapping far away in the fog). */
 export function Traffic({ lanes, dark, motion }) {
   const refs = useRef([])
+  const fullQuality = useContext(SurfaceDetailContext)
+  const Fleet = fullQuality ? Fragment : MovingBatch, Parts = fullQuality ? StaticBatch : Fragment
   const all = useMemo(() => lanes.flatMap((lane, li) => lane.kinds.map((kind, i) => ({ lane, kind, phase: i / lane.kinds.length, key: `${li}-${i}`, color: pick(seeded(li * 97 + i * 13 + 1), lane.colors ?? ['#e4442b', '#2f6fb8', '#f8f4ea', '#222', '#f2b705', '#2f8f6f']) }))), [lanes])
   useFrame(({ clock }) => {
     const t = motion ? clock.elapsedTime : 0
@@ -395,18 +440,18 @@ export function Traffic({ lanes, dark, motion }) {
         o.rotation.y = Math.atan2(x2 - x1, z2 - z1)
       }
     })
-  })
-  return all.map((v, i) => (
+  }, -2)
+  return <Fleet>{all.map((v, i) => (
     <group key={v.key} ref={(el) => { refs.current[i] = el }} userData={DYNAMIC}>
-      <StaticBatch>
+      <Parts>
         {v.kind === 'moto' && <Moto color={v.color} dark={dark} two={i % 3 === 0} />}
         {v.kind === 'car' && <Car color={v.color} dark={dark} />}
         {v.kind === 'taxi' && <Car color={i % 2 ? '#2f8f4f' : '#f8f4ea'} dark={dark} />}
         {v.kind === 'bus' && <Car color="#2f8f4f" dark={dark} bus />}
         {v.kind === 'cyclo' && <Cyclo dark={dark} />}
-      </StaticBatch>
+      </Parts>
     </group>
-  ))
+  ))}</Fleet>
 }
 
 export function Road({ ring, width, line, dark }) {
@@ -457,6 +502,8 @@ export function Boat({ kind, dark }) {
 /** Boats moving on a ring or along a line (wrapping), rocking gently. */
 export function Boats({ lanes, dark, motion }) {
   const refs = useRef([])
+  const fullQuality = useContext(SurfaceDetailContext)
+  const Fleet = fullQuality ? Fragment : MovingBatch, Parts = fullQuality ? StaticBatch : Fragment
   const all = useMemo(() => lanes.flatMap((lane, li) => Array.from({ length: lane.count }, (_, i) => ({ lane, phase: i / lane.count, key: `${li}-${i}` }))), [lanes])
   useFrame(({ clock }) => {
     const t = motion ? clock.elapsedTime : 0
@@ -477,8 +524,8 @@ export function Boats({ lanes, dark, motion }) {
       }
       o.rotation.z = motion ? Math.sin(t * 1.4 + i) * 0.04 : 0
     })
-  })
-  return all.map((b, i) => <group key={b.key} ref={(el) => { refs.current[i] = el }} userData={DYNAMIC}><StaticBatch><Boat kind={b.lane.kind} dark={dark} /></StaticBatch></group>)
+  }, -2)
+  return <Fleet>{all.map((b, i) => <group key={b.key} ref={(el) => { refs.current[i] = el }} userData={DYNAMIC}><Parts><Boat kind={b.lane.kind} dark={dark} /></Parts></group>)}</Fleet>
 }
 
 /** Paper lanterns drifting on a river (Hội An). */

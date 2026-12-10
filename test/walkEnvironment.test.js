@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { SCENES } from '../src/data/landmarks.js'
-import { PERIODS, WEATHER, clampVolume, environmentLight, footSurface, rainSurface, resolvePeriod, soundMix, writeRain } from '../src/lib/walkEnvironment.js'
+import { PERIODS, WEATHER, clampVolume, environmentLight, footSurface, rainSurface, resolvePeriod, shelteredAt, soundMix, spatialSound, weatherWind, wetPatches, writeRain } from '../src/lib/walkEnvironment.js'
 import { WalkAudio } from '../src/lib/walkAudio.js'
 
 test('appearance fallback and lighting produce readable, finite day/night/weather combinations', () => {
@@ -92,7 +92,7 @@ test('audio starts silent, follows volume/shelter, pauses, and releases every no
   assert.equal(audio.master.gain.value, 0); assert.ok(audio.layers.rain.gain.gain.value < outdoorRain)
   assert.equal(audio.filter.frequency.value, 2700)
   await audio.pause(); audio.activity('drum'); assert.equal(audio.sources.size, 0)
-  await audio.start(); audio.activity('drum'); assert.equal(audio.sources.size, 6)
+  await audio.start(); audio.activity('drum'); assert.equal(audio.sources.size, 9, 'three quiet indoor echoes accompany the six direct voices')
   await audio.dispose(); await audio.dispose()
   assert.equal(context.state, 'closed'); assert.equal(audio.sources.size, 0)
   assert.ok(context.nodes.every((node) => !node.connected))
@@ -112,4 +112,55 @@ test('audio context still closes if a browser node fails while being released', 
   audio.layers.wind.source.stop = () => { throw new Error('node-already-released') }
   await assert.rejects(audio.dispose(), /node-already-released/)
   assert.equal(context.state, 'closed')
+})
+
+test('wet patches stay anchored, avoid sheltered rooms, and never lie on open water', () => {
+  for (const scene of Object.values(SCENES)) {
+    const center = { x: scene.spawn[0], z: scene.spawn[1] }
+    const patches = wetPatches(scene, center), low = wetPatches(scene, center, true)
+    assert.ok(patches.length <= 25 && low.length <= patches.length)
+    assert.deepEqual(patches, wetPatches(scene, { x: center.x + 0.001, z: center.z + 0.001 }))
+    for (const patch of patches) {
+      assert.equal(shelteredAt(scene, patch.x, patch.z), false)
+      assert.ok(Object.values(patch).every(Number.isFinite))
+    }
+  }
+  const water = { radius: 30, ground: 'water', walls: [], floors: [], spots: [], decor: [], rooms: [] }
+  assert.deepEqual(wetPatches(water, { x: 0, z: 0 }), [])
+  assert.equal(rainSurface(water, 0, 0), 0.1)
+})
+
+test('wind changes rain direction smoothly and spatial audio follows the visible camera', () => {
+  const first = weatherWind(2), next = weatherWind(2.001)
+  assert.ok(Math.abs(first.x - next.x) < 0.001 && Math.abs(first.z - next.z) < 0.001)
+  assert.notDeepEqual(first, weatherWind(7))
+  const seeds = new Float32Array([0, 0, 0.3]), scene = { rooms: [], floors: [] }, center = { x: 0, z: 0 }
+  const rain = writeRain(new Float32Array(6), seeds, 2, center, scene)
+  const advanced = writeRain(new Float32Array(6), seeds, 2.001, center, scene)
+  assert.ok((rain[3] - rain[0]) * (advanced[0] - rain[0]) < 0, 'the streak tail trails the falling drop')
+  const listener = { x: 0, y: 0, z: 0 }, spot = { at: [4, 0], y: 0 }
+  assert.deepEqual(spatialSound(listener, spot), { distance: 4, pan: 1 })
+  assert.ok(spatialSound(listener, spot, Math.PI).pan < -0.99)
+  assert.ok(Math.abs(spatialSound(listener, spot, Math.PI / 2).pan) < 1e-10)
+  assert.deepEqual(spatialSound(null, spot), { distance: 0, pan: 0 })
+  assert.equal(soundMix('trang-an', 'rain', false, false).roof, 0)
+  assert.ok(soundMix('trang-an', 'rain', false, true).roof > 0)
+})
+
+test('stereo voices, wet footsteps and indoor echoes release all panners and obey a voice budget', async () => {
+  class StereoContext extends Context {
+    panners = []
+    createStereoPanner() { const node = this.createGain(); node.pan = new Param(); this.panners.push(node); return node }
+  }
+  const context = new StereoContext(), audio = new WalkAudio(context)
+  await audio.start()
+  audio.activity('flute', 1, 0.8)
+  assert.ok(context.panners.slice(5).every((node) => node.pan.value === 0.8))
+  audio.stopVoices(); audio.step('stone', false, false); assert.equal(audio.sources.size, 2)
+  audio.stopVoices(); audio.step('stone', false, true); assert.equal(audio.sources.size, 3)
+  audio.stopVoices()
+  for (let i = 0; i < 20; i++) audio.activity('drum', 0, -1)
+  assert.equal(audio.sources.size, 48)
+  await audio.dispose()
+  assert.ok(context.nodes.every((node) => !node.connected))
 })

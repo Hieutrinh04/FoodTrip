@@ -1,48 +1,34 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { WALK_PLANTING } from '../../data/walkDetails.js'
+import { gardenLayout, grassTuftGeometry } from '../../lib/walkSceneryGeometry.js'
 
-/** Soft foliage is two instanced draws, even when a garden has hundreds of leaves. */
+/** Mixed grasses, sparse flowers and pebbles cost three instanced draws per garden. */
 export default function WalkGarden({ id, dark }) {
-  const leaves = useRef(null), flowers = useRef(null)
-  const blade = useMemo(() => {
-    const g = new THREE.PlaneGeometry(0.11, 1, 1, 5).translate(0, 0.5, 0)
-    const p = g.attributes.position
-    for (let i = 0; i < p.count; i++) {
-      const t = p.getY(i)
-      p.setXYZ(i, p.getX(i) * Math.sin(t * Math.PI) + t * t * 0.18, t, Math.sin(t * Math.PI) * 0.045)
-    }
-    g.computeVertexNormals()
-    return g
-  }, [])
-  const planting = useMemo(() => {
-    let seed = id.length * 719
-    const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296 }
-    return (WALK_PLANTING[id] ?? []).flatMap(([x, y, z, spread, height]) => Array.from({ length: 36 }, () => {
-      const a = random() * Math.PI * 2, r = Math.sqrt(random()) * spread
-      return { x: x + Math.cos(a) * r, y, z: z + Math.sin(a) * r, h: height * (0.6 + random() * 0.6), yaw: random() * Math.PI * 2, color: random() }
-    }))
-  }, [id])
+  const leaves = useRef(null), flowers = useRef(null), stones = useRef(null)
+  const blade = useMemo(grassTuftGeometry, [])
+  const planting = useMemo(() => gardenLayout(id, WALK_PLANTING[id] ?? []), [id])
   useLayoutEffect(() => {
-    if (!leaves.current || !flowers.current) return
+    if (!leaves.current || !flowers.current || !stones.current) return
     const matrix = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), color = new THREE.Color()
-    planting.forEach((p, i) => {
-      matrix.compose(new THREE.Vector3(p.x, p.y, p.z), q.setFromEuler(e.set(0, p.yaw, 0)), new THREE.Vector3(1, p.h, 1))
-      leaves.current.setMatrixAt(i, matrix)
-      leaves.current.setColorAt(i, color.set(p.color > 0.5 ? '#72804d' : '#485f3b'))
-      matrix.compose(new THREE.Vector3(p.x, p.y + p.h * 0.78, p.z), q.identity(), new THREE.Vector3(0.045, 0.028, 0.045))
-      flowers.current.setMatrixAt(i, matrix)
-      flowers.current.setColorAt(i, color.set(i % 3 ? '#c8bb86' : '#c69c9a'))
-    })
-    for (const ref of [leaves, flowers]) {
+    const fill = (ref, list, scale, palette) => {
+      list.forEach((p, i) => {
+        matrix.compose(new THREE.Vector3(p.x, p.y, p.z), q.setFromEuler(e.set(0, p.yaw, 0)), scale(p))
+        ref.current.setMatrixAt(i, matrix)
+        ref.current.setColorAt(i, color.set(palette[Math.min(palette.length - 1, Math.floor(p.shade * palette.length))]))
+      })
       ref.current.instanceMatrix.needsUpdate = true
       ref.current.instanceColor.needsUpdate = true
       ref.current.computeBoundingSphere()
     }
+    fill(leaves, planting.grass, (p) => new THREE.Vector3(0.8 + p.shade * 0.4, p.h, 0.8 + p.shade * 0.4), ['#485d38', '#75804c', '#607443'])
+    fill(flowers, planting.flowers, () => new THREE.Vector3(0.035, 0.022, 0.035), ['#d3bd85', '#c4a5ad', '#d7cdb0'])
+    fill(stones, planting.stones, (p) => new THREE.Vector3(p.h * 1.8, p.h * 0.6, p.h), ['#9b9788', '#b1a798', '#7d8174'])
   }, [planting])
-  if (!planting.length) return null
+  if (!planting.grass.length) return null
   return <group>
-    <instancedMesh ref={leaves} args={[blade, null, planting.length]}><meshStandardMaterial color={dark ? '#8f9c8d' : '#ffffff'} side={THREE.DoubleSide} roughness={1} /></instancedMesh>
-    <instancedMesh ref={flowers} args={[null, null, planting.length]}><sphereGeometry args={[1, 6, 4]} /><meshStandardMaterial color={dark ? '#9d9c92' : '#ffffff'} roughness={0.9} /></instancedMesh>
+    <instancedMesh ref={leaves} args={[blade, null, planting.grass.length]} receiveShadow><meshStandardMaterial color={dark ? '#a0aa99' : '#ffffff'} side={THREE.DoubleSide} roughness={1} /></instancedMesh>
+    <instancedMesh ref={flowers} args={[null, null, planting.flowers.length]}><sphereGeometry args={[1, 6, 4]} /><meshStandardMaterial color={dark ? '#b5b2a5' : '#ffffff'} roughness={0.9} /></instancedMesh>
+    <instancedMesh ref={stones} args={[null, null, planting.stones.length]} receiveShadow><icosahedronGeometry args={[1, 1]} /><meshStandardMaterial roughness={1} /></instancedMesh>
   </group>
 }

@@ -1,5 +1,18 @@
 import { floorAt, cameraReach, CAMERA_MARGIN } from './walk.js'
 
+/** Preserve the visitor's zoom choice while showing more of indoor rooms.
+ * Collision clearance is still applied separately by cameraBoom. */
+export function walkCameraProfile(room, pitch, distance) {
+  if (!room) return { pitch, distance, fov: 50 }
+  const rect = room.rect
+  const spacious = rect && Math.min(rect[2] - rect[0], rect[3] - rect[1]) > 12
+  return { pitch: Math.max(pitch, spacious ? 0.68 : 0.8), distance: Math.min(distance, spacious ? 12 : 10), fov: spacious ? 64 : 68 }
+}
+
+export function walkCameraFov(profile, clearance, indoors) {
+  return Math.min(76, profile.fov + (indoors ? Math.max(0, 3.5 - clearance) * 2 : 0))
+}
+
 function rayBox(origin, direction, wall, maxDistance) {
   let near = 0, far = maxDistance
   const [x1, z1, x2, z2] = wall.rect
