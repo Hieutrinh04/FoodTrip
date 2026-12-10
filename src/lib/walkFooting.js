@@ -15,6 +15,9 @@ export function resetWalkRest(state) {state.active=-1;state.elapsed=0}
  * during a stationary turn. World-space support anchors never slide. */
 export function updateWalkRest(state,feet,world,root,dt,motion=true) {
   dt=clamp(dt,0,.1)
+  // Every foot enters a fresh takeoff on resume, including a support foot
+  // already aligned with its resting position and needing no settling step.
+  for(const foot of feet)foot.wasMoving=false
   const sin=Math.sin(root.yaw),cos=Math.cos(root.yaw)
   if(!motion){
     resetWalkRest(state)
@@ -112,7 +115,7 @@ export function updateWalkFoot(foot,world,root,hip,phase,weight,moving,airborne,
   const forward=moving&&motion?(stance?.055+.105*weight:-.18+.36*blend):.055
   const sin=Math.sin(root.yaw),cos=Math.cos(root.yaw)
   const x=root.x+cos*side*.095+sin*forward,z=root.z-sin*side*.095+cos*forward
-  const oldX=foot.x,oldY=foot.y,oldZ=foot.z,starting=foot.valid&&!foot.planted&&dt>0&&moving&&motion&&foot.startAge<.12
+  const oldX=foot.x,oldY=foot.y,oldZ=foot.z,oldYaw=foot.yaw,starting=foot.valid&&!foot.planted&&dt>0&&moving&&motion&&foot.startAge<.12
   foot.valid=footSupport(world,x,z,root.y,root.yaw,foot,stance&&!foot.released)
   if(!foot.valid)foot.valid=footSupport(world,hip.x,hip.z,root.y,root.yaw,foot)
   if(!foot.valid){foot.planted=false;return foot}
@@ -126,6 +129,7 @@ export function updateWalkFoot(foot,world,root,hip,phase,weight,moving,airborne,
   if(starting){
     const blend=ease(clamp(foot.startAge/.12,0,1))
     foot.x=oldX+(foot.x-oldX)*blend;foot.y=oldY+(foot.y-oldY)*blend;foot.z=oldZ+(foot.z-oldZ)*blend
+    foot.yaw=oldYaw+angle(oldYaw,foot.yaw)*blend
     foot.planted=false
   }
   return foot

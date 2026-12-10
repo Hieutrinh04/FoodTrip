@@ -49,6 +49,28 @@ for(const mobile of [false,true])test(`khởi bước, dừng và bước xoay t
   expect(Number(await canvas.getAttribute('data-foot-error'))).toBeLessThan(.015)
   const heading=Number(await canvas.getAttribute('data-avatar-heading'))
   expect(Math.abs(Math.atan2(Math.sin(heading),Math.cos(heading)))).toBeGreaterThan(.6)
+  // Restart from a fully settled stance, then switch to a running restart.
+  // This catches stale per-foot takeoff state on both input paths.
+  for(let burst=0;burst<2;burst++){
+    const phase=Number(await canvas.getAttribute('data-gait-phase'))
+    if(mobile&&burst===1)await page.getByRole('button',{name:'Chạy',exact:true}).click()
+    try{
+      if(mobile)await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:box.x+box.width/2,y:box.y+box.height/2+(burst===0?-40:40)}]})
+      else{if(burst===1)await page.keyboard.down('Shift');await page.keyboard.down(burst===0?'w':'s')}
+      await expect.poll(async()=>{
+        const next=Number(await canvas.getAttribute('data-gait-phase'))
+        return Math.abs(Math.atan2(Math.sin(next-phase),Math.cos(next-phase)))
+      },{timeout:30000}).toBeGreaterThan(.02)
+    }finally{
+      if(mobile)await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+      else{await page.keyboard.up('w');await page.keyboard.up('s');await page.keyboard.up('Shift')}
+    }
+    if(mobile&&burst===1)await page.getByRole('button',{name:'Chạy',exact:true}).click()
+    await expect(canvas).toHaveAttribute('data-self-pose','idle',{timeout:30000})
+    await expect(canvas).toHaveAttribute('data-foot-transition','grounded',{timeout:30000})
+    await expect.poll(async()=>Number(await canvas.getAttribute('data-foot-plants')),{timeout:30000}).toBe(2)
+    expect(Number(await canvas.getAttribute('data-foot-error'))).toBeLessThan(.015)
+  }
   await page.screenshot({path:testInfo.outputPath('rest-pivot.png')})
   expect(errors).toEqual([])
 })

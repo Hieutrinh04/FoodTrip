@@ -94,3 +94,20 @@ test('settling and turning on a stair keep both final soles on the authored trea
     }
   }
 })
+
+test('a foot already at rest gets a fresh gentle takeoff and toe turn after repeated input bursts',()=>{
+  const {feet,state,world,root}=setup(),foot=feet[1],hip={x:.095,y:.43,z:0}
+  for(let burst=0;burst<8;burst++){
+    // Simulate a completed walking cycle before returning to an aligned rest.
+    updateWalkRest(state,feet,world,root,1/60,false)
+    foot.wasMoving=true;foot.startAge=1
+    updateWalkRest(state,feet,world,root,1/60)
+    assert.equal(state.active,-1)
+    const before={...foot}
+    root.yaw+=.2
+    updateWalkFoot(foot,world,root,hip,Math.PI,.2,true,false,1,true,1/60)
+    assert.ok(Math.hypot(foot.x-before.x,foot.y-before.y,foot.z-before.z)<.03)
+    assert.ok(Math.abs(foot.yaw-before.yaw)<.03,'toes turn during lift instead of snapping')
+    assert.equal(foot.planted,false)
+  }
+})
