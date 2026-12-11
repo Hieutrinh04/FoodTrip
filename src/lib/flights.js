@@ -1,5 +1,6 @@
 import { supabase, hasSupabase } from './supabaseClient.js'
 import { AIRPORTS } from './gettingThere.js'
+import { announceBookingChange } from './bookingChanges.js'
 export const FLIGHT_DEMO_WINDOW_DAYS=365
 export const lastDemoFlightDate=()=>new Date(Date.now()+7*3600e3+FLIGHT_DEMO_WINDOW_DAYS*86400e3).toISOString().slice(0,10)
 
@@ -10,7 +11,7 @@ async function rpc(name, args = {}) {
   return data
 }
 function announceFlightChange(value){
-  if(value&&typeof window!=='undefined')window.dispatchEvent(new Event('foodtrip-notifications-changed'))
+  if(value)announceBookingChange()
   return value
 }
 const flightMutation=async(name,args)=>announceFlightChange(await rpc(name,args))

@@ -28,7 +28,7 @@ end $$;
 do $audit$
 declare customer uuid; owner_id uuid; admin_id uuid; k jsonb; q jsonb; result jsonb;
   v_id uuid; trip uuid; tx bigint:=9000000000000000+floor(random()*1000000)::bigint;
-  amount bigint; half bigint; code text; seat text; rival jsonb;
+  amount bigint; half bigint; code text; seat text; rival jsonb; refund_token text;
 begin
   select id into strict customer from auth.users where email='bus-demo-02@foodtrip.example.test' and raw_user_meta_data ? 'foodtrip_bus_demo';
   select id into strict owner_id from auth.users where email='bus-demo-01@foodtrip.example.test' and raw_user_meta_data ? 'foodtrip_bus_demo';
@@ -39,6 +39,7 @@ begin
   amount:=(k->>'total_price')::bigint; half:=amount/2; code:=k->>'payment_code';
   result:=public.apply_sepay_transfer(jsonb_build_object('id',tx,'transferAmount',half,'content',code,'transferType','in','accountNumber','QA-ROLLBACK'), 'QA-ROLLBACK',false);
   perform pg_temp.verify(result->>'outcome'='underpaid' and public.bus_ticket(v_id)->>'status'='held','partial transfer keeps the ticket held');
+  perform pg_temp.verify(public.bus_refund_quote(v_id)->>'reason'='payment-in-progress' and not (public.bus_refund_quote(v_id)->>'cancellable')::boolean,'partial transfer cannot be cancelled as a zero-refund unpaid ticket');
   result:=public.apply_sepay_transfer(jsonb_build_object('id',tx,'transferAmount',half,'content',code,'transferType','in','accountNumber','QA-ROLLBACK'), 'QA-ROLLBACK',false);
   perform pg_temp.verify((result->>'duplicate')::boolean,'duplicate webhook is idempotent');
   tx:=tx+1;
@@ -52,21 +53,37 @@ begin
   q:=public.bus_refund_quote(v_id);
   perform pg_temp.verify((q->>'refund')::bigint=amount,'free cancellation quotes the full paid amount');
   begin
+    perform public.bus_cancel_ticket_checked(v_id,'QA rollback',null,null,null,'stale-token');
+    raise exception 'Stale cancellation quote accepted';
+  exception when invalid_parameter_value then
+    if sqlerrm<>'quote-changed' then raise; end if;
+    perform pg_temp.verify(true,'stale cancellation quote rejected without changing ticket');
+  end;
+  begin
     perform public.bus_cancel_ticket(v_id,'QA rollback',null,null,null);
     raise exception 'missing bank account was accepted';
   exception when invalid_parameter_value then
     if sqlerrm <> 'refund-account-required' then raise; end if;
   end;
   perform pg_temp.verify(public.bus_ticket(v_id)->>'status'='confirmed','invalid refund details leave the ticket unchanged');
-  k:=public.bus_cancel_ticket(v_id,'QA rollback only','QA BANK','0000000000','QA ROLLBACK');
+  k:=public.bus_cancel_ticket_checked(v_id,'QA rollback only','QA BANK','0000000000','QA ROLLBACK',q->>'quote_token');
   perform pg_temp.verify(k->>'status'='cancelled' and k->>'payment_status'='refund_pending' and (k->>'refund_amount')::bigint=amount,'paid cancellation creates a full pending refund');
+  set constraints bus_customer_lifecycle_notice immediate;
+  set constraints bus_customer_lifecycle_notice deferred;
+  perform pg_temp.verify((select count(*)=1 from public.notifications where user_id=customer and ref=v_id::text and kind='bus.ticket_cancelled'),'customer receives one cancellation notice after transaction state settles');
   perform pg_temp.verify(not exists(select 1 from public.bus_ticket_seats where ticket_id=v_id),'paid cancellation releases the seats');
   perform set_config('request.jwt.claim.sub',owner_id::text,true);
   perform pg_temp.verify(not exists(select 1 from jsonb_array_elements(public.bus_trip_manifest(trip)) t where t->>'id'=v_id::text),'cancelled paid ticket leaves the operator manifest');
   perform set_config('request.jwt.claim.sub',admin_id::text,true);
   perform set_config('request.jwt.claims',jsonb_build_object('sub',admin_id,'aal','aal2')::text,true);
   perform pg_temp.verify(exists(select 1 from jsonb_array_elements(public.admin_bus_refunds()) t where t->>'id'=v_id::text),'admin refund queue sees the cancellation');
-  perform public.admin_complete_bus_refund(v_id,'QA-ROLLBACK-NO-TRANSFER');
+  select x->>'refund_token' into refund_token from jsonb_array_elements(public.admin_bus_refunds()) x where x->>'id'=v_id::text;
+  begin
+    perform public.admin_complete_bus_refund_checked(v_id,'QA-ROLLBACK-NO-TRANSFER','stale-token');
+    raise exception 'Stale refund token accepted';
+  exception when invalid_parameter_value then perform pg_temp.verify(true,'stale refund snapshot rejected before acknowledgement'); end;
+  perform public.admin_complete_bus_refund_checked(v_id,'QA-ROLLBACK-NO-TRANSFER',refund_token);
+  perform public.admin_complete_bus_refund_checked(v_id,'QA-ROLLBACK-NO-TRANSFER',refund_token);
   perform set_config('request.jwt.claim.sub',customer::text,true);
   k:=public.bus_ticket(v_id);
   perform pg_temp.verify(k->>'payment_status'='refunded' and k->>'refunded_at' is not null,'customer sees the completed refund');

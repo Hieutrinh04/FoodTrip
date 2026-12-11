@@ -45,7 +45,7 @@ export default function NotificationBell({ lang }) {
   }, [open])
 
   const unread = items.filter((n) => !n.read_at)
-  const visible=items.filter(n=>filter==='all'||(filter==='unread'?!n.read_at:filter==='flight'?n.kind?.startsWith('flight_demo.'):n.kind?.startsWith('tour.')))
+  const visible=items.filter(n=>filter==='all'||(filter==='unread'?!n.read_at:filter==='flight'?n.kind?.startsWith('flight_demo.'):filter==='bus'?n.kind?.startsWith('bus.'):n.kind?.startsWith('tour.')))
   async function markRead(ids) {
     if(marking.current)return
     marking.current=true;setWriteError(false)
@@ -73,7 +73,7 @@ export default function NotificationBell({ lang }) {
             <span className="font-utility text-sm font-bold">{t('Thông báo', 'Notifications')}</span>
             {unread.length > 0 && <button type="button" onClick={() => markRead(unread.map((n) => n.id))} className="font-utility text-2xs font-semibold text-chili hover:underline">{t('Đánh dấu đã đọc', 'Mark all read')}</button>}
           </div>
-          <div className="shrink-0 border-b border-line px-3 py-2"><div className="flex flex-wrap gap-2">{[['all',t('Tất cả','All')],['tour',t('Tour','Tours')],['flight',t('Máy bay','Flights')],['unread',t('Chưa đọc','Unread')]].map(([id,label])=><button key={id} type="button" aria-pressed={filter===id} onClick={()=>setFilter(id)} className={`min-h-10 rounded-full px-3 text-xs font-semibold ${filter===id?'bg-ink text-paper':'bg-paper-2 text-ink'}`}>{label}</button>)}</div><p className="mt-1 text-micro text-ink-muted">{t('30 thông báo gần nhất · Mở đơn để xem trạng thái hiện tại.','Latest 30 notifications · Open the booking for its current status.')}</p></div>
+          <div className="shrink-0 border-b border-line px-3 py-2"><div className="flex flex-wrap gap-2">{[['all',t('Tất cả','All')],['bus',t('Vé xe','Bus')],['tour',t('Tour','Tours')],['flight',t('Máy bay','Flights')],['unread',t('Chưa đọc','Unread')]].map(([id,label])=><button key={id} type="button" aria-pressed={filter===id} onClick={()=>setFilter(id)} className={`min-h-10 rounded-full px-3 text-xs font-semibold ${filter===id?'bg-ink text-paper':'bg-paper-2 text-ink'}`}>{label}</button>)}</div><p className="mt-1 text-micro text-ink-muted">{t('30 thông báo gần nhất · Mở đơn để xem trạng thái hiện tại.','Latest 30 notifications · Open the booking for its current status.')}</p></div>
           {(error||writeError) && <div role="alert" className="px-4 py-3 text-sm text-chili">{writeError?t('Chưa lưu được trạng thái đã đọc.','Could not save read status.'):t('Chưa cập nhật được thông báo. Đang hiển thị dữ liệu gần nhất.','Could not refresh notifications. Showing the last saved list.')} <button type="button" onClick={()=>{setWriteError(false);load()}} className="underline">{t('Thử lại','Retry')}</button></div>}
           <ul className="min-h-0 max-h-[420px] divide-y divide-line overflow-y-auto">
             {!data&&!error && <li role="status" className="px-4 py-8 text-center text-sm">{t('Đang tải thông báo…','Loading notifications…')}</li>}
@@ -83,6 +83,7 @@ export default function NotificationBell({ lang }) {
                 <button type="button" role="menuitem" onClick={() => openItem(n)} className={`flex w-full gap-3 px-4 py-3 text-left transition-colors hover:bg-paper-2 ${n.read_at ? '' : 'bg-chili/5'}`}>
                   <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${n.read_at ? 'bg-transparent' : 'bg-chili'}`} />
                   <span className="min-w-0 break-words">
+                    {n.kind?.startsWith('bus.') && <span className="mb-1 block font-utility text-micro font-bold text-herb">{t('Vé xe · Cập nhật từ nhà xe','Bus · Operator update')}</span>}
                     {n.kind?.startsWith('tour.') && <span className="mb-1 block font-utility text-micro font-bold text-herb">Tour · {TOUR_STAGE[n.kind.slice(5)]?.[lang==='vi'?0:1]??t('Cập nhật đơn','Booking update')}</span>}
                     {n.kind?.startsWith('flight_demo.') && <span className="mb-1 block font-utility text-micro font-bold text-herb">{t('Máy bay Demo','Demo flight')} · {FLIGHT_STAGE[n.kind.slice(12)]?.[lang==='vi'?0:1]??t('Cập nhật vé','Booking update')}</span>}
                     <span className="block text-sm font-semibold">{n.title}</span>

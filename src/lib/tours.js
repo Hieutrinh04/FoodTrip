@@ -1,10 +1,14 @@
 import { supabase } from './supabaseClient.js'
 import { templateDetails } from '../data/tourTemplates.js'
+import { announceBookingChange } from './bookingChanges.js'
+
+const bookingWrites=new Set(['tour_reserve','tour_reserve_party','tour_reserve_party_with_payment','tour_set_reservation','tour_choose_payment','tour_set_refund_account','tour_confirm_direct_payment','admin_complete_tour_refund_checked'])
 
 export async function tourRpc(name, args = {}) {
   if (!supabase) throw new Error('no-supabase')
   const { data, error } = await supabase.rpc(name, args)
   if (error) throw error
+  if(bookingWrites.has(name)||(name==='tour_request_for_key'&&data))announceBookingChange()
   return data
 }
 export async function tourRows(table) {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { subscribeBookingChanges } from '../lib/bookingChanges.js'
 
 /** Keep one resource current while visible, without losing its last good data.
  * Scope the owning component by account/resource ID. A mutation invalidates all
@@ -48,9 +49,11 @@ export function useBusResource(loader, intervalMs = 0) {
     window.addEventListener('focus', resume)
     window.addEventListener('online', resume)
     document.addEventListener('visibilitychange', resume)
+    const unsubscribe=subscribeBookingChanges(refresh)
     return () => {
       live.current = false
       invalidate()
+      unsubscribe()
       window.removeEventListener('focus', resume)
       window.removeEventListener('online', resume)
       document.removeEventListener('visibilitychange', resume)

@@ -1,4 +1,5 @@
 import { supabase, hasSupabase } from './supabaseClient.js'
+import { announceBookingChange } from './bookingChanges.js'
 
 // Everything the /admin page reads or changes. None of it is trusted on this
 // side: the database answers only admins (see the admin migration), so these
@@ -336,6 +337,7 @@ export async function completeRefund(id, reference, kind = 'stay', token) {
     ? await supabase.rpc('admin_complete_tour_refund_checked', { p_reservation: id, p_reference: reference, p_token:token })
     : await supabase.rpc('admin_complete_refund', { p_booking: id, p_reference: reference })
   if (error) throw error
+  if(kind==='tour')announceBookingChange()
 }
 
 /** What people asked the assistant: `show` — 'wrong' (👎), 'unsure' (out of scope or low confidence), 'unreviewed', 'all'. */

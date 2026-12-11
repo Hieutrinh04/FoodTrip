@@ -41,6 +41,7 @@ begin
   perform pg_temp.verify(g->>'status'='held' and jsonb_array_length(g->'tickets')=2,'two held legs in one order');
   result:=public.apply_sepay_transfer(jsonb_build_object('id',tx,'transferAmount',amount/2,'content',g->>'payment_code','transferType','in','accountNumber','QA-ROUNDTRIP-ROLLBACK'),'QA-ROUNDTRIP-ROLLBACK',false);
   perform pg_temp.verify(result->>'outcome'='underpaid','underpayment confirms neither leg');
+  perform pg_temp.verify(public.bus_roundtrip_refund_quote(group_id)->>'reason'='payment-in-progress' and not (public.bus_roundtrip_refund_quote(group_id)->>'cancellable')::boolean,'partial round-trip transfer requires reconciliation before cancellation');
   perform pg_temp.verify(not exists(select 1 from public.bus_tickets where roundtrip_id=group_id and payment_status='paid'),'no partial paid ticket');
   result:=public.apply_sepay_transfer(jsonb_build_object('id',tx,'transferAmount',amount/2,'content',g->>'payment_code','transferType','in','accountNumber','QA-ROUNDTRIP-ROLLBACK'),'QA-ROUNDTRIP-ROLLBACK',false);
   perform pg_temp.verify((result->>'duplicate')::boolean,'duplicate receipt is idempotent');
@@ -60,6 +61,10 @@ begin
   perform pg_temp.verify(changed,'stale unpaid quote cannot cancel a now-paid order');
   g:=public.bus_cancel_roundtrip_checked(group_id,'QA rollback','QA BANK','0123456789','DEMO QA',public.bus_roundtrip_refund_quote(group_id)->>'quote_token');
   perform pg_temp.verify(g->>'status'='cancelled' and g->>'payment_status'='refund_pending','both cancelled and one refund pending');
+  set constraints bus_customer_lifecycle_notice immediate;
+  set constraints bus_customer_lifecycle_notice deferred;
+  perform pg_temp.verify((select count(*)=1 from public.notifications where ref=group_id::text and kind='bus.order_cancelled'),'one combined cancellation notice for both final legs');
+  perform pg_temp.verify(not exists(select 1 from public.notifications where ref=group_id::text and kind='bus.order_changed'),'no transient half-cancelled notice');
   perform set_config('request.jwt.claim.sub',admin_id::text,true);
   perform pg_temp.verify(exists(select 1 from jsonb_array_elements(public.admin_bus_roundtrip_refunds()) x where x->>'id'=group_id::text and (x->>'refund_amount')::bigint=amount),'admin one refund amount');
   select x->>'refund_token' into stale_refund from jsonb_array_elements(public.admin_bus_roundtrip_refunds()) x where x->>'id'=group_id::text;

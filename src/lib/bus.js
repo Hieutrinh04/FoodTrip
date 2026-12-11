@@ -1,4 +1,7 @@
 import { supabase, hasSupabase } from './supabaseClient.js'
+import { announceBookingChange } from './bookingChanges.js'
+
+const bookingWrites=new Set(['bus_reserve','bus_reserve_roundtrip','bus_confirm_simulated_payment','bus_confirm_simulated_roundtrip','bus_cancel_ticket_checked','bus_cancel_roundtrip_checked','bus_set_refund_account','bus_roundtrip_refund_account','bus_mark_ticket','bus_set_trip','admin_complete_bus_refund_checked','admin_complete_bus_roundtrip_refund_checked'])
 
 // Bus tickets sold by FoodTrip's partner operators
 // (supabase/migrations/20261210090000_bus_tickets.sql).
@@ -7,6 +10,7 @@ async function rpc(name, args = {}) {
   if (!hasSupabase) throw new Error('no-supabase')
   const { data, error } = await supabase.rpc(name, args)
   if (error) throw error
+  if(bookingWrites.has(name)||(name==='bus_roundtrip_for_request'&&data))announceBookingChange()
   return data
 }
 
@@ -33,8 +37,8 @@ export async function getBusRoundtripPayment(id) {
   return data
 }
 export const busRefundQuote = (id) => rpc('bus_refund_quote', { p_ticket: id })
-export const cancelBusTicket = (id, { reason, bank, account, holder }) =>
-  rpc('bus_cancel_ticket', { p_ticket: id, p_reason: reason || null, p_bank: bank || null, p_account: account || null, p_holder: holder || null })
+export const cancelBusTicket = (id, { reason, bank, account, holder }, token) =>
+  rpc('bus_cancel_ticket_checked', { p_ticket: id, p_reason: reason || null, p_bank: bank || null, p_account: account || null, p_holder: holder || null, p_quote_token:token })
 export const setBusRefundAccount = (id, { bank, account, holder }) => rpc('bus_set_refund_account', { p_ticket: id, p_bank: bank, p_account: account, p_holder: holder })
 
 /** The QR and transfer details for a held ticket, or its status once it is not waiting. */
@@ -80,7 +84,7 @@ export const adminBusSettlements = () => rpc('admin_bus_settlements')
 export const adminBusRefunds = () => rpc('admin_bus_refunds')
 export const adminBusRoundtripRefunds = () => rpc('admin_bus_roundtrip_refunds')
 export const adminCompleteBusRoundtripRefund = (id, reference, token) => rpc('admin_complete_bus_roundtrip_refund_checked', { p_order: id, p_reference: reference, p_refund_token:token })
-export const adminCompleteBusRefund = (id, reference) => rpc('admin_complete_bus_refund', { p_ticket: id, p_reference: reference })
+export const adminCompleteBusRefund = (id, reference, token) => rpc('admin_complete_bus_refund_checked', { p_ticket: id, p_reference: reference, p_refund_token:token })
 
 export const TICKET_STATUS = {
   held: { vi: 'Đang giữ ghế, chờ thanh toán', en: 'Held, awaiting payment' },
@@ -93,6 +97,7 @@ export const TICKET_STATUS = {
 }
 
 const ERRORS = {
+  'payment-in-progress': ['Vé đã nhận một phần tiền chuyển khoản. Hãy hoàn tất thanh toán hoặc liên hệ FoodTrip đối chiếu khoản tiền trước khi huỷ.', 'A partial transfer was received. Complete payment or contact FoodTrip to reconcile the funds before cancelling.'],
   'quote-changed': ['Điều kiện huỷ hoặc số tiền hoàn vừa thay đổi. Kiểm tra thông tin mới rồi xác nhận lại.', 'Cancellation conditions or refund changed. Review the updated quote and confirm again.'],
   'refund-changed': ['Khoản hoàn hoặc tài khoản nhận vừa thay đổi. Đã tải lại dữ liệu; hãy đối chiếu trước khi xác nhận.', 'The refund or receiving account changed. Review the refreshed details before confirming.'],
   'invalid-roundtrip': ['Chuyến về phải đúng chiều ngược lại và khởi hành sau khi chuyến đi đến nơi.', 'Choose a return in the opposite direction after the outbound arrival.'],

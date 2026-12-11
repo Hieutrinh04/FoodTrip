@@ -212,7 +212,7 @@ function CancelTicketForm({ ticket, c, lang, onDone, refreshTicket, form, setFor
     submitting.current = true
     setBusy(true)
     try {
-      onDone(await cancelBusTicket(ticket.id, form))
+      onDone(await cancelBusTicket(ticket.id, form, quote.quote_token))
       toast.success({ vi: C.vi.cancelled, en: C.en.cancelled })
     } catch (failure) {
       toast.error({ vi: busError(failure, 'vi'), en: busError(failure, 'en') })
@@ -225,7 +225,7 @@ function CancelTicketForm({ ticket, c, lang, onDone, refreshTicket, form, setFor
     <form onSubmit={submit} className="mt-6 rounded-2xl border border-chili/40 bg-surface p-5">
       <h2 className="font-bold">{c.cancelTitle}</h2>
       {error && <div role="alert" className="mt-3 text-sm"><p>{c.quoteError}</p><button type="button" onClick={refresh} className="mt-2 text-chili underline">{c.retry}</button></div>}
-      <p className="mt-1 text-sm text-ink-muted">{!quote ? (error ? '' : '…') : !quote.cancellable ? c.cannotCancel : ticket.is_simulated
+      <p className="mt-1 text-sm text-ink-muted">{!quote ? (error ? '' : '…') : !quote.cancellable ? quote.reason==='payment-in-progress'?busError({message:quote.reason},lang):c.cannotCancel : ticket.is_simulated
         ? (lang === 'vi' ? 'Huỷ vé thử và mở lại ghế. Nếu còn trong hạn hoàn, số tiền giả lập được hoàn tự động; không cần tài khoản ngân hàng.' : 'Cancel the test ticket and release the seats. Eligible simulated refunds are automatic; no bank account is needed.')
         : quote.unpaid ? c.unpaid : refund > 0 ? c.refund(busMoney(refund)) : c.noRefund}</p>
       <label className={`${label} mt-4`}>{c.reason}<input value={form.reason} maxLength={500} onChange={(e) => setForm({ ...form, reason: e.target.value })} className={field} /></label>

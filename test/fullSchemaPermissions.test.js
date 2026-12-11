@@ -894,12 +894,21 @@ test('all migrations on one schema: tenants, roles and private data', async (t) 
       const transfer = (id, amount, code) => rows("select public.apply_sepay_transfer($1::jsonb,'VA-1',false) as r",
         [JSON.stringify({ id, transferAmount: amount, transferType: 'in', content: `CK ${code}`, accountNumber: 'MAIN', subAccount: 'VA-1' })]).then((x) => x[0].r)
       assert.equal((await transfer(9301, 200000, held.payment_code)).outcome, 'underpaid')
+      await as('customer')
+      const partialQuote=(await rows('select public.bus_refund_quote($1) as q',[held.id]))[0].q
+      assert.equal(partialQuote.cancellable,false);assert.equal(partialQuote.reason,'payment-in-progress')
+      const partialResult=(await rows("select public.bus_cancel_ticket_checked($1,'No zero refund',null,null,null,$2) as k",[held.id,partialQuote.quote_token]))[0].k
+      assert.equal(partialResult.status,'expired','already expired partial hold stays unchanged')
+      await db.exec('reset role')
       const paid = await transfer(9302, 400000, held.payment_code)
       assert.deepEqual([paid.outcome, paid.kind], ['paid', 'bus'])
       assert.equal((await transfer(9303, 300000, direct.payment_code)).outcome, 'pay-operator')
       await as('customer')
       const ticket = (await rows('select public.bus_ticket($1) as t', [held.id]))[0].t
       assert.deepEqual([ticket.status, ticket.payment_status], ['confirmed', 'paid'])
+      const reviewedQuote=(await rows('select public.bus_refund_quote($1) as q',[held.id]))[0].q
+      await assert.rejects(rows("select public.bus_cancel_ticket_checked($1,'Stale quote','VCB','0123456789','NGUYEN AN','old-token')",[held.id]),/quote-changed/)
+      await as('stranger');await denied("select public.bus_cancel_ticket_checked($1,'Other guest',null,null,null,$2)",[held.id,reviewedQuote.quote_token]);await as('customer')
 
       // Staff check passengers in; the owner alone touches money and settings.
       await db.exec('reset role')
@@ -915,11 +924,21 @@ test('all migrations on one schema: tenants, roles and private data', async (t) 
       await as('customer')
       assert.equal((await rows('select public.bus_refund_quote($1) as q', [held.id]))[0].q.refund, 600000)
       await assert.rejects(db.query("select public.bus_cancel_ticket($1,'Đổi lịch','','','')", [held.id]), /refund-account-required/)
-      const cancelled = (await rows("select public.bus_cancel_ticket($1,'Đổi lịch','VCB','0123456789','NGUYEN AN') as t", [held.id]))[0].t
+      const cancelled = (await rows("select public.bus_cancel_ticket_checked($1,'Đổi lịch','VCB','0123456789','NGUYEN AN',$2) as t", [held.id,reviewedQuote.quote_token]))[0].t
       assert.deepEqual([cancelled.status, cancelled.payment_status, cancelled.refund_amount], ['cancelled', 'refund_pending', 600000])
+      assert.equal((await rows("select count(*)::int as n from public.notifications where user_id=$1 and kind='bus.ticket_cancelled' and ref=$2",[users.customer,held.id]))[0].n,1)
+      assert.equal((await rows("select public.bus_cancel_ticket_checked($1,'Retry',null,null,null,$2) as t",[held.id,reviewedQuote.quote_token]))[0].t.cancelled_at,cancelled.cancelled_at)
       await as('admin')
-      assert.equal((await rows('select public.admin_bus_refunds() as r'))[0].r.length, 1)
-      await rows("select public.admin_complete_bus_refund($1,'FT-REF-1')", [held.id])
+      const refunds=(await rows('select public.admin_bus_refunds() as r'))[0].r
+      assert.equal(refunds.length, 1)
+      const token=refunds[0].refund_token
+      await as('customer');await rows("select public.bus_set_refund_account($1,'VCB','9988776655','NGUYEN AN')",[held.id])
+      await denied("select public.admin_complete_bus_refund_checked($1,'FT-REF-1',$2)",[held.id,token])
+      await as('admin')
+      await assert.rejects(rows("select public.admin_complete_bus_refund_checked($1,'FT-REF-1',$2)",[held.id,token]),/refund-changed/)
+      const newToken=(await rows('select public.admin_bus_refunds() as r'))[0].r[0].refund_token
+      await rows("select public.admin_complete_bus_refund_checked($1,'FT-REF-1',$2)", [held.id,newToken])
+      await rows("select public.admin_complete_bus_refund_checked($1,'FT-REF-1',$2)", [held.id,newToken])
 
       // After the trip: the direct fare was taken at the door, so the operator owes the commission.
       await db.exec('reset role')
@@ -977,6 +996,10 @@ test('all migrations on one schema: tenants, roles and private data', async (t) 
       assert.equal((await transfer(99501,200000,held.tickets[0].payment_code)).outcome,'not-pending','child codes cannot confirm half an order')
       assert.equal((await transfer(99502,100000)).outcome,'underpaid')
       assert.equal((await transfer(99502,100000)).duplicate,true)
+      await as('customer')
+      const partQuote=(await rows('select public.bus_roundtrip_refund_quote($1) as q',[held.id]))[0].q
+      assert.equal(partQuote.cancellable,false);assert.equal(partQuote.reason,'payment-in-progress')
+      await db.exec('reset role')
       assert.equal((await transfer(99503,300000)).outcome,'paid')
       await as('customer')
       await assert.rejects(db.query("select public.bus_cancel_roundtrip_checked($1,'stale quote',null,null,null,$2)",[held.id,initialQuote.quote_token]),/quote-changed/)
@@ -998,6 +1021,13 @@ test('all migrations on one schema: tenants, roles and private data', async (t) 
       await assert.rejects(db.query("select public.bus_cancel_roundtrip_checked($1,'cancel',null,null,null,(public.bus_roundtrip_refund_quote($1)->>'quote_token'))",[held.id]),/refund-account-required/)
       const cancelled=(await rows("select public.bus_cancel_roundtrip_checked($1,'cancel','QA BANK','0123456789','DEMO QA',(public.bus_roundtrip_refund_quote($1)->>'quote_token')) as g",[held.id]))[0].g
       assert.ok(cancelled.tickets.every(k=>k.status==='cancelled' && k.payment_status==='refund_pending'))
+      const cancellationNotices=await rows("select body,link from public.notifications where user_id=$1 and kind='bus.order_cancelled' and ref=$2",[users.customer,held.id])
+      assert.equal(cancellationNotices.length,1,'one notice after both legs commit')
+      assert.match(cancellationNotices[0].body,/400.000đ/)
+      assert.equal(cancellationNotices[0].link,'/bus/roundtrip/ticket/'+held.id)
+      await db.exec('reset role')
+      assert.equal((await rows("select private.notification_email_skip_reason(n) as reason from public.notifications n where user_id=$1 and kind='bus.seats_held' and ref=$2",[users.customer,held.id]))[0].reason,'bus-state-superseded')
+      await as('customer')
       await assert.rejects(db.query("select public.bus_set_refund_account($1,'QA','0123456789','DEMO QA')",[held.tickets[0].id]),/roundtrip-required/)
       await as('admin')
       await assert.rejects(db.query("select public.admin_complete_bus_refund($1,'QA-BLOCK')",[held.tickets[0].id]),/roundtrip-required/)

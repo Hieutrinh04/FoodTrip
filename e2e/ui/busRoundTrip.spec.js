@@ -34,8 +34,8 @@ async function setup(page, brokenReturn = false, options = {}) {
     if (name === 'bus_cancel_roundtrip_checked') json = group = {...group,status:'cancelled',payment_status:'refund_pending',refund_amount:900000,refund_account_set:true,tickets:group.tickets.map(k=>({...k,status:'cancelled',payment_status:'refund_pending',refund_amount:k.total_price}))}
     if (name === 'bus_roundtrip_refund_account') json=group={...group,refund_account_set:true}
     if (name === 'bus_ticket') json = ticket
-    if (name === 'bus_refund_quote') json = { cancellable: true, unpaid: true, refund: 0 }
-    if (name === 'bus_cancel_ticket') json = ticket = { ...ticket, status: 'cancelled' }
+    if (name === 'bus_refund_quote') json = { quote_token: 'quote-v1', cancellable: true, unpaid: true, refund: 0 }
+    if (name === 'bus_cancel_ticket_checked') json = ticket = { ...ticket, status: 'cancelled' }
     return route.fulfill({ json })
   })
   await page.route('**/functions/v1/sepay-create-payment', route => route.fulfill({json:{status:'ok',amount:900000,content:'FTGROUP00001',bank:'QA',accountNumber:'0123456789',qrUrl:'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240"/>'}}))

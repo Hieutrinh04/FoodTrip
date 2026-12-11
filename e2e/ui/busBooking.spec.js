@@ -47,8 +47,8 @@ async function setup(page, { role = 'customer', fail = false, empty = false, con
       booking = { ...booking, status: 'confirmed', payment_status: 'paid' }
       return json(booking)
     }
-    if (name === 'bus_refund_quote') return json({ cancellable: true, unpaid: booking.payment_status === 'unpaid', refund: booking.payment_status === 'paid' ? booking.total_price : 0 })
-    if (name === 'bus_cancel_ticket') {
+    if (name === 'bus_refund_quote') return json({ quote_token: 'quote-v1', cancellable: true, unpaid: booking.payment_status === 'unpaid', refund: booking.payment_status === 'paid' ? booking.total_price : 0 })
+    if (name === 'bus_cancel_ticket_checked') {
       booking = { ...booking, status: 'cancelled', payment_status: booking.payment_status === 'paid' ? (simulated ? 'refunded' : 'refund_pending') : 'unpaid', refund_amount: booking.payment_status === 'paid' ? booking.total_price : 0, refund_account_set: true }
       return json(booking)
     }
