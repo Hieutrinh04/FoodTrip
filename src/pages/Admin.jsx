@@ -1,3 +1,4 @@
+import TourAutoSchedule from '../components/tours/TourAutoSchedule.jsx'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -1243,6 +1244,7 @@ function AdminTourOperators({ t }) {
 }
 
 function AdminTours({ t }) {
+  const {lang}=useLanguage()
   const loadTours = useCallback(() => admin.listAllTours(), [])
   const tours = usePagedList(loadTours)
   const action = useAction(tours, t)
@@ -1257,7 +1259,7 @@ function AdminTours({ t }) {
       <ListState list={tours} t={t} empty={t('Chưa có tour nào.', 'No tours yet.')}>
         <ul className="divide-y divide-line">
           {tours.rows.map((tour) => (
-            <li key={tour.id} className="flex flex-col gap-2 py-3 md:flex-row md:items-center md:justify-between">
+            <li key={tour.id} className="flex flex-col gap-2 py-3 md:flex-row md:flex-wrap md:items-center md:justify-between">
               <div className="flex min-w-0 items-center gap-3 text-sm">
                 {tour.cover_url ? <img src={tour.cover_url} alt="" referrerPolicy="no-referrer" className="h-12 w-16 shrink-0 rounded-lg object-cover" /> : <span className="h-12 w-16 shrink-0 rounded-lg bg-paper-2" />}
                 <div className="min-w-0">
@@ -1269,6 +1271,7 @@ function AdminTours({ t }) {
                 <span className={`rounded-full px-2.5 py-0.5 font-utility text-2xs font-semibold ${tour.published ? 'bg-herb/15 text-herb' : 'bg-paper-2 text-ink-muted'}`}>{tour.published ? t('Đang bán', 'Published') : t('Nháp / đã ẩn', 'Draft / hidden')}</span>
                 {tour.published && <button type="button" disabled={action.busyId === tour.id} onClick={() => hide(tour)} className={DANGER}>{t('Ẩn tour', 'Hide')}</button>}
               </div>
+              <div className="w-full"><TourAutoSchedule tourId={tour.id} lang={lang} /></div>
             </li>
           ))}
         </ul>

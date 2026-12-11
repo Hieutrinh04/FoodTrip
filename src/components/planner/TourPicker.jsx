@@ -69,11 +69,12 @@ export default function TourPicker({ city, cityId, startDate, duration, people, 
   useEffect(() => {
     let active = true
     setError('')
-    Promise.all([tourRpc('tour_catalog'),tourRpc('tour_directory')])
+    if(!startDate || !Number.isFinite(Date.parse(startDate+'T00:00:00Z')))return ()=>{active=false}
+    Promise.all([tourRpc('tour_catalog_for_dates',{p_from:startDate,p_to:new Date(Date.parse(startDate+'T00:00:00Z')+(duration-1)*86400000).toISOString().slice(0,10)}),tourRpc('tour_directory')])
       .then(([data,entries]) => { if (active) {setRows(data ?? []);setDirectory(entries ?? [])} })
       .catch((e) => { if (active) { setError(tourError(e, lang)); setRows([]) } })
     return () => { active = false }
-  }, [lang])
+  }, [lang,startDate,duration])
 
   const fitsTrip = (row) => {
     const { first, last } = tourDays(row, startDate)

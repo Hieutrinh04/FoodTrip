@@ -9,9 +9,13 @@ export async function tourRpc(name, args = {}) {
 }
 export async function tourRows(table) {
   if (!supabase) throw new Error('no-supabase')
-  const { data, error } = await supabase.from(table).select('*').limit(1000)
-  if (error) throw error
-  return data
+  const rows=[]
+  for(let offset=0;;offset+=500){
+    const {data,error}=await supabase.from(table).select('*').order(['tour_members','tour_operator_payouts'].includes(table)?'operator_id':'id').range(offset,offset+499)
+    if(error)throw error
+    rows.push(...data)
+    if(data.length<500)return rows
+  }
 }
 export const TOUR_STATUS = {
   requested: { vi: 'Chờ đối tác xác nhận', en: 'Awaiting operator' },
@@ -24,6 +28,7 @@ export const tourMoney = (n) => Number(n).toLocaleString('vi-VN') + 'đ'
 export const tourDate = (s, lang = 'vi') => new Date(s).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-GB', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short' })
 
 const TOUR_ERRORS = {
+  'invalid-schedule': ['Kiểm tra giờ chạy, ngày trong tuần, thời lượng, số chỗ, giá và khoảng duy trì lịch.', 'Check the time, weekdays, duration, capacity, fare and scheduling window.'],
   'payment-method-unavailable': ['Đơn vị tour không nhận cách thanh toán này. Hãy chọn cách còn lại.', 'The operator does not take that way of paying. Choose the other one.'],
   'payment-locked': ['Đơn đã thanh toán hoặc đã kết thúc nên không đổi được cách thanh toán.', 'Paid or closed — the way of paying can no longer change.'],
   'payment-option-required': ['Cần bật ít nhất một cách thanh toán.', 'Keep at least one way to pay.'],

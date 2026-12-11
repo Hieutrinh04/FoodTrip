@@ -1,3 +1,4 @@
+import TourAutoSchedule from '../components/tours/TourAutoSchedule.jsx'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext.jsx'
@@ -434,6 +435,7 @@ function ManagedTour({ tour, data, reload, profileTick }) {
     try { await tourRpc('tour_publish',{ p_tour:tour.id,p_published:!tour.published }); reload() } catch(e) { setError(tourError(e, lang)); setBusy(false) }
   }
   return <section className="tour-card"><h2>{tour.title}</h2>
+    <TourAutoSchedule tourId={tour.id} lang={lang} onSaved={reload} />
     <p className="flex flex-wrap items-center gap-x-3">{tour.destination} · {tour.published ? t('Đã công bố', 'Published') : t('Bản nháp', 'Draft')}
       {tour.published && <Link to={`/tour/${tour.id}`} className="inline-flex items-center gap-1 font-utility text-xs font-semibold text-chili hover:underline">{t('Xem trang tour', 'View tour page')}<ArrowSquareOut size={12} /></Link>}
     </p>
