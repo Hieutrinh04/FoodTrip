@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, CheckCircle, Clock, MapPin, QrCode, SpinnerGap, Ticket, Warning, XCircle } from '@phosphor-icons/react'
 import CopyRow from '../components/booking/CopyRow.jsx'
@@ -24,7 +24,7 @@ const C = {
     unpaid: 'Vé chưa trả tiền, huỷ không mất phí.', reason: 'Lý do (không bắt buộc)', refundBank: 'Ngân hàng', refundAccount: 'Số tài khoản', refundHolder: 'Chủ tài khoản',
     confirmCancel: 'Xác nhận huỷ', keep: 'Giữ vé', cancelled: 'Đã huỷ vé.', freeUntil: (d) => `Huỷ miễn phí đến ${d}.`,
     refundPending: (p) => `FoodTrip đang hoàn ${p}.`, refunded: (p) => `Đã hoàn ${p}.`, needAccount: 'Nhập tài khoản để nhận hoàn tiền', save: 'Lưu tài khoản', saved: 'Đã lưu tài khoản nhận hoàn tiền.',
-    notFound: 'Không tìm thấy vé này.', loadError: 'Chưa cập nhật được vé. Kiểm tra kết nối và thử lại.',
+    notFound: 'Không tìm thấy vé này.', loadError: 'Chưa cập nhật được vé. Kiểm tra kết nối và thử lại.', quoteError: 'Chưa tải được điều kiện huỷ và hoàn tiền. Hãy thử lại trước khi xác nhận.', cannotCancel: 'Vé này không còn đủ điều kiện huỷ.',
   },
   en: {
     back: 'My bookings', eyebrow: 'Bus ticket', code: 'Ticket code', seats: 'Seats', passenger: 'Passenger', pickup: 'Pick-up', dropoff: 'Drop-off', total: 'Total',
@@ -38,7 +38,7 @@ const C = {
     unpaid: 'Not paid yet, so cancelling costs nothing.', reason: 'Reason (optional)', refundBank: 'Bank', refundAccount: 'Account number', refundHolder: 'Account holder',
     confirmCancel: 'Confirm cancellation', keep: 'Keep ticket', cancelled: 'Ticket cancelled.', freeUntil: (d) => `Free cancellation until ${d}.`,
     refundPending: (p) => `FoodTrip is refunding ${p}.`, refunded: (p) => `Refunded ${p}.`, needAccount: 'Enter an account for the refund', save: 'Save account', saved: 'Refund account saved.',
-    notFound: 'This ticket was not found.', loadError: 'Could not refresh the ticket. Check your connection and retry.',
+    notFound: 'This ticket was not found.', loadError: 'Could not refresh the ticket. Check your connection and retry.', quoteError: 'Could not load cancellation and refund conditions. Retry before confirming.', cannotCancel: 'This ticket can no longer be cancelled.',
   },
 }
 
@@ -109,7 +109,7 @@ function TicketForAccount({ ticketId }) {
         ? <SimulatedPayment ticket={ticket} c={c} lang={lang} onConfirmed={setTicket} onExpired={load} />
         : <HoldPayment ticket={ticket} c={c} onExpired={load} />)}
       {ticket.payment_status === 'refund_pending' && !ticket.refund_account_set && <RefundAccount ticket={ticket} c={c} lang={lang} onSaved={load} />}
-      {['held', 'confirmed'].includes(ticket.status) && new Date(trip.departs_at) > new Date() && <CancelTicket ticket={ticket} c={c} lang={lang} onDone={setTicket} />}
+      {['held', 'confirmed'].includes(ticket.status) && new Date(trip.departs_at) > new Date() && <CancelTicket ticket={ticket} c={c} lang={lang} onDone={setTicket} refreshTicket={load} />}
     </div>
   )
 }
@@ -198,24 +198,9 @@ function BankFields({ form, setForm, c }) {
   )
 }
 
-function CancelTicket({ ticket, c, lang, onDone }) {
-  const toast = useToast()
+function CancelTicket({ ticket, c, lang, onDone, refreshTicket }) {
   const [open, setOpen] = useState(false)
-  const [quote, setQuote] = useState(null)
   const [form, setForm] = useState({ reason: '', bank: '', account: '', holder: '' })
-  const [busy, setBusy] = useState(false)
-  useEffect(() => { if (open) busRefundQuote(ticket.id).then(setQuote).catch(() => setQuote(null)) }, [open, ticket.id])
-
-  async function submit(event) {
-    event.preventDefault()
-    setBusy(true)
-    try {
-      onDone(await cancelBusTicket(ticket.id, form))
-      toast.success({ vi: C.vi.cancelled, en: C.en.cancelled })
-    } catch (error) {
-      toast.error({ vi: busError(error, 'vi'), en: busError(error, 'en') })
-    } finally { setBusy(false) }
-  }
 
   if (!open) {
     return (
@@ -225,18 +210,42 @@ function CancelTicket({ ticket, c, lang, onDone }) {
       </div>
     )
   }
+  return <CancelTicketForm key={`${ticket.id}:${ticket.payment_status}:${ticket.status}`} ticket={ticket} c={c} lang={lang} onDone={onDone} refreshTicket={refreshTicket} form={form} setForm={setForm} close={() => setOpen(false)} />
+}
+
+function CancelTicketForm({ ticket, c, lang, onDone, refreshTicket, form, setForm, close }) {
+  const toast = useToast()
+  const fetchQuote = useCallback(() => busRefundQuote(ticket.id), [ticket.id])
+  const { data: quote, error, refresh } = useBusResource(fetchQuote, 10000)
+  const [busy, setBusy] = useState(false)
+  const submitting = useRef(false)
+  async function submit(event) {
+    event.preventDefault()
+    if (submitting.current || !quote?.cancellable || error) return
+    submitting.current = true
+    setBusy(true)
+    try {
+      onDone(await cancelBusTicket(ticket.id, form))
+      toast.success({ vi: C.vi.cancelled, en: C.en.cancelled })
+    } catch (failure) {
+      toast.error({ vi: busError(failure, 'vi'), en: busError(failure, 'en') })
+      refresh()
+      refreshTicket()
+    } finally { submitting.current = false; setBusy(false) }
+  }
   const refund = quote?.refund ?? 0
   return (
     <form onSubmit={submit} className="mt-6 rounded-2xl border border-chili/40 bg-surface p-5">
       <h2 className="font-bold">{c.cancelTitle}</h2>
-      <p className="mt-1 text-sm text-ink-muted">{!quote ? '…' : ticket.is_simulated
+      {error && <div role="alert" className="mt-3 text-sm"><p>{c.quoteError}</p><button type="button" onClick={refresh} className="mt-2 text-chili underline">{c.retry}</button></div>}
+      <p className="mt-1 text-sm text-ink-muted">{!quote ? (error ? '' : '…') : !quote.cancellable ? c.cannotCancel : ticket.is_simulated
         ? (lang === 'vi' ? 'Huỷ vé thử và mở lại ghế. Nếu còn trong hạn hoàn, số tiền giả lập được hoàn tự động; không cần tài khoản ngân hàng.' : 'Cancel the test ticket and release the seats. Eligible simulated refunds are automatic; no bank account is needed.')
         : quote.unpaid ? c.unpaid : refund > 0 ? c.refund(busMoney(refund)) : c.noRefund}</p>
       <label className={`${label} mt-4`}>{c.reason}<input value={form.reason} maxLength={500} onChange={(e) => setForm({ ...form, reason: e.target.value })} className={field} /></label>
       {refund > 0 && !ticket.is_simulated && <div className="mt-3"><BankFields form={form} setForm={setForm} c={c} /></div>}
       <div className="mt-4 flex gap-2">
-        <button type="submit" disabled={busy || !quote} className="rounded-full bg-chili px-5 py-2.5 font-utility text-sm font-semibold text-chili-ink disabled:opacity-50">{c.confirmCancel}</button>
-        <button type="button" onClick={() => setOpen(false)} className="rounded-full border border-line px-5 py-2.5 font-utility text-sm font-semibold">{c.keep}</button>
+        <button type="submit" disabled={busy || !quote?.cancellable || Boolean(error)} className="rounded-full bg-chili px-5 py-2.5 font-utility text-sm font-semibold text-chili-ink disabled:opacity-50">{c.confirmCancel}</button>
+        <button type="button" onClick={close} className="rounded-full border border-line px-5 py-2.5 font-utility text-sm font-semibold">{c.keep}</button>
       </div>
     </form>
   )

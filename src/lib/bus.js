@@ -77,6 +77,7 @@ export const TICKET_STATUS = {
 }
 
 const ERRORS = {
+  'read-timeout': ['Kết nối phản hồi quá lâu. Hãy thử lại.', 'The connection took too long. Please retry.'],
   'application-consent-required': ['Vui lòng xác nhận đồng ý gửi hồ sơ hợp tác.', 'Please confirm your partnership application consent.'],
   'invalid-application': ['Kiểm tra lại tên đơn vị, địa chỉ và khu vực hoạt động.', 'Check the business name, address and service area.'],
   'invalid-contact-email': ['Nhập email liên hệ hợp lệ.', 'Enter a valid contact email.'],

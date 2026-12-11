@@ -9,19 +9,31 @@ export function useBusResource(loader, intervalMs = 0) {
   const live = useRef(false)
   const sequence = useRef(0)
   const pending = useRef(null)
+  const waiting = useRef(new Map())
   const invalidate = useCallback(() => {
     ++sequence.current
     pending.current = null
+    for (const cancel of waiting.current.values()) cancel()
+    waiting.current.clear()
   }, [])
   const refresh = useCallback(async () => {
     const request = ++sequence.current
     pending.current = request
+    let deadline
     try {
-      const data = await loader()
+      const data = await Promise.race([
+        Promise.resolve().then(loader),
+        new Promise((_, reject) => {
+          waiting.current.set(request, () => reject(new Error('read-superseded')))
+          deadline = setTimeout(() => reject(new Error('read-timeout')), 15000)
+        }),
+      ])
       if (live.current && request === sequence.current) setState({ data, error: null })
     } catch (error) {
       if (live.current && request === sequence.current) setState((s) => ({ ...s, error }))
     } finally {
+      clearTimeout(deadline)
+      waiting.current.delete(request)
       if (pending.current === request) pending.current = null
     }
   }, [loader])

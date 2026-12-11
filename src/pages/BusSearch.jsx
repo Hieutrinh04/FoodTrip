@@ -159,7 +159,7 @@ function SearchForQuery({ params, setParams }) {
           <>
             <h2 className="mb-3 font-bold">{nameOf(query.from)} → {nameOf(query.to)} · {busDate(`${query.date}T12:00:00+07:00`, lang)} · {c.results(state.trips.length)}</h2>
             <ul className="grid gap-3">
-              {state.trips.map((trip) => <TripRow key={trip.id} trip={trip} people={query.people} c={c} lang={lang} />)}
+              {state.trips.map((trip) => <TripRow key={trip.id} trip={trip} people={query.people} operator={query.operator} c={c} lang={lang} />)}
             </ul>
           </>
         )}
@@ -182,7 +182,7 @@ function SearchForQuery({ params, setParams }) {
   )
 }
 
-function TripRow({ trip, people, c, lang }) {
+function TripRow({ trip, people, operator, c, lang }) {
   const full = trip.seats_left < people
   return (
     <li className="grid gap-3 rounded-2xl border border-line bg-surface p-4 shadow-soft sm:grid-cols-[1fr_auto] sm:items-center">
@@ -208,7 +208,7 @@ function TripRow({ trip, people, c, lang }) {
         <span className="font-utility text-lg font-bold text-chili">{busMoney(trip.price)}</span>
         {full
           ? <span className="rounded-full bg-line px-5 py-2.5 font-utility text-sm font-semibold text-ink-faint">{c.soldOut}</span>
-          : <Link to={`/bus/trip/${trip.id}?people=${people}`} className="press rounded-full bg-chili px-5 py-2.5 font-utility text-sm font-semibold text-chili-ink">{c.choose}</Link>}
+          : <Link to={`/bus/trip/${trip.id}?people=${people}${operator ? `&operator=${encodeURIComponent(operator)}` : ''}`} className="press rounded-full bg-chili px-5 py-2.5 font-utility text-sm font-semibold text-chili-ink">{c.choose}</Link>}
       </div>
     </li>
   )

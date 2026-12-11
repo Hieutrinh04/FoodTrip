@@ -101,9 +101,10 @@ function TripForAccount({ tripId }) {
 
   const r = trip.route
   const total = trip.price * seats.length
+  const operatorFilter = params.get('operator') === trip.operator.id ? `&operator=${encodeURIComponent(trip.operator.id)}` : ''
   return (
     <div className="stagger-in mx-auto max-w-[1080px] px-5 py-10 md:px-8 md:py-14">
-      <Link to={`/bus?from=${r.from_stop}&to=${r.to_stop}&date=${new Date(trip.departs_at).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })}&people=${wanted}`}
+      <Link to={`/bus?from=${r.from_stop}&to=${r.to_stop}&date=${new Date(trip.departs_at).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })}&people=${wanted}${operatorFilter}`}
         className="mb-6 flex w-fit items-center gap-2 font-utility text-md font-semibold text-ink-muted hover:text-chili"><ArrowLeft size={16} /> {c.back}</Link>
       <span className="eyebrow eyebrow-tick">{trip.operator.name}</span>
       {error && <div role="alert" className="mt-4 rounded-xl border border-lantern/40 bg-lantern/10 p-3 text-sm"><p>{lang === 'vi' ? 'Chưa cập nhật được sơ đồ ghế. Hãy thử lại trước khi giữ ghế.' : 'Could not refresh the seats. Retry before reserving.'}</p><button type="button" onClick={load} className="mt-2 text-chili underline">{lang === 'vi' ? 'Thử lại' : 'Retry'}</button></div>}

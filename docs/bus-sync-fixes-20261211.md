@@ -29,3 +29,13 @@ Không dùng nhóm kiểm thử vé xe để khẳng định toàn bộ bộ ki�
 Backend đang chạy các migration đến `20261211110000_bus_partner_network.sql`; lần sửa đồng bộ này không cần thay đổi schema. Frontend cần được đưa lên đúng dự án hosting, dùng các biến môi trường Supabase tương ứng. Chưa có URL hoặc dự án hosting liên kết trong workspace; thông tin này đã được hỏi để hoàn tất bước phát hành công khai.
 
 Mật khẩu của 12 tài khoản Demo vẫn chỉ nằm trong thư mục `backups/` bị loại khỏi Git. Các thay đổi 3D, âm thanh và báo cáo còn đang làm không nằm trong gói đồng bộ vé xe.
+
+## Hoàn thiện thêm: mạng chậm và điều kiện huỷ
+
+Yêu cầu đọc có thời hạn 15 giây. Nếu không phản hồi, màn hình hiển thị lỗi và cho phép tải lại, vẫn giữ snapshot thành công gần nhất. Các lượt đọc hết hạn/đã bị thay thế không thể ghi đè kết quả mới; deadline được dọn khi thao tác hoàn tất hoặc component rời trang.
+
+Hộp huỷ vé có nút thử lại khi không tải được điều kiện huỷ. Nút xác nhận bị khoá khi quote lỗi hoặc vé không còn đủ điều kiện. Nếu thanh toán vừa về khi hộp huỷ đang mở, điều kiện hoàn tiền được đọc lại trước khi xác nhận; lý do và thông tin người dùng đang nhập được giữ. Trường hợp phản hồi huỷ bị lỗi cũng đọc lại vé để phát hiện thao tác đã hoàn tất ở máy chủ.
+
+Luồng chọn nhà xe → chọn chuyến → quay về danh sách giữ nguyên bộ lọc nhà xe. Các ca hồi quy mới kiểm tra thời hạn đọc, phục hồi mạng, quote lỗi, thanh toán đến trong lúc huỷ, chuyển mã vé với phản hồi cũ đến muộn và đăng xuất khỏi trang vé riêng tư.
+
+Đợt kiểm tra bổ sung đạt 50 ca giao diện ở hai kích thước 375px và 1280px (46 ca luồng chính, 4 ca chuyển vé/đăng xuất), 62 ca nghiệp vụ/schema; kiểm tra oxlint và build production cũng đạt. Các ca giao diện dùng backend giả lập để chủ động tạo lỗi mạng và thay đổi trạng thái, không xác nhận giao dịch ngân hàng thật.

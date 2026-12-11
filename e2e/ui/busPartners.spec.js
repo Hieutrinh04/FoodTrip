@@ -26,6 +26,7 @@ async function setup(page, { status = null, role = 'customer' } = {}) {
     if (name === 'bus_operator_overview') return r.fulfill({ json:{ vehicles:[],routes:[],trips:[] } })
     if (name === 'bus_operator_directory') return r.fulfill({ json:[brand] })
     if (name === 'bus_operator_profile') return r.fulfill({ json:{ ...brand,routes:[route],vehicles:[{ name:'Limousine 9 chỗ',kind:'limousine',seat_count:9 }] } })
+    if (name === 'bus_trip_detail') return r.fulfill({ json:{ id:'trip-1',departs_at:'2027-06-20T07:00:00+07:00',arrives_at:'2027-06-20T13:00:00+07:00',price:300000,bookable:false,payment:{direct:true},vehicle:{name:'Coach',kind:'limousine'},operator:brand,route,taken:[] } })
     if (name === 'bus_route_pairs') return r.fulfill({ json:[] })
     if (name === 'bus_search') {
       const departure = { id:'trip-1',departs_at:'2027-06-20T07:00:00+07:00',arrives_at:'2027-06-20T13:00:00+07:00',price:300000,seats_left:9,payment:{ direct:true },vehicle:{ name:'Limousine',kind:'limousine' },route,operator:brand }
@@ -94,6 +95,10 @@ test('khách xem thương hiệu và chỉ tìm chuyến của đúng nhà xe, c
   await page.getByRole('link', { name:'Tìm chuyến nhà xe này',exact:true }).click()
   await expect(page.getByRole('link', { name:'Chọn ghế',exact:true })).toHaveCount(1)
   await expect(page.getByRole('link', { name:'Nhà xe khác',exact:true })).toHaveCount(0)
+  await page.getByRole('link', { name:'Chọn ghế',exact:true }).click()
+  await expect(page.getByRole('link', { name:'Danh sách chuyến',exact:true })).toHaveAttribute('href',new RegExp(`operator=${id}$`))
+  await page.getByRole('link', { name:'Danh sách chuyến',exact:true }).click()
+  await expect(page.getByRole('link', { name:'Chọn ghế',exact:true })).toHaveCount(1)
   await page.getByRole('button', { name:'Xem tất cả nhà xe',exact:true }).click()
   await expect(page.getByRole('link', { name:'Chọn ghế',exact:true })).toHaveCount(2)
   await page.screenshot({ path:info.outputPath('bus-network-search.png'),fullPage:true })
