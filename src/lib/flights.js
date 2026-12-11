@@ -19,6 +19,12 @@ export const getDemoFlightTicket = id => rpc('flight_demo_ticket', { p_ticket: i
 export const myDemoFlightTickets = () => rpc('flight_demo_my_tickets')
 export const confirmDemoFlight = id => rpc('flight_demo_confirm', { p_ticket: id })
 export const cancelDemoFlight = id => rpc('flight_demo_cancel', { p_ticket: id })
+export const cancelDemoFlightChecked=(id,token)=>rpc('flight_demo_cancel_checked',{p_ticket:id,p_token:token})
+export const stampFlightRead=ticket=>({...ticket,client_received_at:Date.now()})
+export function flightServerNow(ticket,now=Date.now()){
+  const server=Date.parse(ticket?.server_now),received=ticket?.client_received_at
+  return Number.isFinite(server)&&Number.isFinite(received)?server+Math.max(0,now-received):now
+}
 export const airportName = (iata, lang = 'vi') => AIRPORTS.find(a => a.iata === iata)?.name[lang] || iata
 export const flightDate = (date, lang = 'vi') => new Date(date).toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-GB', { timeZone: 'Asia/Ho_Chi_Minh' })
 export const flightTime = (date, lang = 'vi') => new Date(date).toLocaleTimeString(lang === 'vi' ? 'vi-VN' : 'en-GB', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' })
@@ -36,6 +42,7 @@ export function flightError(error, lang = 'vi') {
     'invalid-phone': ['Số điện thoại cần từ 9 đến 15 chữ số.', 'Enter a phone number with 9–15 digits.'],
     'too-late': ['Vé này không còn đủ điều kiện huỷ.', 'This ticket can no longer be cancelled.'],
     'ticket-not-active': ['Vé không còn hiệu lực.', 'This ticket is no longer active.'],
+    'flight-booking-changed': ['Vé vừa được cập nhật trên thiết bị khác. Hãy xem trạng thái mới trước khi xác nhận huỷ.', 'This booking changed on another device. Review its latest status before cancelling.'],
     'not-your-ticket': ['Bạn không có quyền xem hoặc thay đổi vé này.', 'You cannot access this ticket.'],
   }
   const code = Object.keys(messages).find(k => error?.message?.includes(k))

@@ -21,7 +21,8 @@ const today = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10)
 
 export default function Flights() {
   const [params, setParams] = useTicketSearchParams('flight')
-  return <FlightSearch key={params.toString()} params={params} setParams={setParams} />
+  const {user}=useAuth()
+  return <FlightSearch key={`${user?.id??'guest'}:${params.toString()}`} params={params} setParams={setParams} />
 }
 
 function FlightSearch({ params, setParams }) {
@@ -48,6 +49,8 @@ function FlightSearch({ params, setParams }) {
   const [names, setNames] = useState(() => Array(query.people).fill(''))
   const [phone, setPhone] = useState(''), [failure, setFailure] = useState(null), [busy, setBusy] = useState(false)
   const [sort, setSort] = useState('time')
+  const [pendingRequest,setPendingRequest]=useState(null)
+  const lockedForm=busy||!!pendingRequest
   const submitting = useRef(false)
   const out = data?.out.find(f => f.id === selected.out)
   const back = data?.back.find(f => f.id === selected.back)
@@ -59,37 +62,43 @@ function FlightSearch({ params, setParams }) {
   const validSeats=(map,error,seats)=>map&&!error&&seats.length===query.people&&seats.every(s=>!map.taken.includes(s))
   const ready = !!out && validSeats(outMap,outResource.error,seatPick.out) && (!query.back || (!!back && new Date(back.departs_at) > new Date(out.arrives_at)&&validSeats(backMap,backResource.error,seatPick.back)))
   function chooseFlight(direction,id){
-    if(busy||selected[direction]===id)return
+    if(lockedForm||selected[direction]===id)return
     setSelected(s=>({...s,[direction]:id,...(direction==='out'?{back:null}:{})}))
     setSeatPick(s=>({...s,[direction]:[],...(direction==='out'?{back:[]}:{})}));setFailure(null)
   }
   function chooseSeat(direction,seat){
-    if(busy)return
+    if(lockedForm)return
     const map=direction==='out'?outMap:backMap
     setSeatPick(s=>({...s,[direction]:s[direction].includes(seat)?s[direction].filter(n=>n!==seat):map&&!map.taken.includes(seat)&&s[direction].length<query.people?[...s[direction],seat]:s[direction]}))
   }
 
   function search(event) {
     event.preventDefault()
-    if (form.from === form.to || (roundTrip && form.back < form.date)) return
+    if (lockedForm || form.from === form.to || (roundTrip && form.back < form.date)) return
     const next = { from: form.from, to: form.to, date: form.date, people: String(form.people), ...(roundTrip ? { back: form.back } : {}) }
     const nextParams = new URLSearchParams(next)
     if (nextParams.toString() === params.toString()) refresh()
     else setParams(next)
   }
-  async function reserve(event) {
+  async function sendReservation(payload){
+    if(submitting.current)return
+    submitting.current=true;setBusy(true);setFailure(null)
+    try{
+      const ticket=await reserveDemoFlightSeats(payload)
+      setPendingRequest(null);navigate(`/flights/ticket/${ticket.id}`)
+    }catch(err){
+      if(!/^[0-9A-Z]{5}$/.test(err?.code??'')){
+        try{const saved=await demoFlightForRequest(payload.key);if(saved){setPendingRequest(null);navigate(`/flights/ticket/${saved.id}`);return}}catch{/* Retry exactly the same request. */}
+        setPendingRequest(payload)
+      }else{setPendingRequest(null);setFailure(flightError(err,lang))}
+      refresh();outResource.refresh();backResource.refresh()
+    }finally{submitting.current=false;setBusy(false)}
+  }
+  function reserve(event) {
     event.preventDefault()
     if (!user) { openLogin(t('Đăng nhập để giữ chỗ Demo', 'Log in to hold Demo seats')); return }
-    if (!ready || submitting.current || error || out.seats_left < query.people || (back && back.seats_left < query.people)) return
-    submitting.current = true; setBusy(true); setFailure(null)
-    try {
-      const ticket = await reserveDemoFlightSeats({ out: out.id, back: back?.id, names: names.map(n => n.trim()), phone: phone.trim(), total, key: requestKey,outSeats:seatPick.out,backSeats:seatPick.back })
-      navigate(`/flights/ticket/${ticket.id}`)
-    } catch (err) {
-      if(!/^[0-9A-Z]{5}$/.test(err?.code??''))try{const saved=await demoFlightForRequest(requestKey);if(saved){navigate(`/flights/ticket/${saved.id}`);return}}catch{/* Preserve the key for retry/recovery. */}
-      setFailure(flightError(err, lang));refresh();outResource.refresh();backResource.refresh()
-    }
-    finally { submitting.current = false; setBusy(false) }
+    if (!ready || lockedForm || submitting.current || error || out.seats_left < query.people || (back && back.seats_left < query.people)) return
+    return sendReservation({out:out.id,back:back?.id,names:names.map(n=>n.trim()),phone:phone.trim(),total,key:requestKey,outSeats:[...seatPick.out],backSeats:[...seatPick.back]})
   }
   const ordered = flights => [...flights].sort((a, b) => sort === 'price' ? a.price - b.price || Date.parse(a.departs_at) - Date.parse(b.departs_at) : Date.parse(a.departs_at) - Date.parse(b.departs_at))
   return <div className="mx-auto max-w-[1120px] px-5 py-10 md:px-8">
@@ -98,7 +107,7 @@ function FlightSearch({ params, setParams }) {
     <h1 className="mb-3 mt-3 text-3xl font-bold md:text-4xl">{t('Tìm chuyến, giữ chỗ ngay trên FoodTrip', 'Find flights and hold seats on FoodTrip')}</h1>
     <FlightDemoNotice lang={lang} />
     <p className="mt-3 text-sm text-ink-muted">{t(`Chuyến Demo phủ ${AIRPORTS.length} sân bay trong danh sách, đặt trước tối đa 365 ngày. Giá và giờ bay mang tính minh hoạ.`,`Demo flights cover all ${AIRPORTS.length} listed airports, up to 365 days ahead. Fares and schedules are illustrative.`)}</p>
-    <form onSubmit={search} className="mt-6 rounded-2xl border border-line bg-surface p-4 shadow-soft sm:p-5">
+    <form onSubmit={search} className="mt-6 rounded-2xl border border-line bg-surface p-4 shadow-soft sm:p-5"><fieldset disabled={lockedForm} className="contents">
       <fieldset className="mb-4 flex gap-5"><legend className="sr-only">{t('Loại hành trình', 'Trip type')}</legend>
         {[false, true].map(value => <label key={String(value)} className="flex min-h-11 items-center gap-2"><input type="radio" name="journey" checked={roundTrip === value} onChange={() => { setRoundTrip(value); if (value && !form.back) setForm({ ...form, back: form.date }) }} />{value ? t('Khứ hồi', 'Round trip') : t('Một chiều', 'One way')}</label>)}
       </fieldset>
@@ -112,7 +121,7 @@ function FlightSearch({ params, setParams }) {
       </div>
       {form.from === form.to && <p role="alert" className="mt-3 text-sm text-chili">{t('Chọn hai sân bay khác nhau.', 'Choose different airports.')}</p>}
       <button type="submit" disabled={form.from === form.to} className={`${button} mt-4 inline-flex items-center gap-2`}><MagnifyingGlass size={18} />{t('Tìm chuyến bay', 'Search flights')}</button>
-    </form>
+    </fieldset></form>
     {error && <div role="alert" className="mt-5 rounded-xl border border-chili/30 p-4"><p>{flightError(error, lang)}</p><button type="button" onClick={refresh} className={`${button} mt-3`}>{t('Thử lại', 'Retry')}</button></div>}
     {!data && !error && <div className="py-10"><Spinner label={t('Đang tìm chuyến Demo…', 'Finding Demo flights…')} /></div>}
     {data && <div className="mt-7 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -126,11 +135,11 @@ function FlightSearch({ params, setParams }) {
             <ul className="grid gap-3">{flights.map(f => <li key={f.id} className={`rounded-2xl border bg-surface p-4 shadow-soft ${selected[direction] === f.id ? 'border-chili' : 'border-line'}`}>
               <p className="flex items-center gap-2 text-sm font-semibold"><AirplaneTilt size={18} />FoodTrip Air Demo <span className="ml-auto rounded-full bg-lantern/15 px-2 py-1 text-xs">Demo</span></p>
               <div className="my-4 flex flex-wrap items-center justify-between gap-3"><div><p className="text-xl font-bold tabular">{flightTime(f.departs_at, lang)} → {flightTime(f.arrives_at, lang)}</p><p className="text-sm text-ink-muted">{airportName(f.origin, lang)} → {airportName(f.destination, lang)}</p><p className="mt-1 text-xs text-ink-muted">{t('Đến nơi','Arrives')} {flightDate(f.arrives_at,lang)}</p></div><p className="font-bold text-chili">{flightMoney(f.price)}<span className="block text-xs font-normal text-ink-muted">{t('/khách · Giá Demo', '/passenger · Demo fare')}</span></p></div>
-              <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-ink-muted">{f.number} · {t('Bay thẳng Demo · Phổ thông', 'Demo nonstop · Economy')} · {f.seats_left} {t('chỗ trống', 'seats left')}</p><button type="button" aria-pressed={selected[direction] === f.id} disabled={busy||f.seats_left < query.people} onClick={() => chooseFlight(direction,f.id)} className={button}>{f.seats_left < query.people ? t('Không đủ chỗ', 'Not enough seats') : selected[direction] === f.id ? t('Đã chọn', 'Selected') : t('Chọn chuyến', 'Select flight')}</button></div>
+              <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-ink-muted">{f.number} · {t('Bay thẳng Demo · Phổ thông', 'Demo nonstop · Economy')} · {f.seats_left} {t('chỗ trống', 'seats left')}</p><button type="button" aria-pressed={selected[direction] === f.id} disabled={lockedForm||f.seats_left < query.people} onClick={() => chooseFlight(direction,f.id)} className={button}>{f.seats_left < query.people ? t('Không đủ chỗ', 'Not enough seats') : selected[direction] === f.id ? t('Đã chọn', 'Selected') : t('Chọn chuyến', 'Select flight')}</button></div>
             </li>)}</ul>
             {selected[direction] && (()=>{
               const resource=direction==='out'?outResource:backResource,map=direction==='out'?outMap:backMap
-              return resource.error?<div role="alert" className="mt-4 rounded-xl border border-line p-4"><p>{t('Chưa cập nhật được sơ đồ ghế. Thử lại trước khi giữ chỗ.','Could not refresh seats. Retry before reserving.')}</p><button type="button" onClick={resource.refresh} className={`${button} mt-2`}>{t('Tải lại ghế','Reload seats')}</button></div>:map?<FlightSeatMap flight={map} selected={seatPick[direction]} names={names} onSeat={seat=>chooseSeat(direction,seat)} disabled={busy} lang={lang} direction={direction}/>:<Spinner label={t('Đang tải sơ đồ ghế…','Loading seat map…')}/>
+              return resource.error?<div role="alert" className="mt-4 rounded-xl border border-line p-4"><p>{t('Chưa cập nhật được sơ đồ ghế. Thử lại trước khi giữ chỗ.','Could not refresh seats. Retry before reserving.')}</p><button type="button" onClick={resource.refresh} className={`${button} mt-2`}>{t('Tải lại ghế','Reload seats')}</button></div>:map?<FlightSeatMap flight={map} selected={seatPick[direction]} names={names} onSeat={seat=>chooseSeat(direction,seat)} disabled={lockedForm} lang={lang} direction={direction}/>:<Spinner label={t('Đang tải sơ đồ ghế…','Loading seat map…')}/>
             })()}
           </section>
         })}
@@ -138,7 +147,7 @@ function FlightSearch({ params, setParams }) {
       <form onSubmit={reserve} className="min-w-0 rounded-2xl border border-line bg-surface p-5 shadow-soft lg:sticky lg:top-24">
         <h2 className="mb-3 text-lg font-bold">{t('Thông tin đặt chỗ Demo', 'Demo booking details')}</h2>
         <p className="mb-4 text-sm text-ink-muted">{t('Chọn ghế cho từng hành khách ở mỗi lượt trên sơ đồ. Giữ chỗ 15 phút; hoàn toàn bộ tiền Demo khi huỷ trước giờ bay. Không nhập hộ chiếu hoặc thẻ ngân hàng.', 'Choose each passenger’s seat on every leg. Holds last 15 minutes; Demo fares are fully refunded before departure. No passport or bank card is needed.')}</p>
-        <fieldset disabled={busy} className="contents">
+        <fieldset disabled={lockedForm} className="contents">
         {names.map((name, index) => <label key={index} className="mb-3 block text-sm font-semibold">{t(`Họ tên hành khách ${index + 1}`, `Passenger ${index + 1} name`)}<input required minLength={2} maxLength={100} value={name} onChange={e => setNames(old => old.map((n, i) => i === index ? e.target.value : n))} className={field} autoComplete="off" /></label>)}
         <label className="block text-sm font-semibold">{t('Số điện thoại liên hệ', 'Contact phone')}<input required type="tel" inputMode="tel" minLength={9} maxLength={25} value={phone} onChange={e => setPhone(e.target.value)} className={field} autoComplete="tel" /></label>
         <p className="mt-4 flex justify-between gap-2 font-bold"><span>{t('Tổng Demo', 'Demo total')}</span><span>{flightMoney(total)}</span></p>
@@ -146,7 +155,8 @@ function FlightSearch({ params, setParams }) {
         {failure && <p role="alert" className="mt-3 text-sm text-chili">{failure}</p>}
         <button type="submit" disabled={!ready || busy || !!error || out?.seats_left < query.people || (back && back.seats_left < query.people)} className={`${button} mt-4 inline-flex w-full items-center justify-center gap-2`}>{busy ? t('Đang giữ chỗ…', 'Holding…') : t('Giữ chỗ Demo', 'Hold Demo seats')}<ArrowRight size={16} /></button>
         </fieldset>
-        {failure&&<Link to="/bookings#flights" className="mt-3 inline-block text-sm font-semibold text-chili underline">{t('Kiểm tra Vé máy bay của tôi','Check My flight tickets')}</Link>}
+        {pendingRequest&&<div role="alert" className="mt-3 rounded-xl border border-lantern/40 p-3 text-sm"><p>{t('Chưa nhận được kết quả đặt vé. Kiểm tra lại cùng yêu cầu để tránh giữ ghế trùng.','Booking response is uncertain. Retry the same request to avoid duplicate holds.')}</p><button type="button" disabled={busy} onClick={()=>sendReservation(pendingRequest)} className={`${button} mt-3`}>{t('Kiểm tra lại yêu cầu đặt vé','Recover booking request')}</button></div>}
+        {(failure||pendingRequest)&&<Link to="/bookings#flights" className="mt-3 inline-block text-sm font-semibold text-chili underline">{t('Kiểm tra Vé máy bay của tôi','Check My flight tickets')}</Link>}
       </form>
     </div>}
   </div>

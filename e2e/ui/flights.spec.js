@@ -32,9 +32,9 @@ test('all airport options and four far-future Demo flights remain selectable',as
   expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false)
   mock.assertNoErrors()
 })
-async function setup(page, { role = 'customer', broken = false, lost = false } = {}) {
+async function setup(page, { role = 'customer', broken = false, lost = false, lookupBroken = false } = {}) {
   const mock = await mockBackend(page, { role })
-  let ticket = null, fail = broken, mapFails=false
+  let ticket = null, fail = broken, mapFails=false,lookupFails=lookupBroken
   const occupied=new Map()
   const calls = []
   await page.route('**/rest/v1/rpc/flight_demo_*', async route => {
@@ -47,20 +47,20 @@ async function setup(page, { role = 'customer', broken = false, lost = false } =
       if(mapFails)return route.fulfill({status:503,json:{message:'offline'}})
       data={...(body.p_flight===out.id?out:back),taken:occupied.get(body.p_flight)??[]}
     }
-    if(name==='flight_demo_for_request')data=ticket
+    if(name==='flight_demo_for_request'){if(lookupFails)return route.fulfill({status:503,json:{message:'offline'}});data=ticket}
     if (name === 'flight_demo_reserve_seats') {
       expect(body.p_total).toBe((body.p_back ? 2000000 : 1000000) * body.p_names.length)
-      ticket = { id, status: 'held', payment_status: 'unpaid', total_price: body.p_total, passengers: body.p_names, phone: body.p_phone, hold_until: new Date(Date.now() + 900000).toISOString(), is_demo: true, legs: [out, ...(body.p_back ? [back] : [])].map((f,index) => ({ ...f, seats: (index?body.p_back_seats:body.p_out_seats).map(flightSeatLabel) })) }
+      ticket = { id, status: 'held', state_token:'held-v1', payment_status: 'unpaid', total_price: body.p_total, passengers: body.p_names, phone: body.p_phone, hold_until: new Date(Date.now() + 900000).toISOString(), is_demo: true, legs: [out, ...(body.p_back ? [back] : [])].map((f,index) => ({ ...f, seats: (index?body.p_back_seats:body.p_out_seats).map(flightSeatLabel) })) }
       data = ticket
       if(lost)return route.abort('failed')
     }
     if (name === 'flight_demo_ticket') data = ticket
     if (name === 'flight_demo_my_tickets') data = ticket ? [ticket] : []
-    if (name === 'flight_demo_confirm') data = ticket = { ...ticket, status: 'confirmed', payment_status: 'paid', hold_until: null }
-    if (name === 'flight_demo_cancel') data = ticket = { ...ticket, status: 'cancelled', payment_status: ticket.payment_status === 'paid' ? 'refunded' : 'unpaid', refund_amount: ticket.payment_status === 'paid' ? ticket.total_price : 0 }
+    if (name === 'flight_demo_confirm') data = ticket = { ...ticket, status: 'confirmed', state_token:'paid-v1', payment_status: 'paid', hold_until: null }
+    if (name === 'flight_demo_cancel_checked') data = ticket = { ...ticket, status: 'cancelled', state_token:'cancelled-v1', payment_status: ticket.payment_status === 'paid' ? 'refunded' : 'unpaid', refund_amount: ticket.payment_status === 'paid' ? ticket.total_price : 0 }
     return route.fulfill({ json: data })
   })
-  return { ...mock, calls, recover: () => { fail = false;mapFails=false },take:(id,seats)=>occupied.set(id,seats),breakMap:()=>{mapFails=true} }
+  return { ...mock, calls, recover: () => { fail = false;mapFails=false },take:(id,seats)=>occupied.set(id,seats),breakMap:()=>{mapFails=true},recoverLookup:()=>{lookupFails=false} }
 }
 
 test('round-trip Demo flight: choose, hold, confirm, reload, history and refund stay on FoodTrip', async ({ page }) => {
@@ -150,5 +150,24 @@ test('lost seat-reservation response recovers the original booking',async({page}
   await expect(page.getByTestId('flight-ticket')).toContainText('12F')
   expect(mock.calls.filter(c=>c.name==='flight_demo_reserve_seats')).toHaveLength(1)
   expect(mock.calls.filter(c=>c.name==='flight_demo_for_request')).toHaveLength(1)
+  mock.assertNoErrors()
+})
+
+test('failed response and recovery retry keep the exact original seat request',async({page})=>{
+  const mock=await setup(page,{lost:true,lookupBroken:true})
+  await page.goto('/flights?from=SGN&to=DAD&date=2027-02-09&people=1')
+  await page.getByRole('button',{name:'Chọn chuyến',exact:true}).click()
+  await page.getByRole('region',{name:'Ghế lượt đi',exact:true}).getByRole('button',{name:'Ghế 12F',exact:true}).click()
+  await page.getByLabel('Họ tên hành khách 1',{exact:true}).fill('Demo uncertain request')
+  await page.getByLabel('Số điện thoại liên hệ',{exact:true}).fill('0900000000')
+  await page.getByRole('button',{name:'Giữ chỗ Demo',exact:true}).click()
+  await expect(page.getByText(/Chưa nhận được kết quả đặt vé/)).toBeVisible()
+  await expect(page.getByLabel('Họ tên hành khách 1',{exact:true})).toBeDisabled()
+  await expect(page.getByRole('button',{name:'Tìm chuyến bay',exact:true})).toBeDisabled()
+  mock.recoverLookup()
+  await page.getByRole('button',{name:'Kiểm tra lại yêu cầu đặt vé',exact:true}).click()
+  await expect(page.getByTestId('flight-ticket')).toContainText('12F')
+  const requests=mock.calls.filter(c=>c.name==='flight_demo_reserve_seats')
+  expect(requests).toHaveLength(2);expect(requests[1].body).toEqual(requests[0].body)
   mock.assertNoErrors()
 })

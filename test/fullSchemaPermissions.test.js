@@ -1395,6 +1395,36 @@ test('all migrations on one schema: tenants, roles and private data', async (t) 
       assert.ok(!(await rows('select public.tour_directory() as d'))[0].d.some(t=>t.tour_id===tour))
       assert.ok(!(await rows("select public.community_tour_feed(null,null,30,'') as f"))[0].f.some(t=>t.id===tour))
     })
+    await t.test('flight confirmation, checked cancellation and expiry use canonical state and live server time',async()=>{
+      await as('customer')
+      const day=(await rows("select ((now() at time zone 'Asia/Ho_Chi_Minh')::date+298)::text as d"))[0].d
+      const f=(await rows("select public.flight_demo_search('BMV','VKG',$1) as f",[day]))[0].f[0]
+      const reserve=async()=>(await rows("select public.flight_demo_reserve_seats($1,null,array['Demo sync traveller'],'0900000000',$2,$3,array[72],null) as k",[f.id,crypto.randomUUID(),f.price]))[0].k
+      const held=await reserve()
+      assert.ok(held.state_token&&held.server_now)
+      const paid=(await rows('select public.flight_demo_confirm($1) as k',[held.id]))[0].k
+      assert.equal((await rows('select public.flight_demo_confirm($1) as k',[held.id]))[0].k.paid_at,paid.paid_at,'confirm retry does not pay again')
+      await assert.rejects(db.query('select public.flight_demo_cancel_checked($1,$2)',[held.id,held.state_token]),/flight-booking-changed/)
+      assert.equal((await rows('select public.flight_demo_ticket($1) as k',[held.id]))[0].k.status,'confirmed')
+      const cancelled=(await rows('select public.flight_demo_cancel_checked($1,$2) as k',[held.id,paid.state_token]))[0].k
+      assert.equal(cancelled.payment_status,'refunded');assert.equal(cancelled.refund_amount,held.total_price)
+      assert.equal((await rows('select public.flight_demo_cancel_checked($1,$2) as k',[held.id,paid.state_token]))[0].k.cancelled_at,cancelled.cancelled_at,'cancel retry keeps original refund')
+      assert.equal((await rows('select public.flight_demo_confirm($1) as k',[held.id]))[0].k.status,'cancelled','a delayed confirm returns cancellation instead of reviving payment')
+      await as('stranger');await denied('select public.flight_demo_cancel_checked($1,$2)',[held.id,paid.state_token])
+      await as('customer')
+      await db.exec('begin')
+      try{
+        const expiring=await reserve()
+        await db.exec('reset role')
+        await rows("update public.flight_demo_bookings set hold_until=clock_timestamp()+interval '20 milliseconds' where id=$1",[expiring.id])
+        await db.exec('set role authenticated')
+        await new Promise(resolve=>setTimeout(resolve,50))
+        const expired=(await rows('select public.flight_demo_confirm($1) as k',[expiring.id]))[0].k
+        assert.equal(expired.status,'expired','clock expiry is enforced inside an older transaction')
+        assert.equal(expired.payment_status,'unpaid')
+        assert.deepEqual((await rows('select public.flight_demo_seatmap($1) as m',[f.id]))[0].m.taken,[])
+      }finally{await db.exec('rollback')}
+    })
     await t.test('selected Demo flight seats stay atomic, ordered per passenger and private on retries',async()=>{
       await as(null)
       const day=(await rows("select ((now() at time zone 'Asia/Ho_Chi_Minh')::date+300)::text as d"))[0].d

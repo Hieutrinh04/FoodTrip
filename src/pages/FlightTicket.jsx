@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext.jsx'
 import { useLanguage } from '../i18n/LanguageContext.jsx'
 import { useBusResource } from '../hooks/useBusResource.js'
-import { airportName, cancelDemoFlight, confirmDemoFlight, flightDate, flightError, flightMoney, flightTime, getDemoFlightTicket } from '../lib/flights.js'
+import { airportName, cancelDemoFlightChecked, confirmDemoFlight, flightDate, flightError, flightMoney, flightServerNow, flightTime, getDemoFlightTicket, stampFlightRead } from '../lib/flights.js'
 import FlightDemoNotice from '../components/booking/FlightDemoNotice.jsx'
 import Spinner from '../components/ui/Spinner.jsx'
 
@@ -15,19 +15,22 @@ export default function FlightTicket() {
 }
 function Ticket({ id }) {
   const { lang } = useLanguage(), t = (vi, en) => lang === 'vi' ? vi : en
-  const fetchTicket = useCallback(() => getDemoFlightTicket(id), [id])
+  const fetchTicket = useCallback(async() => stampFlightRead(await getDemoFlightTicket(id)), [id])
   const [poll, setPoll] = useState(4000)
   const { data: ticket, error, refresh, commit } = useBusResource(fetchTicket, poll)
   const [busy, setBusy] = useState(false), [failure, setFailure] = useState(null), [cancelOpen, setCancelOpen] = useState(false)
+  const [cancelToken,setCancelToken]=useState(null)
   const [now, setNow] = useState(Date.now()), locked = useRef(false)
   useEffect(() => { setPoll(ticket?.status === 'held' ? 4000 : ticket?.status === 'confirmed' ? 10000 : 0) }, [ticket?.status])
-  useEffect(() => { if (ticket?.status !== 'held') return; const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer) }, [ticket?.status])
-  const left = ticket?.hold_until ? Math.max(0, Math.floor((Date.parse(ticket.hold_until) - now) / 1000)) : 0
+  useEffect(() => { if (!['held','confirmed'].includes(ticket?.status)) return; const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer) }, [ticket?.status])
+  const serverNow=flightServerNow(ticket,now)
+  const left = ticket?.hold_until ? Math.max(0, Math.floor((Date.parse(ticket.hold_until) - serverNow) / 1000)) : 0
+  useEffect(()=>{if(cancelOpen&&ticket?.state_token!==cancelToken){setCancelOpen(false);setFailure(flightError(new Error('flight-booking-changed'),lang))}},[cancelOpen,ticket?.state_token,cancelToken,lang])
   useEffect(() => { if (ticket?.status === 'held' && left === 0) refresh() }, [left, ticket?.status, refresh])
   async function act(action) {
     if (locked.current) return
     locked.current = true; setBusy(true); setFailure(null)
-    try { commit(await action(id)); setCancelOpen(false) }
+    try { commit(stampFlightRead(await action(id))); setCancelOpen(false) }
     catch (err) { setFailure(flightError(err, lang)); refresh() }
     finally { locked.current = false; setBusy(false) }
   }
@@ -56,14 +59,14 @@ function Ticket({ id }) {
         <h2 className="text-xl font-bold">{t('Thanh toán Demo', 'Demo payment')}</h2>
         <p role="status" className="mt-2 text-sm">{t('Còn giữ chỗ', 'Hold remaining')} {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</p>
         <p className="mt-2 text-sm text-ink-muted">{t('Bấm xác nhận để thử luồng xuất vé Demo. Không quét QR hoặc chuyển khoản.', 'Confirm to try the Demo ticket flow. No QR or bank transfer is required.')}</p>
-        <button type="button" disabled={busy || left === 0} onClick={() => act(confirmDemoFlight)} className={`${button} mt-4 bg-chili text-chili-ink`}>{t('Xác nhận thanh toán Demo', 'Confirm Demo payment')}</button>
+        <button type="button" disabled={busy || !!error || left === 0} onClick={() => act(confirmDemoFlight)} className={`${button} mt-4 bg-chili text-chili-ink`}>{t('Xác nhận thanh toán Demo', 'Confirm Demo payment')}</button>
       </section>}
       {failure && <p role="alert" className="mt-4 text-chili">{failure}</p>}
-      {['held', 'confirmed'].includes(ticket.status) && new Date(ticket.legs[0].departs_at) > new Date(now) && <div className="mt-5">
-        {!cancelOpen ? <button type="button" disabled={busy} onClick={() => setCancelOpen(true)} className={button}>{t('Huỷ vé Demo', 'Cancel Demo ticket')}</button> : <section className="rounded-xl border border-line p-4">
+      {['held', 'confirmed'].includes(ticket.status) && new Date(ticket.legs[0].departs_at) > new Date(serverNow) && <div className="mt-5">
+        {!cancelOpen ? <button type="button" disabled={busy||!!error} onClick={() => {setCancelToken(ticket.state_token);setCancelOpen(true)}} className={button}>{t('Huỷ vé Demo', 'Cancel Demo ticket')}</button> : <section className="rounded-xl border border-line p-4">
           <h2 className="font-bold">{t('Huỷ toàn bộ vé Demo này?', 'Cancel this entire Demo booking?')}</h2>
           <p className="mt-2 text-sm">{ticket.payment_status === 'paid' ? t(`Hoàn tự động ${flightMoney(ticket.total_price)} Demo; mở lại ghế cho cả hành trình.`, `Automatically refund ${flightMoney(ticket.total_price)} in Demo funds and release all itinerary seats.`) : t('Vé chưa thanh toán; huỷ miễn phí và mở lại ghế.', 'This unpaid Demo booking can be cancelled for free.')}</p>
-          <div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={busy} onClick={() => act(cancelDemoFlight)} className={button}>{t('Xác nhận huỷ Demo', 'Confirm Demo cancellation')}</button><button type="button" disabled={busy} onClick={() => setCancelOpen(false)} className={button}>{t('Giữ vé', 'Keep ticket')}</button></div>
+          <div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={busy||!!error} onClick={() => act(()=>cancelDemoFlightChecked(id,cancelToken))} className={button}>{t('Xác nhận huỷ Demo', 'Confirm Demo cancellation')}</button><button type="button" disabled={busy} onClick={() => setCancelOpen(false)} className={button}>{t('Giữ vé', 'Keep ticket')}</button></div>
         </section>}
       </div>}
       {['expired', 'cancelled'].includes(ticket.status) && <Link to="/tickets?type=flight" className={`${button} mt-5 inline-block`}>{t('Tìm chuyến Demo khác', 'Find another Demo flight')}</Link>}
