@@ -47,7 +47,7 @@ test('Back/Forward restores search fields with the submitted URL and preserves u
   await page.goForward({waitUntil:'domcontentloaded'})
   await expect(page.getByRole('combobox',{name:'Điểm đi',exact:true})).toHaveValue('da-nang')
   await page.getByLabel('Số khách',{exact:true}).fill('5')
-  await expect(page.getByRole('link',{name:'Xem nhà xe khác trên 12Go'})).toHaveAttribute('href',/people=2$/)
+  await expect(page).toHaveURL(/people=2$/)
 })
 
 test('bus history errors remain visible and retry restores tickets',async({page})=>{

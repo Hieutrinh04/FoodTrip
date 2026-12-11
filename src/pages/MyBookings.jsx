@@ -10,6 +10,7 @@ import Spinner from '../components/ui/Spinner.jsx'
 import AuthModal from '../components/auth/AuthModal.jsx'
 import MyTourReservations from '../components/booking/MyTourReservations.jsx'
 import MyBusTickets from '../components/booking/MyBusTickets.jsx'
+import MyFlightTickets from '../components/booking/MyFlightTickets.jsx'
 import BookingRefund from '../components/booking/BookingRefund.jsx'
 import ReviewForm from '../components/reviews/ReviewForm.jsx'
 import { myReviews, stayReviewable } from '../lib/reviews.js'
@@ -19,7 +20,7 @@ import { fadeUp, staggerContainer } from '../motion/variants.js'
 
 const C = {
   vi: {
-    eyebrow: 'Đặt chỗ của tôi', title: 'Phòng và tour bạn đã đặt.',
+    eyebrow: 'Đặt chỗ của tôi', title: 'Phòng, tour và vé của bạn.',
     loginTitle: 'Đăng nhập để xem đặt phòng',
     loginHint: 'Lịch sử đặt phòng của bạn sẽ xuất hiện ở đây.',
     loginCta: 'Đăng nhập',
@@ -38,7 +39,7 @@ const C = {
     nights: (n) => (n === 1 ? '1 đêm' : `${n} đêm`),
   },
   en: {
-    eyebrow: 'My bookings', title: 'Rooms and tours you’ve booked.',
+    eyebrow: 'My bookings', title: 'Your rooms, tours and tickets.',
     loginTitle: 'Log in to see your bookings',
     loginHint: 'Your booking history will show up here.',
     loginCta: 'Log in',
@@ -245,6 +246,7 @@ function BookingsForAccount() {
 
       {user && <MyTourReservations lang={lang} reviews={reviews} onReviewed={() => setReviewTick((n) => n + 1)} />}
       {user && <MyBusTickets lang={lang} />}
+      {user && <MyFlightTickets />}
 
       {authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}
     </div>

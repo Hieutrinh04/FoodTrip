@@ -39,6 +39,8 @@ const Admin = lazy(() => import('./pages/Admin.jsx'))
 const BookingPayment = lazy(() => import('./pages/BookingPayment.jsx'))
 const TourPayment = lazy(() => import('./pages/TourPayment.jsx'))
 const BusSearch = lazy(() => import('./pages/BusSearch.jsx'))
+const Flights = lazy(() => import('./pages/Flights.jsx'))
+const FlightTicket = lazy(() => import('./pages/FlightTicket.jsx'))
 const BusTrip = lazy(() => import('./pages/BusTrip.jsx'))
 const BusTicket = lazy(() => import('./pages/BusTicket.jsx'))
 const BusPartner = lazy(() => import('./pages/BusPartner.jsx'))
@@ -108,6 +110,8 @@ function App() {
                 <Route path="/pay/:bookingId" element={<RequireAccess><BookingPayment /></RequireAccess>} />
                 <Route path="/pay/tour/:reservationId" element={<RequireAccess><TourPayment /></RequireAccess>} />
                 <Route path="/bus" element={<BusSearch />} />
+                <Route path="/flights" element={<Flights />} />
+                <Route path="/flights/ticket/:ticketId" element={<RequireAccess><FlightTicket /></RequireAccess>} />
                 <Route path="/bus/operators" element={<BusOperators />} />
                 <Route path="/bus/operators/:operatorId" element={<BusOperatorProfile />} />
                 <Route path="/hop-tac/nha-xe" element={<BusPartnership />} />

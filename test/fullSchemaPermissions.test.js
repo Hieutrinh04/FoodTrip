@@ -942,6 +942,55 @@ test('all migrations on one schema: tenants, roles and private data', async (t) 
         await as('customer'); await denied(`select * from public.${table}`)
       }
     })
+    await t.test('native flight Demo: round trips, private passenger data, holds, simulated payment and full refund', async () => {
+      await db.exec('reset role')
+      const paymentsBefore = (await rows('select count(*)::int as n from public.payment_transactions'))[0].n
+      await as(null)
+      const date = (await rows("select ((now() at time zone 'Asia/Ho_Chi_Minh')::date+3)::text as d"))[0].d
+      const backDate = (await rows("select ((now() at time zone 'Asia/Ho_Chi_Minh')::date+5)::text as d"))[0].d
+      const search = async (from, to, day) => (await rows('select public.flight_demo_search($1,$2,$3::date) as f', [from, to, day]))[0].f
+      const outbound = (await search('SGN', 'DAD', date))[0]
+      const inbound = (await search('DAD', 'SGN', backDate))[0]
+      assert.ok(outbound.is_demo && outbound.seats_left === 72)
+      await assert.rejects(search('SGN','SGN',date), /invalid-airports/)
+      const reserve = async (key, back = inbound.id, total = (outbound.price + inbound.price)*2) => (await rows('select public.flight_demo_reserve($1,$2,$3::text[],$4,$5,$6) as k', [outbound.id,back,['Demo An','Demo Binh'],'0900000000',key,total]))[0].k
+      await assert.rejects(reserve(crypto.randomUUID()), /permission denied|login-required/)
+      await as('customer')
+      await assert.rejects(reserve(crypto.randomUUID(), inbound.id, 1), /price-changed/)
+      const key = crypto.randomUUID(), held = await reserve(key)
+      assert.equal((await reserve(key)).id, held.id)
+      assert.deepEqual([held.status,held.payment_status,held.legs.length,held.legs[0].seats], ['held','unpaid',2,['1A','1B']])
+      assert.equal((await search('SGN','DAD',date))[0].seats_left,70)
+      assert.equal((await search('DAD','SGN',backDate))[0].seats_left,70)
+      assert.ok(!JSON.stringify(await search('SGN','DAD',date)).includes('Demo An'))
+      await as('stranger')
+      for (const fn of ['flight_demo_ticket','flight_demo_confirm','flight_demo_cancel']) await denied(`select public.${fn}($1)`,[held.id])
+      assert.deepEqual((await rows('select public.flight_demo_my_tickets() as k'))[0].k,[])
+      await as('customer')
+      const paid = (await rows('select public.flight_demo_confirm($1) as k',[held.id]))[0].k
+      assert.deepEqual([paid.status,paid.payment_status],['confirmed','paid'])
+      assert.equal((await rows('select public.flight_demo_confirm($1) as k',[held.id]))[0].k.id,held.id)
+      const refund = (await rows('select public.flight_demo_cancel($1) as k',[held.id]))[0].k
+      assert.deepEqual([refund.status,refund.payment_status,refund.refund_amount],['cancelled','refunded',held.total_price])
+      assert.equal((await rows('select public.flight_demo_cancel($1) as k',[held.id]))[0].k.refund_amount,held.total_price)
+      assert.equal((await search('SGN','DAD',date))[0].seats_left,72)
+      assert.equal((await search('DAD','SGN',backDate))[0].seats_left,72)
+      assert.equal((await reserve(key)).status,'cancelled','retrying a cancelled request must not hold seats again')
+      const expiring = await reserve(crypto.randomUUID(),null,outbound.price*2)
+      await db.exec('reset role')
+      await db.query("update public.flight_demo_bookings set hold_until=now()-interval '1 minute' where id=$1",[expiring.id])
+      await as('customer')
+      assert.equal((await rows('select public.flight_demo_confirm($1) as k',[expiring.id]))[0].k.status,'expired')
+      assert.equal((await search('SGN','DAD',date))[0].seats_left,72)
+      for (const table of ['flight_demo_bookings','flight_demo_departures','flight_demo_seats']) await denied(`select * from public.${table}`)
+      // Capacity is checked atomically by the server, never trusted from a card.
+      for (let i=0;i<8;i++) await rows('select public.flight_demo_reserve($1,null,$2::text[],$3,$4,$5)', [outbound.id,Array(9).fill('Demo traveller'),'0900000000',crypto.randomUUID(),outbound.price*9])
+      assert.equal((await search('SGN','DAD',date))[0].seats_left,0)
+      await assert.rejects(reserve(crypto.randomUUID(),null,outbound.price*2),/seat-taken/)
+      await db.exec('reset role')
+      assert.equal((await rows('select count(*)::int as n from public.payment_transactions'))[0].n,paymentsBefore,'Demo flight payments never enter the bank ledger')
+    })
+
     await t.test('admin payment attention counts bus exceptions and excludes simulated transfers', async () => {
       await as('admin')
       const before = (await rows('select public.admin_overview() as d'))[0].d.payments_attention

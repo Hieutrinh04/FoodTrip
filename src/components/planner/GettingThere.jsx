@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AirplaneTilt, ArrowSquareOut, Bus, Info } from '@phosphor-icons/react'
-import BusTicketDialog from './BusTicketDialog.jsx'
 import { SimulationBadge } from '../bus/BusSimulationNotice.jsx'
 import { ORIGINS, planGettingThere } from '../../lib/gettingThere.js'
 import { busMoney, busTime, searchBusTrips } from '../../lib/bus.js'
@@ -17,17 +16,17 @@ const C = {
     flight: 'Vé máy bay',
     flightRoute: (a, b) => `${a.iata} ${a.name.vi} → ${b.iata} ${b.name.vi}`,
     onward: (km) => `Sân bay cách điểm đến khoảng ${km} km, cần đi tiếp bằng xe.`,
-    ground: 'Xe khách, tàu hoả, phà',
+    ground: 'Xe khách FoodTrip',
     groundNote: 'Lượt đi ngày khởi hành',
     nearbyStop: (name, km) => `Vé tới ${name}, cách điểm đến khoảng ${km} km.`,
     returnTrip: 'Chuyến về',
     roundTrip: (d, b) => (b && b !== d ? `Khứ hồi ${fmt(d)} – ${fmt(b)}` : `Ngày ${fmt(d)}`),
     suggested: 'Gợi ý',
-    search: 'Tìm vé máy bay',
+    search: 'Tìm chuyến bay Demo',
     findBus: 'Tìm vé xe trên FoodTrip',
     partner: (n, price, time) => `${n} chuyến của nhà xe đối tác FoodTrip, từ ${price}, sớm nhất ${time}. Chọn ghế và giữ chỗ ngay trên FoodTrip.`,
-    pickSeat: 'Chọn ghế trên FoodTrip', otherOperators: 'Nhà xe khác (12Go)',
-    note: 'Vé máy bay và vé 12Go: bạn so giá, đặt và thanh toán trên trang đối tác, đổi trả theo điều kiện của hãng. Vé của nhà xe đối tác FoodTrip được giữ chỗ và hoàn tiền theo chính sách hiển thị trên vé.',
+    pickSeat: 'Chọn ghế trên FoodTrip',
+    note: 'Xe khách: chọn ghế và thanh toán ngay trên FoodTrip theo chính sách của nhà xe. Máy bay Demo: thử tìm chuyến, giữ chỗ, thanh toán và huỷ hoàn ngay trên FoodTrip; không xuất vé bay thật hoặc thu tiền.',
   },
   en: {
     title: (from, to) => `From ${from} to ${to}`,
@@ -39,17 +38,17 @@ const C = {
     flight: 'Flights',
     flightRoute: (a, b) => `${a.iata} ${a.name.en} → ${b.iata} ${b.name.en}`,
     onward: (km) => `The airport is about ${km} km from the destination; continue by road.`,
-    ground: 'Bus, train, ferry',
+    ground: 'FoodTrip buses',
     groundNote: 'Outbound on your start date',
     nearbyStop: (name, km) => `Tickets to ${name}, about ${km} km from the destination.`,
     returnTrip: 'Return trip',
     roundTrip: (d, b) => (b && b !== d ? `Round trip ${fmt(d)} – ${fmt(b)}` : `On ${fmt(d)}`),
     suggested: 'Suggested',
-    search: 'Find flights',
+    search: 'Find Demo flights',
     findBus: 'Find buses on FoodTrip',
     partner: (n, price, time) => `${n} departures by FoodTrip partner operators, from ${price}, earliest ${time}. Pick a seat and book here on FoodTrip.`,
-    pickSeat: 'Pick a seat on FoodTrip', otherOperators: 'Other operators (12Go)',
-    note: 'Flights and 12Go tickets are booked and paid on the partner site; changes and refunds follow the carrier’s rules. Tickets from FoodTrip partner operators are held and refunded as their ticket shows.',
+    pickSeat: 'Pick a seat on FoodTrip',
+    note: 'Buses: choose seats and pay on FoodTrip under operator policies. Demo flights: search, hold, pay and cancel on FoodTrip with no real airline ticket or charge.',
   },
 }
 
@@ -62,7 +61,6 @@ const linkClass = 'inline-flex items-center gap-1.5 rounded-full px-4 py-2 font-
 /** Tickets to the destination and back, as prefilled searches on partner sites. */
 export default function GettingThere({ originId, onOriginChange, cityId, cityName, location, startDate, duration, people, lang }) {
   const c = C[lang] ?? C.vi
-  const [busDirection, setBusDirection] = useState(null) // null | 'out' | 'back'
   const plan = planGettingThere({ originId, destination: { cityId, name: cityName, location }, startDate, duration, people, lang })
   const groundLeg = plan?.options.find((o) => o.kind === 'ground')
   const groundKey = groundLeg ? `${groundLeg.fromStop.slug}|${groundLeg.toStop.slug}|${plan.depart}` : null
@@ -89,6 +87,7 @@ export default function GettingThere({ originId, onOriginChange, cityId, cityNam
           <h3 className="font-bold">{c.ask(cityName)}</h3>
           <p className="mt-0.5 text-sm text-ink-muted">{originId ? c.noRoute : c.askHint}</p>
           <Link to="/bus" target="_blank" rel="noopener noreferrer" className={`${linkClass} mt-3 bg-chili text-chili-ink`}>{c.findBus} <ArrowSquareOut size={14} /></Link>
+          <Link to="/flights" target="_blank" rel="noopener noreferrer" className={`${linkClass} ml-2 mt-3 border border-line-strong`}>{c.search}</Link>
         </div>
         {picker}
       </section>
@@ -96,7 +95,7 @@ export default function GettingThere({ originId, onOriginChange, cityId, cityNam
   }
   const flight = plan.options.find((o) => o.kind === 'flight')
   const ground = plan.options.find((o) => o.kind === 'ground')
-  const external = { target: '_blank', rel: 'noopener noreferrer sponsored' }
+  const flightPath = flight ? '/flights?' + new URLSearchParams({ from: flight.from.iata, to: flight.to.iata, date: plan.depart, ...(plan.back !== plan.depart ? { back: plan.back } : {}), people: String(Math.min(9, people || 1)) }) : '/flights'
 
   return (
     <section className="no-print mx-auto mb-8 max-w-[820px] rounded-2xl border border-line-strong bg-surface p-4 shadow-soft sm:p-5" data-testid="getting-there">
@@ -118,9 +117,9 @@ export default function GettingThere({ originId, onOriginChange, cityId, cityNam
             <p className="mt-1.5 text-sm">{c.flightRoute(flight.from, flight.to)}</p>
             <p className="text-sm text-ink-muted">{c.roundTrip(plan.depart, plan.back)}</p>
             {flight.to.onwardKm > 40 && <p className="mt-1 text-sm text-ink-muted">{c.onward(flight.to.onwardKm)}</p>}
-            <a href={flight.url} {...external} className={`${linkClass} mt-3 bg-chili text-chili-ink`}>
+            <Link to={flightPath} target="_blank" rel="noopener noreferrer" className={`${linkClass} mt-3 bg-chili text-chili-ink`}>
               {c.search} <ArrowSquareOut size={14} />
-            </a>
+            </Link>
           </article>
         )}
         {ground && (
@@ -139,21 +138,11 @@ export default function GettingThere({ originId, onOriginChange, cityId, cityNam
               <Link to={`/bus?from=${ground.fromStop.slug}&to=${ground.toStop.slug}&date=${plan.depart}&people=${Math.min(10, people || 1)}`} target="_blank" rel="noopener noreferrer" className={`${linkClass} bg-chili text-chili-ink`}>
                 {partnerTrips.length ? c.pickSeat : c.findBus} <ArrowSquareOut size={14} />
               </Link>
-              <button type="button" onClick={() => setBusDirection('out')} className={`${linkClass} border-[1.5px] border-line-strong hover:border-chili`}>
-                {c.otherOperators}
-              </button>
-              {ground.returnUrl && (
-                <button type="button" onClick={() => setBusDirection('back')} className={`${linkClass} border-[1.5px] border-line-strong hover:border-chili`}>
-                  {c.returnTrip} {fmt(plan.back)}
-                </button>
-              )}
+              {ground.returnUrl && <Link to={`/bus?from=${ground.toStop.slug}&to=${ground.fromStop.slug}&date=${plan.back}&people=${Math.min(10, people || 1)}`} target="_blank" rel="noopener noreferrer" className={`${linkClass} border border-line-strong`}>{c.returnTrip} {fmt(plan.back)}</Link>}
             </div>
           </article>
         )}
       </div>
-      {busDirection && ground && (
-        <BusTicketDialog ground={ground} depart={plan.depart} back={plan.back} people={people} initialDirection={busDirection} lang={lang} onClose={() => setBusDirection(null)} />
-      )}
       <p className="mt-3 flex items-start gap-2 text-xs text-ink-muted"><Info size={14} className="mt-0.5 shrink-0" /> {c.note}</p>
     </section>
   )

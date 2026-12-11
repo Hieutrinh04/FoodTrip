@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ArrowRight, ArrowSquareOut, ArrowsLeftRight, Bus, Clock, MagnifyingGlass, MapPin, Warning } from '@phosphor-icons/react'
-import { GROUND_STOPS, groundSearchUrl, openBesideUs } from '../lib/gettingThere.js'
+import { ArrowRight, ArrowsLeftRight, Bus, Clock, MagnifyingGlass, MapPin, Warning } from '@phosphor-icons/react'
+import { GROUND_STOPS } from '../lib/gettingThere.js'
 import { busDate, busDuration, busError, busMoney, busRoutePairs, busTime, searchBusTrips } from '../lib/bus.js'
 import { VEHICLE_KINDS } from '../lib/busLayout.js'
 import Spinner from '../components/ui/Spinner.jsx'
+import TransportTabs from '../components/booking/TransportTabs.jsx'
 import EmptyState from '../components/ui/EmptyState.jsx'
 import BusSimulationNotice, { SimulationBadge } from '../components/bus/BusSimulationNotice.jsx'
 import { usePageMeta } from '../hooks/usePageMeta.js'
@@ -16,24 +17,22 @@ const C = {
     sub: 'Vé của các nhà xe đối tác FoodTrip: xem sơ đồ ghế, giữ chỗ, trả qua QR hoặc trả nhà xe khi lên xe.',
     from: 'Điểm đi', to: 'Điểm đến', date: 'Ngày đi', people: 'Số khách', swap: 'Đổi chiều', search: 'Tìm chuyến',
     pick: 'Chọn điểm', results: (n) => `${n} chuyến`, none: 'Chưa có nhà xe đối tác chạy tuyến này ngày này',
-    noneBody: 'Bạn có thể xem các nhà xe khác trên 12Go, hoặc chọn ngày khác.', other: 'Xem nhà xe khác trên 12Go',
+    noneBody: 'Chọn ngày khác hoặc tuyến khác để tìm chuyến của nhà xe FoodTrip.',
     seatsLeft: (n) => (n ? `Còn ${n} ghế` : 'Hết ghế'), choose: 'Chọn ghế', soldOut: 'Hết vé',
     popular: 'Tuyến đang mở bán', fromPrice: (p) => `từ ${p}`, pickup: 'Đón', dropoff: 'Trả',
     payOnline: 'Trả QR', payDirect: 'Trả nhà xe', error: 'Chưa tải được danh sách chuyến.', retry: 'Thử lại',
-    fallback: 'Bạn có thể thử lại hoặc tìm chuyến trên 12Go. Việc đặt vé và thanh toán sẽ thực hiện trên trang đối tác.',
-    groupLimit: '12Go hỗ trợ tối đa 9 khách mỗi lượt tìm. Với nhóm 10 người, hãy liên hệ nhà xe để xác nhận đủ chỗ.',
+    fallback: 'Các lựa chọn tìm kiếm vẫn được giữ. Hãy thử tải lại danh sách chuyến.',
   },
   en: {
     eyebrow: 'Bus tickets', title: 'Book a bus and pick your seat on FoodTrip',
     sub: 'Tickets from FoodTrip partner operators: see the seat map, hold seats, pay by QR or to the operator on boarding.',
     from: 'From', to: 'To', date: 'Date', people: 'Passengers', swap: 'Swap', search: 'Search',
     pick: 'Choose a stop', results: (n) => `${n} departures`, none: 'No partner operator runs this route on this day yet',
-    noneBody: 'You can look at other operators on 12Go, or try another day.', other: 'Other operators on 12Go',
+    noneBody: 'Choose another day or route to find FoodTrip partner departures.',
     seatsLeft: (n) => (n ? `${n} seats left` : 'Sold out'), choose: 'Pick seats', soldOut: 'Sold out',
     popular: 'Routes on sale', fromPrice: (p) => `from ${p}`, pickup: 'Pick-up', dropoff: 'Drop-off',
     payOnline: 'QR', payDirect: 'Pay operator', error: 'Could not load departures.', retry: 'Retry',
-    fallback: 'Retry or search on 12Go. Booking and payment take place on the partner website.',
-    groupLimit: '12Go supports up to 9 passengers per search. For a group of 10, contact the operator to confirm availability.',
+    fallback: 'Your search is preserved. Retry loading departures.',
   },
 }
 
@@ -98,19 +97,10 @@ function SearchForQuery({ params, setParams }) {
     setParams({ from: form.from, to: form.to, date: form.date, people: String(form.people), ...(query.operator ? { operator: query.operator } : {}) })
   }
   const nameOf = (slug) => STOPS.find((s) => s.slug === slug)?.name ?? slug
-  const otherUrl = query.from && query.to ? groundSearchUrl({ from: query.from, to: query.to, date: query.date, people: query.people, lang }) : null
-  const partnerLink = otherUrl && (
-    <div>
-      <a href={otherUrl} target="_blank" rel="noopener noreferrer sponsored" onClick={(e) => { if (openBesideUs(otherUrl)) e.preventDefault() }}
-        className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-line-strong px-5 py-2.5 font-utility text-sm font-semibold hover:border-chili">
-        {c.other} <ArrowSquareOut size={14} />
-      </a>
-      {query.people > 9 && <p className="mt-3 max-w-[50ch] text-sm text-ink-muted">{c.groupLimit}</p>}
-    </div>
-  )
 
   return (
     <div className="stagger-in mx-auto max-w-[980px] px-5 py-10 md:px-8 md:py-14">
+      <TransportTabs lang={lang} />
       <span className="eyebrow eyebrow-tick">{c.eyebrow}</span>
       <h1 className="mt-3 text-3xl font-bold leading-[1.15] md:text-4xl">{c.title}</h1>
       <p className="mt-2 max-w-[60ch] text-ink-muted">{c.sub}</p>
@@ -149,11 +139,10 @@ function SearchForQuery({ params, setParams }) {
         {state.status === 'error' && <EmptyState icon={Warning} title={c.error} body={`${busError(state.error, lang)} ${c.fallback}`} action={
           <div className="flex flex-wrap items-start justify-center gap-3">
             <button type="button" onClick={() => setAttempt((n) => n + 1)} className="rounded-full bg-chili px-5 py-2.5 font-utility text-sm font-semibold text-chili-ink">{c.retry}</button>
-            {partnerLink}
           </div>
         } />}
         {state.status === 'ready' && state.trips.length === 0 && (
-          <EmptyState icon={Bus} title={c.none} body={c.noneBody} action={partnerLink} />
+          <EmptyState icon={Bus} title={c.none} body={c.noneBody}  />
         )}
         {state.status === 'ready' && state.trips.length > 0 && (
           <>

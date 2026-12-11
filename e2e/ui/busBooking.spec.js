@@ -65,25 +65,26 @@ async function setup(page, { role = 'customer', fail = false, empty = false, con
   return { ...mock, calls, bankRequests, get callsBeforeReserve() { return callsBeforeReserve }, recover: () => { broken = false }, pay: () => { booking = { ...booking, status: 'confirmed', payment_status: 'paid' } } }
 }
 
-test('API lỗi: giữ đúng tham số 12Go, có thể thử lại mà không mất lượt tìm', async ({ page }) => {
+test('API lỗi: thử lại trong FoodTrip và giữ nguyên lượt tìm', async ({ page }) => {
   const mock = await setup(page, { fail: true })
   await page.goto(search)
-  const partner = page.getByRole('link', { name: 'Xem nhà xe khác trên 12Go' })
-  await expect(partner).toHaveAttribute('href', `https://12go.asia/vi/travel/hanoi/sapa?date=${date}&people=2`)
-  // Editing a draft must not change the fallback for the submitted search.
+  await expect(page.getByRole('heading', { name: 'Chưa tải được danh sách chuyến.', exact: true })).toBeVisible()
+  await expect(page.locator('a[href*="12go"]')).toHaveCount(0)
+  // Editing a draft must not change the submitted search.
   await page.getByLabel('Số khách').fill('5')
-  await expect(partner).toHaveAttribute('href', /people=2$/)
+  await expect(page).toHaveURL(/people=2$/)
   mock.recover()
   await page.getByRole('button', { name: 'Thử lại', exact: true }).click()
   await expect(page.getByRole('link', { name: 'Chọn ghế', exact: true })).toHaveAttribute('href', `/bus/trip/${tripId}?people=2`)
   mock.assertNoErrors()
 })
 
-test('không có chuyến: nhóm 10 khách được thông báo giới hạn tìm trên 12Go', async ({ page }) => {
+test('không có chuyến: giữ nhóm 10 khách trong FoodTrip, không chuyển trang ngoài', async ({ page }) => {
   await setup(page, { empty: true })
   await page.goto(search.replace('people=2', 'people=10'))
-  await expect(page.getByRole('link', { name: 'Xem nhà xe khác trên 12Go' })).toHaveAttribute('href', /people=9$/)
-  await expect(page.getByText('12Go hỗ trợ tối đa 9 khách', { exact: false })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Chưa có nhà xe đối tác chạy tuyến này ngày này', exact: true })).toBeVisible()
+  await expect(page.getByLabel('Số khách', { exact: true })).toHaveValue('10')
+  await expect(page.locator('a[href*="12go"]')).toHaveCount(0)
 })
 
 async function chooseSeats(page, method, simulated = false) {
