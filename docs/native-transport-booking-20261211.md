@@ -40,4 +40,6 @@ File credentials bị loại khỏi Git. Script chỉ dùng tài khoản Demo, k
 
 Cập nhật giao diện theo yêu cầu dùng chung một phiên: `/tickets?type=bus` và `/tickets?type=flight` là cùng trung tâm đặt vé, chuyển loại bằng tab trong cùng cửa sổ. Các liên kết từ lịch trình, lịch sử và footer không mở tab mới. Mỗi loại nhớ bản nháp tuyến; ngày đi và số khách được mang sang loại còn lại. Chỉ các trường tìm kiếm công khai được giữ trong sessionStorage của tab, không lưu tên hành khách, điện thoại, vé hoặc token. Đường dẫn `/bus` và `/flights` cũ tiếp tục hoạt động để không làm hỏng liên kết đã có.
 
+Màn hình tìm xe khách đã dùng cùng bố cục với máy bay: chiều rộng, kiểu nhãn/ô nhập, nút tìm dưới form, thẻ chuyến và cột thông tin bên phải (xếp dưới trên điện thoại). Có sắp xếp theo giờ, giá, thời gian chạy và lọc loại xe. Tổng giá tham khảo chỉ tính từ chuyến đang hiển thị còn đủ ghế cho số khách của lượt tìm đã gửi; nhập nháp chưa bấm tìm không đổi giá/kết quả. Luồng chọn ghế và thanh toán hiện có được giữ nguyên.
+
 Đây là luồng máy bay Demo hoàn chỉnh trong ứng dụng. Chưa có nguồn tồn chỗ hãng thật, PNR hãng, vé điện tử thật hoặc quyền xuất vé. Cổng thanh toán thật của xe khách không được áp dụng cho máy bay Demo. Frontend đã kiểm tra qua preview local; chưa xác minh hosting công khai.
