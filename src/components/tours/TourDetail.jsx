@@ -96,7 +96,7 @@ export default function TourDetail({ tour, lang, people = 1, fits = () => true, 
       </button>
     ) : (
       <button type="button" disabled={!bookable.length} onClick={() => onChoose(bookable[0])} className="w-full rounded-full bg-chili px-5 py-3 font-utility text-sm font-bold text-chili-ink shadow-soft transition-shadow hover:shadow-lifted disabled:opacity-50">
-        {bookable.length ? c.choose : c.notEnough}
+        {bookable.length ? c.choose : departures.length===0 ? c.noDepartures : c.notEnough}
       </button>
     )
   )

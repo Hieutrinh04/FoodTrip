@@ -106,6 +106,7 @@ export function tourForItinerary(row) {
 
 /** "2 ngày 1 đêm", "4 giờ" — how long a departure lasts, as a tour page says it. */
 export function tourDurationLabel(row, lang = 'vi') {
+  if (!row?.starts_at || !row?.ends_at) return ''
   const hours = (Date.parse(row.ends_at) - Date.parse(row.starts_at)) / HOUR
   const days = Math.round((Date.parse(`${vnDate(row.ends_at)}T00:00:00Z`) - Date.parse(`${vnDate(row.starts_at)}T00:00:00Z`)) / (24 * HOUR))
   if (days === 0) {

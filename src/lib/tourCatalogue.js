@@ -1,5 +1,5 @@
 import { tourRpc } from './tours.js'
-import { groupTours } from './tourSearch.js'
+import { mergeTourCatalogue } from './tourSearch.js'
 
 // The tour catalogue, grouped by tour, fetched once per page load and shared by
 // every place that lists tours (Explore search, home page, city pages).
@@ -8,8 +8,8 @@ let pending = null
 
 export function loadTourCatalogue() {
   if (catalogue) return Promise.resolve(catalogue)
-  pending ??= tourRpc('tour_catalog')
-    .then((rows) => { catalogue = groupTours(rows); return catalogue })
+  pending ??= Promise.all([tourRpc('tour_catalog'),tourRpc('tour_directory')])
+    .then(([rows,directory]) => { catalogue = mergeTourCatalogue(rows,directory); return catalogue })
     .finally(() => { pending = null })
   return pending
 }

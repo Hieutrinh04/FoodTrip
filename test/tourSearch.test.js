@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { CITIES } from '../src/data/destinations.js'
-import { groupTours, searchTours } from '../src/lib/tourSearch.js'
+import { groupTours, searchTours, mergeTourCatalogue } from '../src/lib/tourSearch.js'
 
 const dep = (tour, day, extra = {}) => ({
   id: `${tour.tour_id}-${day}`, starts_at: `2026-12-${String(day).padStart(2, '0')}T00:00:00Z`,
@@ -61,4 +61,17 @@ test('featured tours: a city shows its own tours; the home page shows one per ci
   assert.equal(new Set(home.slice(0, 5).map((id) => tours.find((t) => t.tour_id === id).destination)).size, 5, 'five different destinations first')
   // Multi-day tours lead a city when nothing is rated: Hạ Long (2 days) before the old-quarter food tour.
   assert.deepEqual(featuredTours(tours, { cityId: 'hanoi', cities: CITIES }).map((t) => t.tour_id), ['hl', 'oq'])
+})
+
+test('published programmes stay searchable without future departures or invented fares',()=>{
+  const directory=[{...mekong,has_departures:false},{...saigon,has_departures:true}]
+  const merged=mergeTourCatalogue([dep(saigon,20)],directory)
+  const waiting=merged.find(t=>t.tour_id==='mt')
+  assert.equal(waiting.departures,0)
+  assert.equal(waiting.fromPrice,null)
+  assert.equal(waiting.bookable,false)
+  assert.ok(!waiting.next.starts_at)
+  assert.deepEqual(searchTours(merged,{query:'miền tây',cities:CITIES}).map(t=>t.tour_id),['mt'])
+  assert.equal(merged.filter(t=>t.tour_id==='sg').length,1)
+  assert.ok(merged.find(t=>t.tour_id==='sg').fromPrice>0)
 })

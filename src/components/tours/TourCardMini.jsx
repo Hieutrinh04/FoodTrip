@@ -25,12 +25,12 @@ export default function TourCardMini({ tour, lang, className = 'w-[240px] shrink
       </div>
       <div className={`flex flex-1 flex-col ${large ? 'p-4' : 'p-2.5'}`}>
         <div className={`line-clamp-2 font-bold leading-snug group-hover:text-chili ${large ? 'text-md' : 'text-sm'}`}>{tour.title}</div>
-        <div className={`mt-1 truncate text-ink-faint ${large ? 'text-xs' : 'text-2xs'}`}>{tour.destination} · {tourDurationLabel(tour.next, lang)} · {tour.operator_name}</div>
+        <div className={`mt-1 truncate text-ink-faint ${large ? 'text-xs' : 'text-2xs'}`}>{[tour.destination,tourDurationLabel(tour.next,lang),tour.operator_name].filter(Boolean).join(' · ')}</div>
         <div className={`mt-auto flex items-center justify-between gap-2 pt-2 ${large ? 'text-sm' : 'text-xs'}`}>
-          <span className="font-bold tabular text-chili">{t('Từ', 'From')} {tourMoney(tour.fromPrice)}</span>
+          <span className="font-bold tabular text-chili">{tour.fromPrice!=null ? `${t('Từ','From')} ${tourMoney(tour.fromPrice)}` : t('Xem chương trình','View programme')}</span>
           {tour.rating != null && <span className="inline-flex items-center gap-0.5 text-ink-muted"><Star size={11} weight="fill" className="text-chili" />{Number(tour.rating).toFixed(1)}</span>}
         </div>
-        <div className={`mt-0.5 text-ink-faint ${large ? 'text-xs' : 'text-2xs'}`}>{t(`${tour.departures} lịch khởi hành`, `${tour.departures} departures`)}</div>
+        <div className={`mt-0.5 text-ink-faint ${large ? 'text-xs' : 'text-2xs'}`}>{tour.departures>0 ? t(`${tour.departures} lịch khởi hành`, `${tour.departures} departures`) : t('Đang chờ lịch khởi hành mới','New departure dates pending')}</div>
       </div>
     </Link>
   )

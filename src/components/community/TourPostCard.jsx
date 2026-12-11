@@ -40,10 +40,11 @@ export default function TourPostCard({ entry }) {
     <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
       {tour.from_price != null && <span className="font-bold text-chili tabular">{t('Từ', 'From')} {tourMoney(tour.from_price)}{t('/người', '/person')}</span>}
       {next && <span className="inline-flex items-center gap-1 text-ink-muted"><CalendarBlank size={14} />{t('Chuyến gần nhất', 'Next departure')} {new Date(next.starts_at).toLocaleDateString(t('vi-VN', 'en-GB'), { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit' })}{tour.departures > 1 ? t(` · ${tour.departures} lịch`, ` · ${tour.departures} dates`) : ''}</span>}
+      {!next && <span className="text-ink-muted">{t('Đang chờ lịch khởi hành mới','New departure dates pending')}</span>}
       {lodging.length > 0 && <span className="text-ink-muted">{lodging.map((o) => o.name).join(' / ')}</span>}
     </div>
     <footer className="community-post-actions">
-      <Link to={path} className="community-text-button font-semibold text-chili"><Compass size={19} />{t('Xem tour & giữ chỗ', 'View tour & reserve')}</Link>
+      <Link to={path} className="community-text-button font-semibold text-chili"><Compass size={19} />{next ? t('Xem tour & giữ chỗ','View tour & reserve') : t('Xem chương trình tour','View tour programme')}</Link>
       <button type="button" className="community-text-button" onClick={share}><ShareNetwork size={19} />{t('Chia sẻ liên kết', 'Share link')}</button>
     </footer>
     {shareLink && <label className="community-share-link">{t('Link trang tour', 'Tour page link')}<input readOnly value={shareLink} onFocus={(event) => event.target.select()} /></label>}

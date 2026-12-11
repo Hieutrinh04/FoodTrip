@@ -42,6 +42,12 @@ export function groupTours(rows) {
   return [...byTour.values()]
 }
 
+/** Keep published content visible without inventing bookable departures or prices. */
+export function mergeTourCatalogue(rows, directory) {
+  const tours=groupTours(rows), known=new Set(tours.map(t=>t.tour_id))
+  return [...tours,...(directory??[]).filter(t=>!known.has(t.tour_id)).map(t=>({...t,fromPrice:null,departures:0,next:t,bookable:false}))]
+}
+
 function haystack(tour, cities) {
   // The destination field names the city; the title may name the start too
   // ("Hà Nội – Sa Pa"), so it is only a fallback.
@@ -101,7 +107,7 @@ export function featuredTours(tours, { cityId = null, cities = [], limit = 8 } =
   const cityOf = (tour) => cities.find((c) => inDestination({ destination: tour.destination, title: '' }, destinationNames(c, c.id)))?.id
     ?? cities.find((c) => inDestination(tour, destinationNames(c, c.id)))?.id ?? null
   const days = (tour) => Math.round((Date.parse(tour.next.ends_at) - Date.parse(tour.next.starts_at)) / 86400000)
-  const rank = (a, b) => (Number(b.rating ?? 0) - Number(a.rating ?? 0))
+  const rank = (a, b) => (Number(b.departures>0)-Number(a.departures>0)) || (Number(b.rating ?? 0) - Number(a.rating ?? 0))
     || (Number(days(b) >= 1) - Number(days(a) >= 1))
     || (b.departures - a.departures)
     || (Date.parse(a.next.starts_at) - Date.parse(b.next.starts_at))

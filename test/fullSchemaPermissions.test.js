@@ -1237,6 +1237,23 @@ test('all migrations on one schema: tenants, roles and private data', async (t) 
       await assert.rejects(db.query('select public.bus_operator_profile($1)', [op]), /operator-unavailable/)
       assert.ok(!(await rows('select public.bus_operator_directory() as o'))[0].o.some((o) => o.id===op))
     })
+    await t.test('published tour programmes remain public after all departures expire, hidden tours stay private',async()=>{
+      await db.exec('reset role')
+      const [{id:tour}]=await rows('select id from public.tours where operator_id=$1 and published limit 1',[operator])
+      await rows("update public.tour_departures set status='closed' where tour_id=$1",[tour])
+      await as(null)
+      const directory=(await rows('select public.tour_directory() as d'))[0].d
+      assert.equal(directory.find(t=>t.tour_id===tour).has_departures,false)
+      assert.ok(!(await rows('select public.tour_catalog() as d'))[0].d.some(t=>t.tour_id===tour),'no fake bookable departure')
+      assert.ok((await rows("select public.community_tour_feed(null,null,30,'') as f"))[0].f.some(t=>t.id===tour && t.next_departure===null && t.from_price===null))
+      assert.ok((await rows('select public.tour_detail($1) as d',[tour]))[0].d)
+      assert.ok(!JSON.stringify(directory).includes('applicant_id'))
+      await db.exec('reset role')
+      await rows('update public.tours set published=false where id=$1',[tour])
+      await as(null)
+      assert.ok(!(await rows('select public.tour_directory() as d'))[0].d.some(t=>t.tour_id===tour))
+      assert.ok(!(await rows("select public.community_tour_feed(null,null,30,'') as f"))[0].f.some(t=>t.id===tour))
+    })
   } finally {
     await db.close()
   }
