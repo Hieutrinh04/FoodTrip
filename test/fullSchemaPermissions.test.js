@@ -942,6 +942,17 @@ test('all migrations on one schema: tenants, roles and private data', async (t) 
         await as('customer'); await denied(`select * from public.${table}`)
       }
     })
+    await t.test('admin payment attention counts bus exceptions and excludes simulated transfers', async () => {
+      await as('admin')
+      const before = (await rows('select public.admin_overview() as d'))[0].d.payments_attention
+      await db.exec('reset role')
+      await db.exec("insert into public.payment_transactions(id,provider,amount,outcome,raw) values (99101,'sepay',10000,'seats-gone','{}'),(99102,'sepay',10000,'pay-operator','{}'),(-99103,'sepay-mock',10000,'underpaid','{}')")
+      await as('admin')
+      assert.equal((await rows('select public.admin_overview() as d'))[0].d.payments_attention, before + 2)
+      await db.exec('reset role')
+      await db.exec('delete from public.payment_transactions where id in (99101,99102,-99103)')
+    })
+
     await t.test('FoodTrip simulated fleet: persistent seats and tickets, isolated payments and repeatable inventory', async () => {
       await db.exec('reset role')
       const fleet = await rows('select id from public.bus_operators where is_simulated order by simulation_key')
