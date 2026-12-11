@@ -25,7 +25,7 @@ test('tickets are visible before generation and selecting an origin reveals both
   await expect(card.getByRole('link', { name: 'Tìm vé xe trên FoodTrip', exact: true })).toHaveAttribute('href', '/tickets?type=bus')
   await card.getByRole('combobox', { name: 'Đi từ', exact: true }).selectOption('hcmc')
   const bus = card.getByRole('link', { name: 'Tìm vé xe trên FoodTrip', exact: true })
-  await expect(bus).toHaveAttribute('href', '/tickets?type=bus&from=ho-chi-minh-city&to=hanoi&date=2027-02-09&people=3')
+  await expect(bus).toHaveAttribute('href', '/tickets?type=bus&from=ho-chi-minh-city&to=hanoi&date=2027-02-09&back=2027-02-11&people=3')
   await expect(bus).not.toHaveAttribute('target', '_blank')
   const flight = card.getByRole('link', { name: 'Tìm chuyến bay Demo', exact: true })
   await expect(flight).toHaveAttribute('href', '/tickets?type=flight&from=SGN&to=HAN&date=2027-02-09&back=2027-02-11&people=3')

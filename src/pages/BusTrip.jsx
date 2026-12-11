@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, Bus, Clock, MapPin, QrCode, Storefront, Warning 
 import SeatMap from '../components/bus/SeatMap.jsx'
 import BusSimulationNotice from '../components/bus/BusSimulationNotice.jsx'
 import { useBusResource } from '../hooks/useBusResource.js'
+import { busJourneyParams, busJourneySearch, readBusJourney } from '../lib/busJourney.js'
 import Spinner from '../components/ui/Spinner.jsx'
 import EmptyState from '../components/ui/EmptyState.jsx'
 import { useToast } from '../components/ui/Toast.jsx'
@@ -71,6 +72,7 @@ function TripForAccount({ tripId }) {
   useEffect(() => { if (user?.user_metadata?.full_name && !form.name) setForm((f) => ({ ...f, name: user.user_metadata.full_name })) }, [user, form.name])
   // A fresh key whenever what is being reserved changes; the same one on a retry.
   const requestKey = useMemo(() => crypto.randomUUID(), [tripId, seats.join(','), method]) // eslint-disable-line react-hooks/exhaustive-deps
+  const journey = trip ? readBusJourney(params, trip) : null
 
   function toggle(code) {
     if (!seats.includes(code) && seats.length >= 10) { toast.info({ vi: C.vi.maxSeats, en: C.en.maxSeats }); return }
@@ -86,7 +88,8 @@ function TripForAccount({ tripId }) {
     setBusy(true)
     try {
       const ticket = await reserveBusSeats({ trip: trip.id, seats, name: form.name.trim(), phone: form.phone.trim(), method, key: requestKey, total: trip.price * seats.length })
-      navigate(`/bus/ticket/${ticket.id}`)
+      const context = journey ? new URLSearchParams({ ...Object.fromEntries(new URLSearchParams(busJourneyParams(journey, journey.direction))), ...(params.get('operator') === trip.operator.id ? { operator: trip.operator.id } : {}) }).toString() : ''
+      navigate(`/bus/ticket/${ticket.id}${context ? `?${context}` : ''}`)
     } catch (error) {
       toast.error({ vi: busError(error, 'vi'), en: busError(error, 'en') })
       if (/seat-taken|price-changed|trip-unavailable/.test(error?.message ?? '')) load()
@@ -104,9 +107,10 @@ function TripForAccount({ tripId }) {
   const operatorFilter = params.get('operator') === trip.operator.id ? `&operator=${encodeURIComponent(trip.operator.id)}` : ''
   return (
     <div className="stagger-in mx-auto max-w-[1080px] px-5 py-10 md:px-8 md:py-14">
-      <Link to={`/bus?from=${r.from_stop}&to=${r.to_stop}&date=${new Date(trip.departs_at).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })}&people=${wanted}${operatorFilter}`}
+      <Link to={journey ? busJourneySearch(journey, wanted, params.get('operator') === trip.operator.id ? trip.operator.id : null) : `/bus?from=${r.from_stop}&to=${r.to_stop}&date=${new Date(trip.departs_at).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })}&people=${wanted}${operatorFilter}`}
         className="mb-6 flex w-fit items-center gap-2 font-utility text-md font-semibold text-ink-muted hover:text-chili"><ArrowLeft size={16} /> {c.back}</Link>
       <span className="eyebrow eyebrow-tick">{trip.operator.name}</span>
+      {journey && <p className="mt-3 rounded-xl border border-line bg-surface p-3 text-sm">{lang === 'vi' ? `Đang chọn ghế ${journey.direction === 'out' ? 'lượt đi' : 'lượt về'}. Khứ hồi gồm hai vé được đặt, thanh toán và huỷ riêng theo từng lượt.` : `Choosing ${journey.direction === 'out' ? 'outbound' : 'return'} seats. Each leg has its own ticket, payment and cancellation.`}</p>}
       {error && <div role="alert" className="mt-4 rounded-xl border border-lantern/40 bg-lantern/10 p-3 text-sm"><p>{lang === 'vi' ? 'Chưa cập nhật được sơ đồ ghế. Hãy thử lại trước khi giữ ghế.' : 'Could not refresh the seats. Retry before reserving.'}</p><button type="button" onClick={load} className="mt-2 text-chili underline">{lang === 'vi' ? 'Thử lại' : 'Retry'}</button></div>}
       {trip.operator.is_simulated && <BusSimulationNotice lang={lang} />}
       <h1 className="mt-3 flex flex-wrap items-center gap-3 text-3xl font-bold leading-[1.15] md:text-4xl">{r.from_name} <ArrowRight size={24} /> {r.to_name}</h1>

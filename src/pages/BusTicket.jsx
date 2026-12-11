@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { busJourneySearch, readBusJourney } from '../lib/busJourney.js'
 import { ArrowLeft, ArrowRight, CheckCircle, Clock, MapPin, QrCode, SpinnerGap, Ticket, Warning, XCircle } from '@phosphor-icons/react'
 import CopyRow from '../components/booking/CopyRow.jsx'
 import Spinner from '../components/ui/Spinner.jsx'
@@ -53,6 +54,7 @@ export default function BusTicket() {
 }
 
 function TicketForAccount({ ticketId }) {
+  const [params] = useSearchParams()
   const { lang } = useLanguage()
   const c = C[lang]
   const [pollMs, setPollMs] = useState(4000)
@@ -65,6 +67,8 @@ function TicketForAccount({ ticketId }) {
   if (error && !ticket) return <div className="mx-auto max-w-[700px] px-5 py-16"><EmptyState icon={Warning} title={c.loadError} body={busError(error, lang)} action={retry} /></div>
   if (!ticket) return <div className="py-16"><Spinner label="…" /></div>
   const trip = ticket.trip, r = trip.route
+  const journey = readBusJourney(params, trip)
+  const journeyOperator = params.get('operator') === trip.operator.id ? trip.operator.id : null
   const simulated = Boolean(ticket.is_simulated)
   const status = TICKET_STATUS[ticket.status]?.[lang] ?? ticket.status
   const tone = ['confirmed', 'boarded'].includes(ticket.status) ? 'bg-herb/15 text-herb' : ticket.status === 'held' ? 'bg-lantern/15 text-lantern' : 'bg-line text-ink-muted'
@@ -104,6 +108,15 @@ function TicketForAccount({ ticketId }) {
           {ticket.status === 'expired' && <p className="flex items-center gap-1.5"><XCircle size={16} /> {c.expired} <Link to={`/bus/trip/${trip.id}`} className="font-semibold text-chili underline">{c.rebook}</Link></p>}
         </div>
       </article>
+
+      {journey && <section className="mt-5 rounded-2xl border border-line bg-surface p-5">
+        <h2 className="font-bold">{lang === 'vi' ? `Vé ${journey.direction === 'out' ? 'lượt đi' : 'lượt về'} trong hành trình khứ hồi` : `${journey.direction === 'out' ? 'Outbound' : 'Return'} ticket for your round trip`}</h2>
+        <p className="mt-2 text-sm text-ink-muted">{lang === 'vi' ? 'Vé này chỉ giữ ghế cho một lượt. Lượt còn lại được đặt, thanh toán và huỷ riêng theo chính sách của nhà xe.' : 'This ticket holds seats for one leg only. Book, pay and cancel the other leg separately under its operator policy.'}</p>
+        <div className="mt-3 flex flex-wrap gap-3">
+          {['held', 'confirmed'].includes(ticket.status) && <Link to={busJourneySearch(journey, ticket.seats.length, journeyOperator, true)} className="inline-flex min-h-11 items-center rounded-full bg-chili px-5 py-2.5 text-sm font-semibold text-chili-ink">{lang === 'vi' ? `Tìm chuyến ${journey.direction === 'out' ? 'về' : 'đi'}` : `Find ${journey.direction === 'out' ? 'return' : 'outbound'} departures`}</Link>}
+          <Link to={busJourneySearch(journey, ticket.seats.length, journeyOperator)} className="inline-flex min-h-11 items-center text-sm font-semibold text-chili underline">{lang === 'vi' ? 'Xem lại cả hai lượt' : 'View both legs'}</Link>
+        </div>
+      </section>}
 
       {ticket.status === 'held' && (simulated
         ? <SimulatedPayment ticket={ticket} c={c} lang={lang} onConfirmed={setTicket} onExpired={load} />

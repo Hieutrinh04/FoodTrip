@@ -42,4 +42,8 @@ Cập nhật giao diện theo yêu cầu dùng chung một phiên: `/tickets?typ
 
 Màn hình tìm xe khách đã dùng cùng bố cục với máy bay: chiều rộng, kiểu nhãn/ô nhập, nút tìm dưới form, thẻ chuyến và cột thông tin bên phải (xếp dưới trên điện thoại). Có sắp xếp theo giờ, giá, thời gian chạy và lọc loại xe. Tổng giá tham khảo chỉ tính từ chuyến đang hiển thị còn đủ ghế cho số khách của lượt tìm đã gửi; nhập nháp chưa bấm tìm không đổi giá/kết quả. Luồng chọn ghế và thanh toán hiện có được giữ nguyên.
 
+Xe khách đã có Một chiều/Khứ hồi và ngày về. Tìm khứ hồi gọi tìm kiếm hai chiều với ngày tương ứng, hiển thị kết quả/lỗi riêng từng lượt, dùng chung sắp xếp và lọc. Tổng tham khảo hai lượt chỉ hiện khi cả hai chiều có chuyến còn đủ chỗ. Bước chọn ghế giữ ngữ cảnh tuyến/ngày của khứ hồi; trang vé cho tìm lượt còn lại hoặc quay lại cả hai danh sách. Ngữ cảnh được kiểm tra khớp tuyến và ngày của chuyến thực tế, không nhận URL điều hướng tuỳ ý.
+
+Khứ hồi xe khách gồm hai vé độc lập, không phải một đơn thanh toán gộp: mỗi lượt giữ ghế, thanh toán QR/trực tiếp, huỷ và hoàn theo nhà xe riêng. Không tự đặt/thu tiền/huỷ lượt thứ hai. Người dùng cần chọn giờ về sau khi lượt đi đến nơi. Lựa chọn này được ghi rõ ở màn hình tìm, chọn ghế và trang vé; không thay đổi nghiệp vụ tiền ở máy chủ.
+
 Đây là luồng máy bay Demo hoàn chỉnh trong ứng dụng. Chưa có nguồn tồn chỗ hãng thật, PNR hãng, vé điện tử thật hoặc quyền xuất vé. Cổng thanh toán thật của xe khách không được áp dụng cho máy bay Demo. Frontend đã kiểm tra qua preview local; chưa xác minh hosting công khai.

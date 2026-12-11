@@ -135,7 +135,7 @@ export default function GettingThere({ originId, onOriginChange, cityId, cityNam
             )}
             {partnerTrips.some((t) => t.operator.is_simulated) && <div className="mt-2"><SimulationBadge lang={lang} /><p className="mt-1 text-sm text-ink-muted">{lang === 'vi' ? 'Có chuyến giả lập FoodTrip để thử đặt vé, không vận chuyển khách hoặc thu tiền thật.' : 'FoodTrip simulation departures are available for test bookings, with no passenger transport or real payment.'}</p></div>}
             <div className="mt-3 flex flex-wrap gap-2">
-              <Link to={`/tickets?type=bus&from=${ground.fromStop.slug}&to=${ground.toStop.slug}&date=${plan.depart}&people=${Math.min(10, people || 1)}`} className={`${linkClass} bg-chili text-chili-ink`}>
+              <Link to={`/tickets?type=bus&from=${ground.fromStop.slug}&to=${ground.toStop.slug}&date=${plan.depart}${plan.back && plan.back !== plan.depart ? `&back=${plan.back}` : ''}&people=${Math.min(10, people || 1)}`} className={`${linkClass} bg-chili text-chili-ink`}>
                 {partnerTrips.length ? c.pickSeat : c.findBus} <ArrowRight size={14} />
               </Link>
               {ground.returnUrl && <Link to={`/tickets?type=bus&from=${ground.toStop.slug}&to=${ground.fromStop.slug}&date=${plan.back}&people=${Math.min(10, people || 1)}`} className={`${linkClass} border border-line-strong`}>{c.returnTrip} {fmt(plan.back)}</Link>}

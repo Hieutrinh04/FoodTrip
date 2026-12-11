@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, ArrowsLeftRight, Bus, Clock, MagnifyingGlass, MapPin, Warning } from '@phosphor-icons/react'
 import { useTicketSearchParams } from '../hooks/useTicketSearchParams.js'
+import { busJourneyParams } from '../lib/busJourney.js'
 import { GROUND_STOPS } from '../lib/gettingThere.js'
 import { busDate, busDuration, busError, busMoney, busRoutePairs, busTime, searchBusTrips } from '../lib/bus.js'
 import { VEHICLE_KINDS } from '../lib/busLayout.js'
@@ -28,6 +29,9 @@ const C = {
     summary: 'Thông tin tìm vé', perPerson: '/khách', group: 'Hành khách', estimate: 'Tổng tham khảo từ',
     estimateNote: 'Giá cho cả nhóm theo chuyến rẻ nhất còn đủ chỗ đang hiển thị. Chọn chuyến và ghế để xem số tiền chính xác.',
     guide: 'Đặt vé ngay trên FoodTrip', steps: ['Chọn chuyến phù hợp', 'Chọn ghế và nhập hành khách', 'Giữ vé, thanh toán và nhận vé'],
+    oneWay: 'Một chiều', roundTrip: 'Khứ hồi', backDate: 'Ngày về', outbound: 'Lượt đi', inbound: 'Lượt về',
+    roundPolicy: 'Khứ hồi gồm hai vé riêng: chọn ghế, thanh toán và huỷ theo chính sách của từng lượt. Hãy chọn giờ về sau khi chuyến đi đến nơi.',
+    roundEstimate: 'Tổng tham khảo hai lượt từ', roundEstimateNote: 'Cộng giá rẻ nhất còn đủ chỗ ở mỗi lượt cho cả nhóm, chưa giữ ghế. Giờ đi/về cần phù hợp; mỗi lượt được đặt và thanh toán riêng.',
     idle: 'Chọn điểm đi, điểm đến và ngày đi để xem chuyến của các nhà xe FoodTrip.',
   },
   en: {
@@ -45,6 +49,9 @@ const C = {
     summary: 'Search details', perPerson: '/passenger', group: 'Passengers', estimate: 'Estimated party total from',
     estimateNote: 'Based on the lowest displayed fare with enough seats for your party. Choose a departure and seats for the exact total.',
     guide: 'Book on FoodTrip', steps: ['Choose a departure', 'Pick seats and enter passengers', 'Hold, pay and receive your ticket'],
+    oneWay: 'One way', roundTrip: 'Round trip', backDate: 'Return date', outbound: 'Outbound', inbound: 'Return',
+    roundPolicy: 'A round trip consists of two separate tickets, with seats, payment and cancellation handled per departure. Choose a return after your outbound arrival.',
+    roundEstimate: 'Estimated round-trip total from', roundEstimateNote: 'Lowest available fare on each leg for your party; no seats are held. Choose compatible times. Each leg is booked and paid separately.',
     idle: 'Choose your stops and travel date to see FoodTrip partner departures.',
   },
 }
@@ -85,51 +92,62 @@ function SearchForQuery({ params, setParams }) {
   usePageMeta({ title: c.eyebrow })
   const [form, setForm] = useState({
     from: params.get('from') ?? '', to: params.get('to') ?? '',
-    date: params.get('date') ?? todayIso(), people: Math.min(10, Math.max(1, Number(params.get('people')) || 1)),
+    date: params.get('date') ?? todayIso(), back: params.get('back') || '', people: Math.min(10, Math.max(1, Number(params.get('people')) || 1)),
   })
-  const [state, setState] = useState({ status: 'idle', trips: [] })
+  const [roundTrip, setRoundTrip] = useState(!!params.get('back'))
+  const [state, setState] = useState({ status: 'idle', trips: [], returns: [], backStatus: 'idle' })
   const [pairs, setPairs] = useState([])
   const [attempt, setAttempt] = useState(0)
   const [sort, setSort] = useState('time')
   const [kind, setKind] = useState('all')
-  const query = useMemo(() => ({ from: params.get('from'), to: params.get('to'), date: params.get('date'), people: Math.min(10, Math.max(1, Number(params.get('people')) || 1)), operator: params.get('operator') }), [params])
+  const query = useMemo(() => ({ from: params.get('from'), to: params.get('to'), date: params.get('date'), back: params.get('back') || '', people: Math.min(10, Math.max(1, Number(params.get('people')) || 1)), operator: params.get('operator') }), [params])
 
   useEffect(() => { busRoutePairs().then(setPairs).catch(() => setPairs([])) }, [])
   useEffect(() => {
     if (!query.from || !query.to || !query.date) return
     let live = true
-    setState({ status: 'loading', trips: [] })
+    setState({ status: 'loading', trips: [], returns: [], backStatus: query.back ? 'loading' : 'idle' })
+    const filter = trips => query.operator ? trips.filter(t => t.operator.id === query.operator) : trips
     searchBusTrips(query.from, query.to, query.date)
-      .then((trips) => live && setState({ status: 'ready', trips: query.operator ? trips.filter((t) => t.operator.id === query.operator) : trips }))
-      .catch((error) => live && setState({ status: 'error', trips: [], error }))
+      .then(trips => { if (live) setState(s => ({ ...s, status: 'ready', trips: filter(trips) })) })
+      .catch(error => { if (live) setState(s => ({ ...s, status: 'error', error })) })
+    if (query.back) searchBusTrips(query.to, query.from, query.back)
+      .then(trips => { if (live) setState(s => ({ ...s, backStatus: 'ready', returns: filter(trips) })) })
+      .catch(backError => { if (live) setState(s => ({ ...s, backStatus: 'error', backError })) })
     return () => { live = false }
   }, [query, attempt])
 
   function submit(event) {
     event?.preventDefault()
-    if (!form.from || !form.to || form.from === form.to) return
+    if (!form.from || !form.to || form.from === form.to || (roundTrip && (!form.back || form.back < form.date))) return
     setAttempt((n) => n + 1)
-    setParams({ from: form.from, to: form.to, date: form.date, people: String(form.people), ...(query.operator ? { operator: query.operator } : {}) })
+    setParams({ from: form.from, to: form.to, date: form.date, ...(roundTrip ? { back: form.back } : {}), people: String(form.people), ...(query.operator ? { operator: query.operator } : {}) })
   }
   const nameOf = (slug) => STOPS.find((s) => s.slug === slug)?.name ?? slug
-  const visibleTrips = useMemo(() => state.trips.filter(trip => kind === 'all' || trip.vehicle.kind === kind).sort((a, b) => {
+  const filtered = trips => trips.filter(trip => kind === 'all' || trip.vehicle.kind === kind).sort((a, b) => {
     const byTime = Date.parse(a.departs_at) - Date.parse(b.departs_at)
     return sort === 'price' ? a.price - b.price || byTime : sort === 'duration' ? a.route.duration_minutes - b.route.duration_minutes || byTime : byTime
-  }), [state.trips, sort, kind])
-  const availableTrips = visibleTrips.filter(trip => trip.seats_left >= query.people)
-  const lowestFare = availableTrips.length ? Math.min(...availableTrips.map(trip => trip.price)) : null
+  })
+  const visibleTrips = filtered(state.trips), visibleReturns = filtered(state.returns)
+  const fare = trips => { const available = trips.filter(t => t.seats_left >= query.people); return available.length ? Math.min(...available.map(t => t.price)) : null }
+  const outFare = fare(visibleTrips), backFare = fare(visibleReturns)
+  const lowestFare = outFare !== null && (!query.back || backFare !== null) ? outFare + (query.back ? backFare : 0) : null
+  const allTrips = [...state.trips, ...state.returns]
 
   return (
     <div className="mx-auto max-w-[1120px] px-5 py-10 md:px-8">
-      <TransportTabs lang={lang} draft={{ ...form, operator: query.operator }} />
+      <TransportTabs lang={lang} draft={{ ...form, back: roundTrip ? form.back : '', operator: query.operator }} />
       <span className="eyebrow">{c.eyebrow}</span>
       <h1 className="mb-3 mt-3 text-3xl font-bold md:text-4xl">{c.title}</h1>
       <p className="mt-2 max-w-[60ch] text-ink-muted">{c.sub}</p>
       <div className="mt-4 flex flex-wrap gap-4 text-sm font-semibold text-chili"><Link to="/bus/operators" className="underline">{lang === 'vi' ? 'Khám phá các nhà xe' : 'Explore operators'}</Link><Link to="/hop-tac/nha-xe" className="underline">{lang === 'vi' ? 'Nhà xe đăng ký hợp tác' : 'Become a bus partner'}</Link></div>
-      {state.trips.some((trip) => trip.operator.is_simulated) && <BusSimulationNotice lang={lang} />}
+      {allTrips.some((trip) => trip.operator.is_simulated) && <BusSimulationNotice lang={lang} />}
 
       <form onSubmit={submit} className="mt-6 rounded-2xl border border-line bg-surface p-4 shadow-soft sm:p-5" aria-label={lang === 'vi' ? 'Tìm vé xe khách' : 'Bus search'}>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_auto_1fr_150px_100px] lg:items-end">
+        <fieldset className="mb-4 flex flex-wrap gap-5"><legend className="sr-only">{lang === 'vi' ? 'Loại hành trình' : 'Trip type'}</legend>
+          {[false, true].map(value => <label key={String(value)} className="flex min-h-11 items-center gap-2"><input type="radio" name="bus-journey" checked={roundTrip === value} onChange={() => { setRoundTrip(value); if (value && !form.back) setForm({ ...form, back: form.date }) }} />{value ? c.roundTrip : c.oneWay}</label>)}
+        </fieldset>
+        <div className={`grid gap-3 sm:grid-cols-2 ${roundTrip ? 'lg:grid-cols-[1fr_auto_1fr_150px_150px_100px]' : 'lg:grid-cols-[1fr_auto_1fr_150px_100px]'} lg:items-end`}>
         <label className={label}>{c.from}
           <select required value={form.from} onChange={(e) => setForm({ ...form, from: e.target.value })} className={field}>
             <option value="">{c.pick}</option>
@@ -145,8 +163,9 @@ function SearchForQuery({ params, setParams }) {
           </select>
         </label>
         <label className={label}>{c.date}
-          <input type="date" required min={todayIso()} value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} className={field} />
+          <input type="date" required min={todayIso()} value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value, back: form.back && form.back < e.target.value ? e.target.value : form.back })} className={field} />
         </label>
+        {roundTrip && <label className={label}>{c.backDate}<input required type="date" min={form.date} value={form.back} onChange={e => setForm({ ...form, back: e.target.value })} className={field} /></label>}
         <label className={label}>{c.people}
           <input type="number" min={1} max={10} value={form.people} onChange={(e) => setForm({ ...form, people: Math.min(10, Math.max(1, Number(e.target.value) || 1)) })} className={field} />
         </label>
@@ -154,33 +173,24 @@ function SearchForQuery({ params, setParams }) {
         <button type="submit" disabled={!form.from || !form.to || form.from === form.to} className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-full bg-chili px-5 py-2.5 font-utility text-sm font-semibold text-chili-ink disabled:opacity-50">
           <MagnifyingGlass size={18} /> {c.search}
         </button>
+        {roundTrip && <p className="mt-3 text-sm text-ink-muted">{c.roundPolicy}</p>}
       </form>
 
       <div className="mt-7 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
       <section className="min-w-0" aria-live="polite">
         {query.operator && <div className="mb-4 flex flex-wrap items-center gap-3 text-sm"><p>{lang === 'vi' ? 'Đang xem chuyến của nhà xe đã chọn.' : 'Showing departures from the selected operator.'}</p><button type="button" className="text-chili underline" onClick={() => { const next = new URLSearchParams(params); next.delete('operator'); setParams(next) }}>{lang === 'vi' ? 'Xem tất cả nhà xe' : 'Show all operators'}</button></div>}
-        {state.status === 'loading' && <Spinner label="…" />}
-        {state.status === 'error' && <EmptyState icon={Warning} title={c.error} body={`${busError(state.error, lang)} ${c.fallback}`} action={
-          <div className="flex flex-wrap items-start justify-center gap-3">
-            <button type="button" onClick={() => setAttempt((n) => n + 1)} className="rounded-full bg-chili px-5 py-2.5 font-utility text-sm font-semibold text-chili-ink">{c.retry}</button>
-          </div>
-        } />}
-        {state.status === 'ready' && state.trips.length === 0 && (
-          <EmptyState icon={Bus} title={c.none} body={c.noneBody}  />
-        )}
-        {state.status === 'ready' && state.trips.length > 0 && (
-          <>
-            <h2 className="mb-3 font-bold">{nameOf(query.from)} → {nameOf(query.to)} · {busDate(`${query.date}T12:00:00+07:00`, lang)} · {c.results(visibleTrips.length)}</h2>
-            <div className="mb-4 flex flex-wrap gap-3">
-              <label className="text-sm">{c.sort}<select value={sort} onChange={e => setSort(e.target.value)} className="ml-2 min-h-11 rounded-full border border-line-strong bg-surface px-3 py-2"><option value="time">{c.earliest}</option><option value="price">{c.cheapest}</option><option value="duration">{c.fastest}</option></select></label>
-              <label className="text-sm">{c.kind}<select value={kind} onChange={e => setKind(e.target.value)} className="ml-2 min-h-11 rounded-full border border-line-strong bg-surface px-3 py-2"><option value="all">{c.allKinds}</option>{Object.entries(VEHICLE_KINDS).filter(([key]) => state.trips.some(trip => trip.vehicle.kind === key)).map(([key, names]) => <option key={key} value={key}>{names[lang]}</option>)}</select></label>
-            </div>
-            {!visibleTrips.length && <div className="rounded-xl border border-line p-5"><p>{c.noMatch}</p><button type="button" onClick={() => setKind('all')} className="mt-2 text-chili underline">{c.clear}</button></div>}
-            <ul className="grid gap-3" data-testid="bus-results">
-              {visibleTrips.map((trip) => <TripRow key={trip.id} trip={trip} people={query.people} operator={query.operator} c={c} lang={lang} />)}
-            </ul>
-          </>
-        )}
+        {allTrips.length > 0 && <div className="mb-4 flex flex-wrap gap-3">
+          <label className="text-sm">{c.sort}<select value={sort} onChange={e => setSort(e.target.value)} className="ml-2 min-h-11 rounded-full border border-line-strong bg-surface px-3 py-2"><option value="time">{c.earliest}</option><option value="price">{c.cheapest}</option><option value="duration">{c.fastest}</option></select></label>
+          <label className="text-sm">{c.kind}<select value={kind} onChange={e => setKind(e.target.value)} className="ml-2 min-h-11 rounded-full border border-line-strong bg-surface px-3 py-2"><option value="all">{c.allKinds}</option>{Object.entries(VEHICLE_KINDS).filter(([key]) => allTrips.some(trip => trip.vehicle.kind === key)).map(([key, names]) => <option key={key} value={key}>{names[lang]}</option>)}</select></label>
+        </div>}
+        {state.status !== 'idle' && <section aria-label={query.back ? c.outbound : undefined}>
+          {query.from && query.to && query.date && <h2 className="mb-3 font-bold">{query.back ? `${c.outbound} · ` : ''}{nameOf(query.from)} → {nameOf(query.to)} · {busDate(`${query.date}T12:00:00+07:00`, lang)}{state.status === 'ready' ? ` · ${c.results(visibleTrips.length)}` : ''}</h2>}
+          <BusLeg status={state.status} error={state.error} rawTrips={state.trips} trips={visibleTrips} query={query} direction="out" c={c} lang={lang} retry={() => setAttempt(n => n + 1)} clear={() => setKind('all')} />
+        </section>}
+        {query.back && <section className="mt-7" aria-label={c.inbound}>
+          <h2 className="mb-3 font-bold">{c.inbound} · {nameOf(query.to)} → {nameOf(query.from)} · {busDate(`${query.back}T12:00:00+07:00`, lang)}{state.backStatus === 'ready' ? ` · ${c.results(visibleReturns.length)}` : ''}</h2>
+          <BusLeg status={state.backStatus} error={state.backError} rawTrips={state.returns} trips={visibleReturns} query={query} direction="back" c={c} lang={lang} retry={() => setAttempt(n => n + 1)} clear={() => setKind('all')} />
+        </section>}
         {state.status === 'idle' && <p className="mb-4 text-sm text-ink-muted">{c.idle}</p>}
         {state.status === 'idle' && pairs.length > 0 && (
           <>
@@ -188,7 +198,7 @@ function SearchForQuery({ params, setParams }) {
             <div className="flex flex-wrap gap-2">
               {pairs.map((p) => (
                 <button key={`${p.from_stop}-${p.to_stop}`} type="button"
-                  onClick={() => { setForm({ ...form, from: p.from_stop, to: p.to_stop }); setParams({ from: p.from_stop, to: p.to_stop, date: form.date, people: String(form.people) }) }}
+                  onClick={() => { setForm({ ...form, from: p.from_stop, to: p.to_stop }); setParams({ from: p.from_stop, to: p.to_stop, date: form.date, ...(roundTrip ? { back: form.back || form.date } : {}), people: String(form.people) }) }}
                   className="rounded-full border-[1.5px] border-line-strong px-4 py-2 font-utility text-sm hover:border-chili">
                   {p.from_name} → {p.to_name} <span className="text-ink-muted">· {c.fromPrice(busMoney(p.from_price))}</span>
                 </button>
@@ -203,9 +213,10 @@ function SearchForQuery({ params, setParams }) {
           <dt className="text-ink-muted">{c.from}</dt><dd className="text-right font-semibold">{query.from ? nameOf(query.from) : '—'}</dd>
           <dt className="text-ink-muted">{c.to}</dt><dd className="text-right font-semibold">{query.to ? nameOf(query.to) : '—'}</dd>
           <dt className="text-ink-muted">{c.date}</dt><dd className="text-right font-semibold">{query.date ? busDate(`${query.date}T12:00:00+07:00`, lang) : '—'}</dd>
+          {query.back && <><dt className="text-ink-muted">{c.backDate}</dt><dd className="text-right font-semibold">{busDate(`${query.back}T12:00:00+07:00`, lang)}</dd></>}
           <dt className="text-ink-muted">{c.group}</dt><dd className="text-right font-semibold">{query.people}</dd>
         </dl>
-        {state.status === 'ready' && lowestFare !== null && <div className="mt-4 border-t border-line pt-4"><p className="text-sm text-ink-muted">{c.estimate}</p><p className="mt-1 text-2xl font-bold text-chili">{busMoney(lowestFare * query.people)}</p><p className="mt-2 text-xs text-ink-muted">{c.estimateNote}</p></div>}
+        {state.status === 'ready' && (!query.back || state.backStatus === 'ready') && lowestFare !== null && <div className="mt-4 border-t border-line pt-4"><p className="text-sm text-ink-muted">{query.back ? c.roundEstimate : c.estimate}</p><p className="mt-1 text-2xl font-bold text-chili">{busMoney(lowestFare * query.people)}</p><p className="mt-2 text-xs text-ink-muted">{query.back ? c.roundEstimateNote : c.estimateNote}</p></div>}
         <h3 className="mt-5 border-t border-line pt-4 font-semibold">{c.guide}</h3>
         <ol className="mt-3 grid gap-3 text-sm text-ink-muted">{c.steps.map((step, index) => <li key={step} className="flex items-start gap-2"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-chili/10 text-xs font-bold text-chili">{index + 1}</span><span>{step}</span></li>)}</ol>
       </aside>
@@ -214,7 +225,16 @@ function SearchForQuery({ params, setParams }) {
   )
 }
 
-function TripRow({ trip, people, operator, c, lang }) {
+function BusLeg({ status, error, rawTrips, trips, query, direction, c, lang, retry, clear }) {
+  if (status === 'loading') return <Spinner label="…" />
+  if (status === 'error') return <EmptyState icon={Warning} title={c.error} body={`${busError(error, lang)} ${c.fallback}`} action={<button type="button" onClick={retry} className="min-h-11 rounded-full bg-chili px-5 py-2.5 font-semibold text-chili-ink">{c.retry}</button>} />
+  if (status !== 'ready') return null
+  if (!rawTrips.length) return <EmptyState icon={Bus} title={c.none} body={c.noneBody} />
+  if (!trips.length) return <div className="rounded-xl border border-line p-5"><p>{c.noMatch}</p><button type="button" onClick={clear} className="mt-2 text-chili underline">{c.clear}</button></div>
+  return <ul className="grid gap-3" data-testid={direction === 'out' ? 'bus-results' : 'bus-return-results'}>{trips.map(trip => <TripRow key={trip.id} trip={trip} people={query.people} operator={query.operator} journey={query.back ? busJourneyParams(query, direction) : ''} c={c} lang={lang} />)}</ul>
+}
+
+function TripRow({ trip, people, operator, journey, c, lang }) {
   const full = trip.seats_left < people
   return (
     <li className="min-w-0 rounded-2xl border border-line bg-surface p-4 shadow-soft" data-testid="bus-departure">
@@ -247,7 +267,7 @@ function TripRow({ trip, people, operator, c, lang }) {
         </div>
         {full
           ? <span className="rounded-full bg-line px-5 py-2.5 font-utility text-sm font-semibold text-ink-faint">{c.soldOut}</span>
-          : <Link to={`/bus/trip/${trip.id}?people=${people}${operator ? `&operator=${encodeURIComponent(operator)}` : ''}`} className="inline-flex min-h-11 items-center rounded-full bg-chili px-5 py-2.5 font-utility text-sm font-semibold text-chili-ink">{c.choose}</Link>}
+          : <Link to={`/bus/trip/${trip.id}?people=${people}${operator ? `&operator=${encodeURIComponent(operator)}` : ''}${journey ? `&${journey}` : ''}`} className="inline-flex min-h-11 items-center rounded-full bg-chili px-5 py-2.5 font-utility text-sm font-semibold text-chili-ink">{c.choose}</Link>}
       </div>
     </li>
   )

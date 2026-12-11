@@ -15,7 +15,7 @@ export function transportLink(type, sourceType, source = {}) {
   let saved = memory[type]
   try { saved = JSON.parse(sessionStorage.getItem(`foodtrip-transport-${type}`)) || saved } catch { /* Use this tab's in-memory draft. */ }
   const convert = type === 'flight' ? stopAirports : airportStops
-  const mapped = sourceType === type ? clean(source) : { from: convert[source.from] || '', to: convert[source.to] || '' }
+  const mapped = sourceType === type ? clean(source) : { from: convert[source.from] || '', to: convert[source.to] || '', ...(source.back != null ? { back: source.back } : {}) }
   const next = { ...mapped, ...clean(saved), ...clean({ date: source.date, people: Math.min(type === 'flight' ? 9 : 10, Math.max(1, Number(source.people) || 1)) }) }
   if (next.back && next.date && next.back < next.date) next.back = next.date
   if (!next.from || !next.to || next.from === next.to) { delete next.from; delete next.to }
