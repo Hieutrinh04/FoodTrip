@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readdir, readFile } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
 import { TOUR_TEMPLATES } from '../src/data/tourTemplates.js'
-import { GROUND_STOPS } from '../src/lib/gettingThere.js'
+import { AIRPORTS, GROUND_STOPS } from '../src/lib/gettingThere.js'
 import { createToursFromTemplates } from '../src/lib/tours.js'
 
 // Every migration, replayed in order on a real in-memory PostgreSQL. Only what
@@ -1394,6 +1394,34 @@ test('all migrations on one schema: tenants, roles and private data', async (t) 
       await as(null)
       assert.ok(!(await rows('select public.tour_directory() as d'))[0].d.some(t=>t.tour_id===tour))
       assert.ok(!(await rows("select public.community_tour_feed(null,null,30,'') as f"))[0].f.some(t=>t.id===tour))
+    })
+    await t.test('all listed Demo airport pairs have stable inventory through 365 days',async()=>{
+      await db.exec('reset role')
+      assert.deepEqual((await rows('select iata from private.flight_demo_airports order by iata')).map(a=>a.iata),AIRPORTS.map(a=>a.iata).sort())
+      const [{n}]=await rows("select count(*)::int as n from private.flight_demo_airports a cross join private.flight_demo_airports b where a.iata<>b.iata and jsonb_array_length(public.flight_demo_search(a.iata,b.iata,(now() at time zone 'Asia/Ho_Chi_Minh')::date+360))=4")
+      assert.equal(n,AIRPORTS.length*(AIRPORTS.length-1),'all 462 directed airport pairs have flights')
+      const date=(await rows("select ((now() at time zone 'Asia/Ho_Chi_Minh')::date+365)::text as d"))[0].d
+      const search=async(from='SGN',to='HPH',day=date)=>(await rows('select public.flight_demo_search($1,$2,$3::date) as f',[from,to,day]))[0].f
+      await as(null)
+      const flights=await search();assert.equal(flights.length,4)
+      assert.deepEqual(await search(' sgn ','hph'),flights,'IATA case and whitespace are normalized')
+      await assert.rejects(search('SGN','XXX'),/invalid-airports/)
+      await assert.rejects(search('SGN','SGN'),/invalid-airports/)
+      await assert.rejects(db.query("select public.flight_demo_search('SGN','HPH',(now() at time zone 'Asia/Ho_Chi_Minh')::date+366)"),/invalid-flight-date/)
+      await assert.rejects(db.query("select public.flight_demo_search('SGN','HPH',(now() at time zone 'Asia/Ho_Chi_Minh')::date-1)"),/invalid-flight-date/)
+      await denied('select * from private.flight_demo_airports')
+      await as('customer')
+      const k=(await rows("select public.flight_demo_reserve($1,null,array['Demo coverage traveller'],'0900000000',$2,$3) as k",[flights[0].id,crypto.randomUUID(),flights[0].price]))[0].k
+      const after=await search();assert.equal(after[0].id,flights[0].id);assert.equal(after[0].seats_left,71)
+      assert.equal(after[0].price,flights[0].price)
+      await rows('select public.flight_demo_confirm($1)',[k.id]);await rows('select public.flight_demo_cancel($1)',[k.id])
+      assert.equal((await search())[0].seats_left,72)
+      await db.exec('reset role')
+      const oldDate=(await rows("select ((now() at time zone 'Asia/Ho_Chi_Minh')::date+364)::text as d"))[0].d
+      const [{id:oldId}]=await rows("insert into public.flight_demo_departures(origin,destination,departs_at,arrives_at,price) values('SGN','HPH',($1::date+time '07:30') at time zone 'Asia/Ho_Chi_Minh',($1::date+time '09:10') at time zone 'Asia/Ho_Chi_Minh',1111111) returning id",[oldDate])
+      const preserved=(await search('SGN','HPH',oldDate)).find(f=>f.id===oldId)
+      assert.equal(preserved.price,1111111)
+      assert.equal(Date.parse(preserved.arrives_at)-Date.parse(preserved.departs_at),100*60000,'existing flight times are preserved')
     })
     await t.test('Demo bus coverage serves every listed stop pair, persists seats and respects closed inventory',async()=>{
       await db.exec('reset role')

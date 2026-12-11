@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { AirplaneTilt, ArrowRight, ArrowsLeftRight, MagnifyingGlass } from '@phosphor-icons/react'
 import { useTicketSearchParams } from '../hooks/useTicketSearchParams.js'
 import { AIRPORTS } from '../lib/gettingThere.js'
-import { airportName, flightDate, flightError, flightMoney, flightTime, reserveDemoFlight, searchDemoFlights } from '../lib/flights.js'
+import { airportName, flightDate, flightError, flightMoney, flightTime, lastDemoFlightDate, reserveDemoFlight, searchDemoFlights } from '../lib/flights.js'
 import { useBusResource } from '../hooks/useBusResource.js'
 import { useAuth } from '../auth/AuthContext.jsx'
 import { useLoginPrompt } from '../auth/LoginPromptContext.jsx'
@@ -28,7 +28,7 @@ function FlightSearch({ params, setParams }) {
   const t = (vi, en) => lang === 'vi' ? vi : en
   usePageMeta({ title: t('Đặt vé máy bay Demo trên FoodTrip', 'Book Demo flights on FoodTrip') })
   const navigate = useNavigate(), openLogin = useLoginPrompt()
-  const query = useMemo(() => ({ from: params.get('from') || 'SGN', to: params.get('to') || 'DAD', date: params.get('date') || tomorrow(), back: params.get('back') || '', people: Math.min(9, Math.max(1, Number(params.get('people')) || 1)) }), [params])
+  const query = useMemo(() => ({ from: params.get('from')?.trim().toUpperCase() || 'SGN', to: params.get('to')?.trim().toUpperCase() || 'DAD', date: params.get('date') || tomorrow(), back: params.get('back') || '', people: Math.min(9, Math.max(1, Number(params.get('people')) || 1)) }), [params])
   const [form, setForm] = useState(query)
   const [roundTrip, setRoundTrip] = useState(!!query.back)
   const fetchFlights = useCallback(async () => {
@@ -75,6 +75,7 @@ function FlightSearch({ params, setParams }) {
     <span className="eyebrow">FoodTrip Air Demo</span>
     <h1 className="mb-3 mt-3 text-3xl font-bold md:text-4xl">{t('Tìm chuyến, giữ chỗ ngay trên FoodTrip', 'Find flights and hold seats on FoodTrip')}</h1>
     <FlightDemoNotice lang={lang} />
+    <p className="mt-3 text-sm text-ink-muted">{t(`Chuyến Demo phủ ${AIRPORTS.length} sân bay trong danh sách, đặt trước tối đa 365 ngày. Giá và giờ bay mang tính minh hoạ.`,`Demo flights cover all ${AIRPORTS.length} listed airports, up to 365 days ahead. Fares and schedules are illustrative.`)}</p>
     <form onSubmit={search} className="mt-6 rounded-2xl border border-line bg-surface p-4 shadow-soft sm:p-5">
       <fieldset className="mb-4 flex gap-5"><legend className="sr-only">{t('Loại hành trình', 'Trip type')}</legend>
         {[false, true].map(value => <label key={String(value)} className="flex min-h-11 items-center gap-2"><input type="radio" name="journey" checked={roundTrip === value} onChange={() => { setRoundTrip(value); if (value && !form.back) setForm({ ...form, back: form.date }) }} />{value ? t('Khứ hồi', 'Round trip') : t('Một chiều', 'One way')}</label>)}
@@ -83,8 +84,8 @@ function FlightSearch({ params, setParams }) {
         <label className="min-w-0 text-sm font-semibold">{t('Sân bay đi', 'From airport')}<select className={field} value={form.from} onChange={e => setForm({ ...form, from: e.target.value })}>{AIRPORTS.map(a => <option key={a.iata} value={a.iata}>{a.iata} · {a.name[lang]}</option>)}</select></label>
         <button type="button" aria-label={t('Đổi sân bay', 'Swap airports')} className="mx-auto grid h-11 w-11 place-items-center rounded-full border border-line-strong" onClick={() => setForm({ ...form, from: form.to, to: form.from })}><ArrowsLeftRight size={18} /></button>
         <label className="min-w-0 text-sm font-semibold">{t('Sân bay đến', 'To airport')}<select className={field} value={form.to} onChange={e => setForm({ ...form, to: e.target.value })}>{AIRPORTS.map(a => <option key={a.iata} value={a.iata}>{a.iata} · {a.name[lang]}</option>)}</select></label>
-        <label className="text-sm font-semibold">{t('Ngày đi', 'Departure')}<input required type="date" min={today()} className={field} value={form.date} onChange={e => setForm({ ...form, date: e.target.value, back: form.back && form.back < e.target.value ? e.target.value : form.back })} /></label>
-        {roundTrip && <label className="text-sm font-semibold">{t('Ngày về', 'Return')}<input required type="date" min={form.date} className={field} value={form.back} onChange={e => setForm({ ...form, back: e.target.value })} /></label>}
+        <label className="text-sm font-semibold">{t('Ngày đi', 'Departure')}<input required type="date" min={today()} max={lastDemoFlightDate()} className={field} value={form.date} onChange={e => setForm({ ...form, date: e.target.value, back: form.back && form.back < e.target.value ? e.target.value : form.back })} /></label>
+        {roundTrip && <label className="text-sm font-semibold">{t('Ngày về', 'Return')}<input required type="date" min={form.date} max={lastDemoFlightDate()} className={field} value={form.back} onChange={e => setForm({ ...form, back: e.target.value })} /></label>}
         <label className="text-sm font-semibold">{t('Hành khách', 'Passengers')}<input required type="number" min={1} max={9} className={field} value={form.people} onChange={e => setForm({ ...form, people: Math.min(9, Math.max(1, Number(e.target.value) || 1)) })} /></label>
       </div>
       {form.from === form.to && <p role="alert" className="mt-3 text-sm text-chili">{t('Chọn hai sân bay khác nhau.', 'Choose different airports.')}</p>}
@@ -102,7 +103,7 @@ function FlightSearch({ params, setParams }) {
             {!flights.length && <p className="rounded-xl border border-line p-5">{t('Không có chuyến Demo phù hợp. Hãy đổi ngày hoặc giờ lượt đi.', 'No suitable Demo departures. Change the date or outbound flight.')}</p>}
             <ul className="grid gap-3">{flights.map(f => <li key={f.id} className={`rounded-2xl border bg-surface p-4 shadow-soft ${selected[direction] === f.id ? 'border-chili' : 'border-line'}`}>
               <p className="flex items-center gap-2 text-sm font-semibold"><AirplaneTilt size={18} />FoodTrip Air Demo <span className="ml-auto rounded-full bg-lantern/15 px-2 py-1 text-xs">Demo</span></p>
-              <div className="my-4 flex flex-wrap items-center justify-between gap-3"><div><p className="text-xl font-bold tabular">{flightTime(f.departs_at, lang)} → {flightTime(f.arrives_at, lang)}</p><p className="text-sm text-ink-muted">{airportName(f.origin, lang)} → {airportName(f.destination, lang)}</p></div><p className="font-bold text-chili">{flightMoney(f.price)}<span className="block text-xs font-normal text-ink-muted">{t('/khách · Giá Demo', '/passenger · Demo fare')}</span></p></div>
+              <div className="my-4 flex flex-wrap items-center justify-between gap-3"><div><p className="text-xl font-bold tabular">{flightTime(f.departs_at, lang)} → {flightTime(f.arrives_at, lang)}</p><p className="text-sm text-ink-muted">{airportName(f.origin, lang)} → {airportName(f.destination, lang)}</p><p className="mt-1 text-xs text-ink-muted">{t('Đến nơi','Arrives')} {flightDate(f.arrives_at,lang)}</p></div><p className="font-bold text-chili">{flightMoney(f.price)}<span className="block text-xs font-normal text-ink-muted">{t('/khách · Giá Demo', '/passenger · Demo fare')}</span></p></div>
               <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-ink-muted">{f.number} · {t('Bay thẳng Demo · Phổ thông', 'Demo nonstop · Economy')} · {f.seats_left} {t('chỗ trống', 'seats left')}</p><button type="button" aria-pressed={selected[direction] === f.id} disabled={f.seats_left < query.people} onClick={() => setSelected(s => ({ ...s, [direction]: f.id, ...(direction === 'out' ? { back: null } : {}) }))} className={button}>{f.seats_left < query.people ? t('Không đủ chỗ', 'Not enough seats') : selected[direction] === f.id ? t('Đã chọn', 'Selected') : t('Chọn chuyến', 'Select flight')}</button></div>
             </li>)}</ul>
           </section>

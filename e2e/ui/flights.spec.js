@@ -1,9 +1,37 @@
 import { test, expect } from '@playwright/test'
 import { mockBackend } from '../fixtures/backend.js'
+import { AIRPORTS } from '../../src/lib/gettingThere.js'
+import { lastDemoFlightDate } from '../../src/lib/flights.js'
 
 const id = '70000000-0000-4000-8000-000000000001'
 const out = { id: '70000000-0000-4000-8000-000000000002', origin: 'SGN', destination: 'DAD', departs_at: '2027-02-09T07:30:00+07:00', arrives_at: '2027-02-09T09:10:00+07:00', price: 1000000, seats_left: 72, is_demo: true, airline: 'FoodTrip Air Demo', number: 'FTD-0730' }
 const back = { ...out, id: '70000000-0000-4000-8000-000000000003', origin: 'DAD', destination: 'SGN', departs_at: '2027-02-11T07:30:00+07:00', arrives_at: '2027-02-11T09:10:00+07:00' }
+
+test('all airport options and four far-future Demo flights remain selectable',async({page})=>{
+  const mock=await mockBackend(page,{role:'customer'}),calls=[]
+  const date=lastDemoFlightDate()
+  await page.route('**/rpc/flight_demo_search',r=>{
+    const body=r.request().postDataJSON();calls.push(body)
+    return r.fulfill({json:['07:30','13:00','19:30','23:45'].map((hour,i)=>({...out,id:`flight-${i}`,origin:body.p_from,destination:body.p_to,departs_at:`${body.p_date}T${hour}:00+07:00`,arrives_at:new Date(Date.parse(`${body.p_date}T${hour}:00+07:00`)+100*60000).toISOString()}))})
+  })
+  await page.goto(`/tickets?type=flight&from=cah&to=din&date=${date}&people=2`)
+  for(const name of ['Sân bay đi','Sân bay đến'])await expect(page.getByRole('combobox',{name,exact:true}).locator('option')).toHaveCount(AIRPORTS.length)
+  await expect(page.getByRole('combobox',{name:'Sân bay đi',exact:true})).toHaveValue('CAH')
+  await expect(page.getByRole('combobox',{name:'Sân bay đến',exact:true})).toHaveValue('DIN')
+  await expect(page.getByLabel('Ngày đi',{exact:true})).toHaveAttribute('max',date)
+  await expect(page.getByRole('region',{name:'Chọn lượt đi'}).getByRole('button',{name:'Chọn chuyến',exact:true})).toHaveCount(4)
+  expect(calls[0]).toEqual({p_from:'CAH',p_to:'DIN',p_date:date})
+  await page.getByRole('region',{name:'Chọn lượt đi'}).getByRole('button',{name:'Chọn chuyến',exact:true}).last().click()
+  await expect(page.getByText('Chuyến Demo phủ 22 sân bay trong danh sách, đặt trước tối đa 365 ngày. Giá và giờ bay mang tính minh hoạ.',{exact:true})).toBeVisible()
+  await page.getByRole('combobox',{name:'Sân bay đến',exact:true}).selectOption('CAH')
+  await expect(page.getByRole('alert')).toContainText('Chọn hai sân bay khác nhau')
+  await expect(page.getByRole('button',{name:'Tìm chuyến bay',exact:true})).toBeDisabled()
+  await page.getByRole('combobox',{name:'Sân bay đến',exact:true}).selectOption('DIN')
+  await page.getByRole('navigation',{name:'Loại vé'}).getByRole('link',{name:'Xe khách',exact:true}).click()
+  await expect(page).toHaveURL(/from=ca-mau&to=dien-bien-phu/)
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false)
+  mock.assertNoErrors()
+})
 async function setup(page, { role = 'customer', broken = false } = {}) {
   const mock = await mockBackend(page, { role })
   let ticket = null, fail = broken

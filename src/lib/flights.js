@@ -1,5 +1,7 @@
 import { supabase, hasSupabase } from './supabaseClient.js'
 import { AIRPORTS } from './gettingThere.js'
+export const FLIGHT_DEMO_WINDOW_DAYS=365
+export const lastDemoFlightDate=()=>new Date(Date.now()+7*3600e3+FLIGHT_DEMO_WINDOW_DAYS*86400e3).toISOString().slice(0,10)
 
 async function rpc(name, args = {}) {
   if (!hasSupabase) throw new Error('no-supabase')
@@ -20,7 +22,7 @@ export const flightMoney = amount => `${Number(amount).toLocaleString('vi-VN')}�
 export function flightError(error, lang = 'vi') {
   const messages = {
     'invalid-airports': ['Chọn hai sân bay khác nhau.', 'Choose two different airports.'],
-    'invalid-flight-date': ['Chọn ngày bay từ hôm nay đến 180 ngày tới.', 'Choose a date within the next 180 days.'],
+    'invalid-flight-date': ['Chọn ngày bay từ hôm nay đến 365 ngày tới.', 'Choose a date within the next 365 days.'],
     'flight-unavailable': ['Chuyến bay Demo không còn phù hợp. Hãy tìm lại.', 'This Demo flight is unavailable. Search again.'],
     'seat-taken': ['Chuyến bay Demo không còn đủ chỗ. Hãy chọn chuyến khác.', 'Not enough Demo seats remain. Choose another flight.'],
     'price-changed': ['Giá Demo vừa thay đổi. Hãy tìm lại trước khi giữ chỗ.', 'The Demo fare changed. Search again.'],

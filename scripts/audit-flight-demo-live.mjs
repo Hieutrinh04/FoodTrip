@@ -18,21 +18,25 @@ assert.ok(!result.error && result.data.user.user_metadata.foodtrip_bus_demo, 'De
 const session = result.data.session, base = 'http://127.0.0.1:4187', authKey = `sb-${value('project')}-auth-token`
 const rpc = async (name, args = {}) => { const r = await client.rpc(name, args); if (r.error) throw new Error(`${name}: ${r.error.code}`); return r.data }
 const day = offset => new Date(Date.now() + 7 * 3600e3 + offset * 86400e3).toISOString().slice(0, 10)
+const origin=value('from')||'SGN',destination=value('to')||'DAD',advance=Number(value('days')??3)
+assert.match(origin,/^[A-Z]{3}$/);assert.match(destination,/^[A-Z]{3}$/)
+assert.ok(origin!==destination&&Number.isInteger(advance)&&advance>=1&&advance<=363)
 const browser = await chromium.launch({ headless: true })
 const report = [], created = new Set(), cleanup = []
 try {
   for (const width of [375, 1366]) {
     const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce' })
     await context.addInitScript(({ base, authKey, session }) => { if (location.origin === base) { localStorage.setItem(authKey, JSON.stringify(session)); localStorage.setItem('foodtrip-lang', 'vi') } }, { base, authKey, session })
-    const page = await context.newPage(), row = { width }, errors = [], payments = []
+    const page = await context.newPage(), row = { width,origin,destination,daysAhead:advance }, errors = [], payments = []
     page.on('pageerror', () => errors.push('pageerror'))
     page.on('request', request => { if (request.url().includes('/functions/v1/sepay-')) payments.push('bank-payment-call') })
     page.on('response', async response => { if (response.ok() && response.url().endsWith('/rpc/flight_demo_reserve')) { const ticket = await response.json(); if (ticket?.id) created.add(ticket.id) } })
     try {
-      await page.goto(`${base}/flights?from=SGN&to=DAD&date=${day(3)}&back=${day(5)}&people=2`)
+      await page.goto(`${base}/tickets?type=flight&from=${origin}&to=${destination}&date=${day(advance)}&back=${day(advance+2)}&people=2`)
       await expect(page.getByTestId('flight-demo-notice')).toBeVisible()
       await page.getByRole('region', { name: 'Chọn lượt đi' }).getByRole('button', { name: 'Chọn chuyến', exact: true }).first().click({ timeout: 30000 })
       await page.getByRole('region', { name: 'Chọn lượt về' }).getByRole('button', { name: 'Chọn chuyến', exact: true }).first().click()
+      await page.screenshot({path:`test-results/flight-coverage-search-${width}.png`,fullPage:true})
       await page.getByLabel('Họ tên hành khách 1', { exact: true }).fill('Demo live flight An')
       await page.getByLabel('Họ tên hành khách 2', { exact: true }).fill('Demo live flight Binh')
       await page.getByLabel('Số điện thoại liên hệ', { exact: true }).fill('0900000000')
