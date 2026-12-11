@@ -43,6 +43,8 @@ const Flights = lazy(() => import('./pages/Flights.jsx'))
 const Tickets = lazy(() => import('./pages/Tickets.jsx'))
 const FlightTicket = lazy(() => import('./pages/FlightTicket.jsx'))
 const BusTrip = lazy(() => import('./pages/BusTrip.jsx'))
+const BusRoundtrip = lazy(() => import('./pages/BusRoundtrip.jsx'))
+const BusRoundtripTicket = lazy(() => import('./pages/BusRoundtripTicket.jsx'))
 const BusTicket = lazy(() => import('./pages/BusTicket.jsx'))
 const BusPartner = lazy(() => import('./pages/BusPartner.jsx'))
 const BusOperators = lazy(() => import('./pages/BusOperators.jsx'))
@@ -117,6 +119,8 @@ function App() {
                 <Route path="/bus/operators" element={<BusOperators />} />
                 <Route path="/bus/operators/:operatorId" element={<BusOperatorProfile />} />
                 <Route path="/hop-tac/nha-xe" element={<BusPartnership />} />
+                <Route path="/bus/roundtrip" element={<BusRoundtrip />} />
+                <Route path="/bus/roundtrip/ticket/:orderId" element={<RequireAccess><BusRoundtripTicket /></RequireAccess>} />
                 <Route path="/bus/trip/:tripId" element={<BusTrip />} />
                 <Route path="/bus/ticket/:ticketId" element={<RequireAccess><BusTicket /></RequireAccess>} />
                 <Route path="/share" element={<ShareVideo />} />

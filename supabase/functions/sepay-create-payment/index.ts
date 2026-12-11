@@ -86,15 +86,36 @@ Deno.serve(async (req) => {
     })
   }
 
+  // A round-trip order is payable only as a whole, never by a child code.
+  if (body.busRoundtripId) {
+    const { data: order, error } = await admin.from('bus_roundtrip_orders')
+      .select('id,user_id,out_ticket,back_ticket,total_price,payment_code,is_simulated').eq('id', String(body.busRoundtripId)).maybeSingle()
+    if (error || !order) return jsonResponse({ error: 'order-not-found' }, { status: 404 })
+    if (order.user_id !== user.id) return jsonResponse({ error: 'not-your-ticket' }, { status: 403 })
+    if (order.is_simulated) return jsonResponse({ status: 'simulation-only' })
+    const { data: legs, error: legsError } = await admin.from('bus_tickets')
+      .select('id,status,payment_status,payment_method,hold_until,total_price').in('id', [order.out_ticket, order.back_ticket])
+    if (legsError || legs?.length !== 2 || legs.reduce((sum, leg) => sum + Number(leg.total_price), 0) !== Number(order.total_price)) return jsonResponse({ error: 'order-unavailable' }, { status: 409 })
+    if (legs.every(leg => leg.payment_status === 'paid')) return jsonResponse({ status: 'paid' })
+    if (legs.some(leg => leg.status !== 'held' || leg.payment_status !== 'unpaid' || leg.payment_method !== 'online' || !leg.hold_until || Date.parse(leg.hold_until) <= Date.now())) return jsonResponse({ status: 'expired' })
+    if (mock) return jsonResponse({ status: 'mock-unsupported' })
+    const amount = Number(order.total_price)
+    return jsonResponse({ status: 'ok', amount, content: order.payment_code, bank: config!.bank,
+      accountNumber: config!.accountNumber, accountName: config!.accountName,
+      qrUrl: sepayQrUrl({ bank: config!.bank, accountNumber: config!.accountNumber, amount, content: order.payment_code }),
+      holdUntil: legs.map(leg => leg.hold_until).sort()[0] })
+  }
+
   // A bus ticket held for its transfer (20261210090000_bus_tickets.sql).
   if (body.busTicketId) {
     const { data: k, error: busError } = await admin
       .from('bus_tickets')
-      .select('id, user_id, status, payment_method, payment_status, payment_code, total_price, hold_until, seats, snapshot, is_simulated')
+      .select('id, user_id, status, payment_method, payment_status, payment_code, total_price, hold_until, seats, snapshot, is_simulated, roundtrip_id')
       .eq('id', String(body.busTicketId))
       .maybeSingle()
     if (busError || !k) return jsonResponse({ error: 'ticket-not-found' }, { status: 404 })
     if (k.user_id !== user.id) return jsonResponse({ error: 'not-your-ticket' }, { status: 403 })
+    if (k.roundtrip_id) return jsonResponse({ status: 'roundtrip-only', roundtripId: k.roundtrip_id })
     if (k.is_simulated) return jsonResponse({ status: 'simulation-only' })
     if (k.payment_method !== 'online') return jsonResponse({ status: 'operator-collects' })
     if (k.payment_status !== 'unpaid') return jsonResponse({ status: k.payment_status })

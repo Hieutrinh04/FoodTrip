@@ -529,8 +529,8 @@ function PaymentsTab({ t }) {
                 <td className="px-2 py-2.5 whitespace-nowrap font-utility font-semibold">{formatVnd(p.amount)}{p.provider==='sepay-mock' && <div className="text-micro text-ink-faint">Mocktest — DEMO</div>}</td>
                 <td className="px-2 py-2.5"><div className="line-clamp-2 text-sm">{p.content}</div>{p.reference_code && <div className="font-utility text-micro text-ink-faint">{p.reference_code}</div>}</td>
                 <td className="px-2 py-2.5"><span className={`whitespace-nowrap rounded-full px-2.5 py-1 font-utility text-micro font-semibold ${o.style}`}>{o[lang]}</span></td>
-                <td className="px-2 py-2.5 font-utility text-2xs text-ink-muted">{p.payment_code ?? '—'}{p.bus_ticket_id ? <div>{t('Vé xe', 'Bus ticket')} · {p.bus_ticket_id.slice(0, 8)}</div> : p.reservation_id ? <div>{t('Vé tour', 'Tour ticket')} · {p.reservation_id.slice(0, 8)}</div> : p.booking_id && <div className="text-ink-faint">{p.booking_id.slice(0, 8)}</div>}</td>
-                <td className="px-2 py-2.5 text-right">{p.provider === 'sepay' && !p.bus_ticket_id && !p.reservation_id && (p.outcome === 'no-booking' || p.outcome === 'underpaid') && (
+                <td className="px-2 py-2.5 font-utility text-2xs text-ink-muted">{p.payment_code ?? '—'}{p.bus_roundtrip_id ? <div>{t('Vé xe khứ hồi', 'Bus round trip')} · {p.bus_roundtrip_id.slice(0, 8)}</div> : p.bus_ticket_id ? <div>{t('Vé xe', 'Bus ticket')} · {p.bus_ticket_id.slice(0, 8)}</div> : p.reservation_id ? <div>{t('Vé tour', 'Tour ticket')} · {p.reservation_id.slice(0, 8)}</div> : p.booking_id && <div className="text-ink-faint">{p.booking_id.slice(0, 8)}</div>}</td>
+                <td className="px-2 py-2.5 text-right">{p.provider === 'sepay' && !p.bus_ticket_id && !p.bus_roundtrip_id && !p.reservation_id && (p.outcome === 'no-booking' || p.outcome === 'underpaid') && (
                   <button type="button" disabled={busyId === p.id} className={BUTTON} onClick={() => match(p)}>{t('Gán vào đơn', 'Attach')}</button>
                 )}</td>
               </tr>

@@ -1,5 +1,6 @@
+import { busTicketCopy } from '../lib/busTicketCopy.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { busJourneySearch, readBusJourney } from '../lib/busJourney.js'
 import { ArrowLeft, ArrowRight, CheckCircle, Clock, MapPin, QrCode, SpinnerGap, Ticket, Warning, XCircle } from '@phosphor-icons/react'
 import CopyRow from '../components/booking/CopyRow.jsx'
@@ -12,36 +13,7 @@ import { useAuth } from '../auth/AuthContext.jsx'
 import { useBusResource } from '../hooks/useBusResource.js'
 import { useLanguage } from '../i18n/LanguageContext.jsx'
 
-const C = {
-  vi: {
-    back: 'Đặt chỗ của tôi', eyebrow: 'Vé xe', code: 'Mã vé', seats: 'Ghế', passenger: 'Hành khách', pickup: 'Điểm đón', dropoff: 'Điểm trả', total: 'Tổng tiền',
-    payTitle: 'Quét mã để thanh toán vé', scan: 'Mở app ngân hàng, quét mã QR. Số tiền và nội dung đã điền sẵn.',
-    holdLeft: (m, s) => `Ghế được giữ thêm ${m}:${String(s).padStart(2, '0')}`, waiting: 'Đang chờ tiền về…', waitingHint: 'Trang tự cập nhật khi nhận được tiền.',
-    orManual: 'Hoặc chuyển khoản thủ công', bank: 'Ngân hàng', account: 'Số tài khoản', holder: 'Chủ tài khoản', amount: 'Số tiền', content: 'Nội dung chuyển khoản',
-    contentNote: 'Ghi đúng nội dung này để FoodTrip nhận ra vé của bạn.', amountNote: 'Chuyển đúng số tiền.', copy: 'Sao chép', copied: 'Đã chép',
-    payDirect: (p) => `Trả ${p} cho nhà xe khi lên xe.`, paid: 'Đã thanh toán qua FoodTrip', expired: 'Hết 15 phút giữ ghế nên ghế đã mở bán lại.',
-    rebook: 'Chọn lại ghế', qrError: 'Chưa tải được mã thanh toán.', retry: 'Thử lại', noKey: 'Thanh toán chuyển khoản chưa được cấu hình trên máy chủ.',
-    cancel: 'Huỷ vé', cancelTitle: 'Huỷ vé này?', refund: (p) => `FoodTrip hoàn ${p} vào tài khoản bạn nhập.`, noRefund: 'Đã quá hạn huỷ miễn phí nên vé không được hoàn tiền.',
-    unpaid: 'Vé chưa trả tiền, huỷ không mất phí.', reason: 'Lý do (không bắt buộc)', refundBank: 'Ngân hàng', refundAccount: 'Số tài khoản', refundHolder: 'Chủ tài khoản',
-    confirmCancel: 'Xác nhận huỷ', keep: 'Giữ vé', cancelled: 'Đã huỷ vé.', freeUntil: (d) => `Huỷ miễn phí đến ${d}.`,
-    refundPending: (p) => `FoodTrip đang hoàn ${p}.`, refunded: (p) => `Đã hoàn ${p}.`, needAccount: 'Nhập tài khoản để nhận hoàn tiền', save: 'Lưu tài khoản', saved: 'Đã lưu tài khoản nhận hoàn tiền.',
-    notFound: 'Không tìm thấy vé này.', loadError: 'Chưa cập nhật được vé. Kiểm tra kết nối và thử lại.', quoteError: 'Chưa tải được điều kiện huỷ và hoàn tiền. Hãy thử lại trước khi xác nhận.', cannotCancel: 'Vé này không còn đủ điều kiện huỷ.',
-  },
-  en: {
-    back: 'My bookings', eyebrow: 'Bus ticket', code: 'Ticket code', seats: 'Seats', passenger: 'Passenger', pickup: 'Pick-up', dropoff: 'Drop-off', total: 'Total',
-    payTitle: 'Scan to pay for your ticket', scan: 'Open your banking app and scan the QR code. The amount and note are filled in.',
-    holdLeft: (m, s) => `Seats held for ${m}:${String(s).padStart(2, '0')} more`, waiting: 'Waiting for the transfer…', waitingHint: 'This page updates itself when the money arrives.',
-    orManual: 'Or transfer manually', bank: 'Bank', account: 'Account number', holder: 'Account holder', amount: 'Amount', content: 'Transfer note',
-    contentNote: 'Use exactly this note so FoodTrip recognises your ticket.', amountNote: 'Transfer the exact amount.', copy: 'Copy', copied: 'Copied',
-    payDirect: (p) => `Pay ${p} to the operator when you board.`, paid: 'Paid through FoodTrip', expired: 'The 15-minute hold ran out and the seats went back on sale.',
-    rebook: 'Pick seats again', qrError: 'Could not load the payment details.', retry: 'Retry', noKey: 'Bank-transfer payment is not configured on the server.',
-    cancel: 'Cancel ticket', cancelTitle: 'Cancel this ticket?', refund: (p) => `FoodTrip refunds ${p} to the account you enter.`, noRefund: 'The free-cancellation window has passed, so there is no refund.',
-    unpaid: 'Not paid yet, so cancelling costs nothing.', reason: 'Reason (optional)', refundBank: 'Bank', refundAccount: 'Account number', refundHolder: 'Account holder',
-    confirmCancel: 'Confirm cancellation', keep: 'Keep ticket', cancelled: 'Ticket cancelled.', freeUntil: (d) => `Free cancellation until ${d}.`,
-    refundPending: (p) => `FoodTrip is refunding ${p}.`, refunded: (p) => `Refunded ${p}.`, needAccount: 'Enter an account for the refund', save: 'Save account', saved: 'Refund account saved.',
-    notFound: 'This ticket was not found.', loadError: 'Could not refresh the ticket. Check your connection and retry.', quoteError: 'Could not load cancellation and refund conditions. Retry before confirming.', cannotCancel: 'This ticket can no longer be cancelled.',
-  },
-}
+const C = busTicketCopy
 
 const field = 'mt-1.5 w-full rounded-xl border-[1.5px] border-line-strong bg-paper px-3.5 py-2.5 font-body text-md normal-case tracking-normal text-ink outline-none focus:border-chili'
 const label = 'block font-utility text-micro uppercase tracking-wide text-ink-faint'
@@ -66,6 +38,7 @@ function TicketForAccount({ ticketId }) {
   const retry = <button type="button" onClick={load} className="rounded-full border border-line-strong px-5 py-2.5 font-utility text-sm font-semibold">{c.retry}</button>
   if (error && !ticket) return <div className="mx-auto max-w-[700px] px-5 py-16"><EmptyState icon={Warning} title={c.loadError} body={busError(error, lang)} action={retry} /></div>
   if (!ticket) return <div className="py-16"><Spinner label="…" /></div>
+  if (ticket.roundtrip_id) return <Navigate to={`/bus/roundtrip/ticket/${ticket.roundtrip_id}`} replace />
   const trip = ticket.trip, r = trip.route
   const journey = readBusJourney(params, trip)
   const journeyOperator = params.get('operator') === trip.operator.id ? trip.operator.id : null
@@ -155,8 +128,8 @@ function SimulatedPayment({ ticket, c, lang, onConfirmed, onExpired }) {
   )
 }
 
-function HoldPayment({ ticket, c, onExpired }) {
-  const fetchPayment = useCallback(() => getBusPayment(ticket.id), [ticket.id])
+export function HoldPayment({ ticket, c, onExpired, paymentLoader = getBusPayment }) {
+  const fetchPayment = useCallback(() => paymentLoader(ticket.id), [ticket.id, paymentLoader])
   const { data: payment, error, refresh: load } = useBusResource(fetchPayment)
   const [now, setNow] = useState(Date.now())
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t) }, [])
@@ -202,7 +175,7 @@ function HoldPayment({ ticket, c, onExpired }) {
   )
 }
 
-function BankFields({ form, setForm, c }) {
+export function BankFields({ form, setForm, c }) {
   return (
     <div className="grid gap-3 sm:grid-cols-3">
       <label className={label}>{c.refundBank}<input required value={form.bank} onChange={(e) => setForm({ ...form, bank: e.target.value })} className={field} /></label>

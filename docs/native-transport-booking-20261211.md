@@ -42,8 +42,25 @@ Cập nhật giao diện theo yêu cầu dùng chung một phiên: `/tickets?typ
 
 Màn hình tìm xe khách đã dùng cùng bố cục với máy bay: chiều rộng, kiểu nhãn/ô nhập, nút tìm dưới form, thẻ chuyến và cột thông tin bên phải (xếp dưới trên điện thoại). Có sắp xếp theo giờ, giá, thời gian chạy và lọc loại xe. Tổng giá tham khảo chỉ tính từ chuyến đang hiển thị còn đủ ghế cho số khách của lượt tìm đã gửi; nhập nháp chưa bấm tìm không đổi giá/kết quả. Luồng chọn ghế và thanh toán hiện có được giữ nguyên.
 
-Xe khách đã có Một chiều/Khứ hồi và ngày về. Tìm khứ hồi gọi tìm kiếm hai chiều với ngày tương ứng, hiển thị kết quả/lỗi riêng từng lượt, dùng chung sắp xếp và lọc. Tổng tham khảo hai lượt chỉ hiện khi cả hai chiều có chuyến còn đủ chỗ. Bước chọn ghế giữ ngữ cảnh tuyến/ngày của khứ hồi; trang vé cho tìm lượt còn lại hoặc quay lại cả hai danh sách. Ngữ cảnh được kiểm tra khớp tuyến và ngày của chuyến thực tế, không nhận URL điều hướng tuỳ ý.
+Xe khách có Một chiều/Khứ hồi và ngày về. Tìm khứ hồi hiển thị hai chiều với kết quả/lỗi riêng, dùng chung sắp xếp và lọc. Chọn một chuyến mỗi chiều rồi bấm **Chọn ghế hai lượt** để vào `/bus/roundtrip?out=...&back=...&people=...`. Có hai sơ đồ ghế độc lập; cần chọn đủ số khách ở cả hai. Chuyến về phải khởi hành sau khi chuyến đi đến nơi; cả hai hỗ trợ QR và cùng chế độ thật/giả lập.
 
-Khứ hồi xe khách gồm hai vé độc lập, không phải một đơn thanh toán gộp: mỗi lượt giữ ghế, thanh toán QR/trực tiếp, huỷ và hoàn theo nhà xe riêng. Không tự đặt/thu tiền/huỷ lượt thứ hai. Người dùng cần chọn giờ về sau khi lượt đi đến nơi. Lựa chọn này được ghi rõ ở màn hình tìm, chọn ghế và trang vé; không thay đổi nghiệp vụ tiền ở máy chủ.
+Khứ hồi mới là **một đơn thanh toán chung**, thay cho hai lần đặt vé độc lập. Migration `20261211190000_bus_roundtrip_orders.sql` và Edge `sepay-create-payment` đã triển khai lên Supabase. `bus_reserve_roundtrip` kiểm tra giá, giữ ghế và tạo hai vé thành phần trong một giao dịch; nếu một lượt hết ghế, không giữ lượt còn lại. Request key của đơn được khoá để gửi lại không tạo thêm đơn; key của hai vé thành phần do máy chủ tạo. Hai vé giữ cùng hạn 15 phút và liên kết `bus_roundtrip_orders`.
+
+Trang `/bus/roundtrip/ticket/:orderId` có một mã đơn, tổng hai lượt và một QR/nội dung chuyển khoản. Edge chặn QR riêng của vé thành phần. Một receipt thuộc đơn chung; khi nhận đủ tiền, processor xác nhận cả hai vé đồng thời. Tiền thiếu/receipt trùng được xử lý lặp an toàn. Với tiền về sau hết hạn, chỉ lấy lại ghế nếu cả hai lượt còn trống và chưa khởi hành; xung đột một ghế không xác nhận lượt kia. Tiền ghi mã vé thành phần hoặc đến cho đơn không còn hợp lệ được lưu để quản trị đối chiếu, không tự xác nhận nửa đơn. Luồng thu tiền của phòng/tour/vé xe một chiều được giữ nguyên.
+
+Lịch sử khách chỉ hiển thị một đơn khứ hồi; liên kết vé thành phần chuyển về đơn chung. Nhà xe vẫn có vé/ghế/khách riêng ở từng manifest, doanh thu và đối soát theo giá từng lượt. Huỷ đơn áp dụng chính sách từng vé còn đủ điều kiện, cộng tiền hoàn thành một yêu cầu; lượt đã khởi hành/lên xe không bị huỷ. Admin thấy một khoản hoàn chung và nhập một tham chiếu chuyển khoản; không xử lý trùng qua hàng đợi vé đơn. Thao tác admin này ghi nhận khoản hoàn đã chuyển, không tự thực hiện chuyển tiền ngân hàng. Hai lượt giả lập được xác nhận/hoàn giả lập cùng nhau và không vào sổ giao dịch thật.
+
+Kiểm tra riêng cho khứ hồi gộp: toàn bộ 31 ca schema đạt (gồm luồng tiền chung, quyền riêng tư, huỷ/hoàn, hết hạn, xung đột ghế và cách ly giả lập); 24 ca UI tìm/chọn/đặt vé ở 375px/1280px đạt. Audit SQL máy chủ thật có 14 kiểm tra đạt, toàn bộ fixture/receipt được ROLLBACK. Audit trình duyệt production preview kết nối máy chủ thật ở 375px/1366px đã chọn hai sơ đồ, kiểm tra một QR đúng tổng, chặn QR con/đọc vé người khác, hai manifest, tải lại, huỷ và giải phóng ghế, lịch sử một đơn. Kiểm tra đồng thời hai khách giữ cùng cặp ghế chỉ tạo một đơn thắng và giữ đủ hai lượt. Hậu kiểm DB có 0 lệch tổng tiền, 0 liên kết thiếu vé thành phần, 0 ghế còn giữ bởi vé huỷ/hết hạn và 0 receipt thử còn lại sau rollback. Không thực hiện chuyển khoản thật.
+
+Nhóm hồi quy riêng có 54 ca UI đạt cho đồng bộ vé, quản lý nhà xe, đối chiếu tiền, máy bay và lịch trình; thêm 13 ca unit vé xe/SePay đạt. Sau cập nhật cuối, 8 ca UI khứ hồi/đối chiếu/hoàn chung được chạy lại và đạt; tổng cộng 80 ca UI riêng biệt đã kiểm tra cho thay đổi này. Lint, build production và diff check đạt (lint còn một cảnh báo regex có sẵn trong báo cáo thuyết trình, ngoài phạm vi vé xe).
+
+Chạy lại audit khứ hồi (preview production local ở cổng 4187; chỉ tài khoản Demo):
+
+```powershell
+node scripts/audit-bus-roundtrip-live.mjs --run --project=bnxqxraqmyemxfdunhar --credentials=backups/bus-demo-accounts-20261211.json
+npx supabase db query --linked --file scripts/audit-bus-roundtrip-rollback.sql --output json
+```
+
+Kết quả và ảnh local nằm trong `test-results/bus-roundtrip-*`. Audit UI tự huỷ các đơn tạo ra; audit SQL dùng ROLLBACK. Các vé khứ hồi kiểu cũ đã đặt độc lập vẫn giữ điều kiện riêng từng vé, không tự gộp các giao dịch quá khứ.
 
 Đây là luồng máy bay Demo hoàn chỉnh trong ứng dụng. Chưa có nguồn tồn chỗ hãng thật, PNR hãng, vé điện tử thật hoặc quyền xuất vé. Cổng thanh toán thật của xe khách không được áp dụng cho máy bay Demo. Frontend đã kiểm tra qua preview local; chưa xác minh hosting công khai.

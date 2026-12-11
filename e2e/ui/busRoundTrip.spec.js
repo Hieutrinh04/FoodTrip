@@ -10,7 +10,7 @@ const out = { id: outId, price: 200000, seats_left: 2, bookable: true, taken: []
 const back = { ...out, id: backId, price: 250000, departs_at: '2027-06-22T12:00:00+07:00', arrives_at: '2027-06-22T18:00:00+07:00', route: { ...out.route, from_stop: 'sapa', to_stop: 'hanoi', from_name: 'Sa Pa', to_name: 'Hà Nội', pickup: 'Văn phòng Sa Pa', dropoff: 'Bến xe Mỹ Đình' } }
 async function setup(page, brokenReturn = false) {
   const mock = await mockBackend(page, { role: 'customer' })
-  let ticket = null, fail = brokenReturn
+  let ticket = null, group = null, fail = brokenReturn
   const calls = []
   await page.route('**/rest/v1/rpc/bus_*', async route => {
     const name = new URL(route.request().url()).pathname.split('/').at(-1), body = route.request().postDataJSON()
@@ -22,12 +22,19 @@ async function setup(page, brokenReturn = false) {
     }
     if (name === 'bus_trip_detail') json = body.p_trip === backId ? back : out
     if (name === 'bus_reserve') json = ticket = { id: ticketId, trip: body.p_trip === backId ? back : out, seats: body.p_seats, passenger_name: body.p_name, phone: body.p_phone, total_price: body.p_expected_total, status: 'confirmed', payment_method: body.p_method, payment_status: 'unpaid', payment_code: 'FT1234567890' }
+    if (name === 'bus_reserve_roundtrip') json = group = { id:ticketId, payment_code:'FTGROUP00001', total_price:900000, status:'held', payment_status:'unpaid', hold_until:new Date(Date.now()+900000).toISOString(), tickets:[out,back].map((trip,i)=>({id: `${ticketId}-${i}`,roundtrip_id:ticketId,trip,seats:i===0?body.p_out_seats:body.p_back_seats,passenger_name:body.p_name,phone:body.p_phone,total_price:trip.price*2,status:'held',payment_status:'unpaid'})) }
+    if (name === 'bus_roundtrip_ticket') json = group
+    if (name === 'bus_my_roundtrips') json = group ? [group] : []
+    if (name === 'bus_my_tickets') json = group?.tickets ?? []
+    if (name === 'bus_roundtrip_refund_quote') json = {cancellable:true,ticket_ids:group.tickets.map(k=>k.id),refund:group.payment_status==='paid'?900000:0}
+    if (name === 'bus_cancel_roundtrip') json = group = {...group,status:'cancelled',payment_status:'refund_pending',refund_amount:900000,refund_account_set:true,tickets:group.tickets.map(k=>({...k,status:'cancelled',payment_status:'refund_pending',refund_amount:k.total_price}))}
     if (name === 'bus_ticket') json = ticket
     if (name === 'bus_refund_quote') json = { cancellable: true, unpaid: true, refund: 0 }
     if (name === 'bus_cancel_ticket') json = ticket = { ...ticket, status: 'cancelled' }
     return route.fulfill({ json })
   })
-  return { ...mock, calls, recover: () => { fail = false } }
+  await page.route('**/functions/v1/sepay-create-payment', route => route.fulfill({json:{status:'ok',amount:900000,content:'FTGROUP00001',bank:'QA',accountNumber:'0123456789',qrUrl:'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240"/>'}}))
+  return { ...mock, calls, pay:()=>{ group={...group,status:'confirmed',payment_status:'paid',hold_until:null,tickets:group.tickets.map(k=>({...k,status:'confirmed',payment_status:'paid'}))} }, recover: () => { fail = false } }
 }
 
 test('bus round trip searches both directions and keeps the journey through seats and ticket', async ({ page }) => {
@@ -48,23 +55,40 @@ test('bus round trip searches both directions and keeps the journey through seat
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
   await page.evaluate(() => window.scrollTo(0, 0))
   await page.screenshot({ path: `test-results/bus-round-trip-${page.viewportSize().width}.png`, fullPage: true })
-  await outbound.getByRole('link', { name: 'Chọn ghế', exact: true }).click()
-  await expect(page.getByRole('link', { name: 'Danh sách chuyến', exact: true })).toHaveAttribute('href', /back=2027-06-22/)
-  await page.getByRole('button', { name: 'Ghế A1', exact: true }).click()
-  await page.getByRole('button', { name: 'Ghế A2', exact: true }).click()
-  await page.getByLabel('Họ tên người đi', { exact: true }).fill('Demo khứ hồi')
-  await page.getByLabel('Số điện thoại', { exact: true }).fill('0900000000')
-  await page.getByRole('radio', { name: /Trả nhà xe khi lên xe/ }).check()
-  await page.getByRole('button', { name: 'Giữ ghế', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Vé lượt đi trong hành trình khứ hồi', exact: true })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Tìm chuyến về', exact: true })).toHaveAttribute('href', '/tickets?type=bus&from=sapa&to=hanoi&date=2027-06-22&people=2')
+  await outbound.getByRole('button', { name:'Chọn chuyến',exact:true }).click()
+  await inbound.getByRole('button', { name:'Chọn chuyến',exact:true }).click()
+  await page.getByRole('link',{name:'Chọn ghế hai lượt',exact:true}).click()
+  const outSeats=page.getByRole('region',{name:'Ghế lượt đi',exact:true}), backSeats=page.getByRole('region',{name:'Ghế lượt về',exact:true})
+  const hold=page.getByRole('button',{name:'Giữ ghế và thanh toán chung',exact:true})
+  for(const code of ['A1','A2']) await outSeats.getByRole('button',{name:`Ghế ${code}`,exact:true}).click()
+  await expect(hold).toBeDisabled()
+  for(const code of ['A1','A2']) await backSeats.getByRole('button',{name:`Ghế ${code}`,exact:true}).click()
+  await page.getByLabel('Họ tên người đi',{exact:true}).fill('Demo khứ hồi')
+  await page.getByLabel('Số điện thoại',{exact:true}).fill('0900000000')
+  await hold.click()
+  await expect(page.getByRole('heading',{name:'Một mã QR cho cả hai lượt',exact:true})).toBeVisible()
+  await expect(page.getByRole('img',{name:/VietQR/})).toHaveCount(1)
+  await expect(page.getByRole('article',{name:'Vé lượt đi'})).toContainText('A1, A2')
+  await expect(page.getByRole('article',{name:'Vé lượt về'})).toContainText('A1, A2')
+  expect(mock.calls.filter(c=>c.name==='bus_reserve_roundtrip')).toHaveLength(1)
+  expect(mock.calls.filter(c=>c.name==='bus_reserve')).toHaveLength(0)
+  mock.pay()
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
+  await expect(page.getByText('Đã thanh toán chung cho hai lượt',{exact:true})).toBeVisible()
+  await expect(page.getByRole('img',{name:/VietQR/})).toHaveCount(0)
   await page.reload()
-  await expect(page.getByRole('link', { name: 'Xem lại cả hai lượt', exact: true })).toHaveAttribute('href', /back=2027-06-22/)
-  await page.getByRole('button', { name: 'Huỷ vé', exact: true }).click()
-  await page.getByRole('button', { name: 'Xác nhận huỷ', exact: true }).click()
-  await expect(page.getByTestId('bus-ticket')).toContainText('Đã huỷ')
-  await expect(page.getByRole('link', { name: 'Tìm chuyến về', exact: true })).toHaveCount(0)
-  expect(mock.calls.filter(c => c.name === 'bus_reserve')).toHaveLength(1)
+  await expect(page.getByText('Đã thanh toán chung cho hai lượt',{exact:true})).toBeVisible()
+  await page.getByRole('button',{name:'Huỷ đơn khứ hồi',exact:true}).click()
+  await expect(page.getByText(/Tổng tiền hoàn: 900.000/)).toBeVisible()
+  await page.getByLabel('Ngân hàng',{exact:true}).fill('QA BANK')
+  await page.getByLabel('Số tài khoản',{exact:true}).fill('0123456789')
+  await page.getByLabel('Chủ tài khoản',{exact:true}).fill('DEMO QA')
+  await page.getByRole('button',{name:'Xác nhận huỷ',exact:true}).click()
+  await expect(page.getByTestId('bus-roundtrip-order')).toContainText('FoodTrip đang hoàn 900.000')
+  await page.goto('/bookings#bus')
+  await expect(page.locator('#bus a[href*="roundtrip/ticket"]')).toHaveCount(1)
+  await expect(page.locator('#bus a[href*="/bus/ticket/"]')).toHaveCount(0)
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false)
   mock.assertNoErrors()
 })
 
@@ -72,11 +96,11 @@ test('return-search errors keep outbound results and switching to one-way remove
   const mock = await setup(page, true)
   await page.goto('/tickets?type=bus&from=hanoi&to=sapa&date=2027-06-20&back=2027-06-22&people=2')
   const outbound = page.getByRole('region', { name: 'Lượt đi', exact: true }), inbound = page.getByRole('region', { name: 'Lượt về', exact: true })
-  await expect(outbound.getByRole('link', { name: 'Chọn ghế', exact: true })).toBeVisible()
+  await expect(outbound.getByRole('button', { name: 'Chọn chuyến', exact: true })).toBeVisible()
   await expect(inbound.getByRole('heading', { name: 'Chưa tải được danh sách chuyến.', exact: true })).toBeVisible()
   mock.recover()
   await inbound.getByRole('button', { name: 'Thử lại', exact: true }).click()
-  await expect(inbound.getByRole('link', { name: 'Chọn ghế', exact: true })).toBeVisible()
+  await expect(inbound.getByRole('button', { name: 'Chọn chuyến', exact: true })).toBeVisible()
   await page.getByRole('radio', { name: 'Một chiều', exact: true }).check()
   await page.getByRole('button', { name: 'Tìm chuyến', exact: true }).click()
   await expect(page).not.toHaveURL(/back=/)

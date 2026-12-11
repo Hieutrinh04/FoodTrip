@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, ArrowsLeftRight, Bus, Clock, MagnifyingGlass, MapPin, Warning } from '@phosphor-icons/react'
 import { useTicketSearchParams } from '../hooks/useTicketSearchParams.js'
-import { busJourneyParams } from '../lib/busJourney.js'
 import { GROUND_STOPS } from '../lib/gettingThere.js'
 import { busDate, busDuration, busError, busMoney, busRoutePairs, busTime, searchBusTrips } from '../lib/bus.js'
 import { VEHICLE_KINDS } from '../lib/busLayout.js'
@@ -30,8 +29,8 @@ const C = {
     estimateNote: 'Giá cho cả nhóm theo chuyến rẻ nhất còn đủ chỗ đang hiển thị. Chọn chuyến và ghế để xem số tiền chính xác.',
     guide: 'Đặt vé ngay trên FoodTrip', steps: ['Chọn chuyến phù hợp', 'Chọn ghế và nhập hành khách', 'Giữ vé, thanh toán và nhận vé'],
     oneWay: 'Một chiều', roundTrip: 'Khứ hồi', backDate: 'Ngày về', outbound: 'Lượt đi', inbound: 'Lượt về',
-    roundPolicy: 'Khứ hồi gồm hai vé riêng: chọn ghế, thanh toán và huỷ theo chính sách của từng lượt. Hãy chọn giờ về sau khi chuyến đi đến nơi.',
-    roundEstimate: 'Tổng tham khảo hai lượt từ', roundEstimateNote: 'Cộng giá rẻ nhất còn đủ chỗ ở mỗi lượt cho cả nhóm, chưa giữ ghế. Giờ đi/về cần phù hợp; mỗi lượt được đặt và thanh toán riêng.',
+    roundPolicy: 'Chọn chuyến và ghế cho cả hai lượt, giữ chỗ cùng lúc và thanh toán chung một mã QR. Chuyến về phải khởi hành sau khi chuyến đi đến nơi; cả hai chuyến cần hỗ trợ QR và cùng là chuyến thật hoặc giả lập.',
+    roundEstimate: 'Tổng tham khảo hai lượt từ', roundEstimateNote: 'Giá tham khảo khi chưa chọn đủ hai chuyến. Chọn hai lượt để xem tổng, chọn ghế và thanh toán chung một lần.',
     idle: 'Chọn điểm đi, điểm đến và ngày đi để xem chuyến của các nhà xe FoodTrip.',
   },
   en: {
@@ -50,8 +49,8 @@ const C = {
     estimateNote: 'Based on the lowest displayed fare with enough seats for your party. Choose a departure and seats for the exact total.',
     guide: 'Book on FoodTrip', steps: ['Choose a departure', 'Pick seats and enter passengers', 'Hold, pay and receive your ticket'],
     oneWay: 'One way', roundTrip: 'Round trip', backDate: 'Return date', outbound: 'Outbound', inbound: 'Return',
-    roundPolicy: 'A round trip consists of two separate tickets, with seats, payment and cancellation handled per departure. Choose a return after your outbound arrival.',
-    roundEstimate: 'Estimated round-trip total from', roundEstimateNote: 'Lowest available fare on each leg for your party; no seats are held. Choose compatible times. Each leg is booked and paid separately.',
+    roundPolicy: 'Choose departures and seats on both legs, hold them together and pay with one QR code. Both must support online payment and use the same real or simulated mode; the return must follow outbound arrival.',
+    roundEstimate: 'Estimated round-trip total from', roundEstimateNote: 'Indicative fares before choosing both departures. Select both legs for the total, seats and a single payment.',
     idle: 'Choose your stops and travel date to see FoodTrip partner departures.',
   },
 }
@@ -100,6 +99,7 @@ function SearchForQuery({ params, setParams }) {
   const [attempt, setAttempt] = useState(0)
   const [sort, setSort] = useState('time')
   const [kind, setKind] = useState('all')
+  const [selected, setSelected] = useState({ out: null, back: null })
   const query = useMemo(() => ({ from: params.get('from'), to: params.get('to'), date: params.get('date'), back: params.get('back') || '', people: Math.min(10, Math.max(1, Number(params.get('people')) || 1)), operator: params.get('operator') }), [params])
 
   useEffect(() => { busRoutePairs().then(setPairs).catch(() => setPairs([])) }, [])
@@ -133,6 +133,12 @@ function SearchForQuery({ params, setParams }) {
   const outFare = fare(visibleTrips), backFare = fare(visibleReturns)
   const lowestFare = outFare !== null && (!query.back || backFare !== null) ? outFare + (query.back ? backFare : 0) : null
   const allTrips = [...state.trips, ...state.returns]
+  const chosenOut = state.trips.find(t => t.id === selected.out)
+  const chosenBack = state.returns.find(t => t.id === selected.back)
+  const canCombine = chosenOut && chosenBack && chosenOut.payment.online && chosenBack.payment.online &&
+    Boolean(chosenOut.operator.is_simulated) === Boolean(chosenBack.operator.is_simulated) &&
+    new Date(chosenBack.departs_at) > new Date(chosenOut.arrives_at) && chosenOut.seats_left >= query.people && chosenBack.seats_left >= query.people
+  const selectTrip = (direction, id) => setSelected(s => ({ ...s, [direction]: id, ...(direction === 'out' ? { back: null } : {}) }))
 
   return (
     <div className="mx-auto max-w-[1120px] px-5 py-10 md:px-8">
@@ -185,11 +191,11 @@ function SearchForQuery({ params, setParams }) {
         </div>}
         {state.status !== 'idle' && <section aria-label={query.back ? c.outbound : undefined}>
           {query.from && query.to && query.date && <h2 className="mb-3 font-bold">{query.back ? `${c.outbound} · ` : ''}{nameOf(query.from)} → {nameOf(query.to)} · {busDate(`${query.date}T12:00:00+07:00`, lang)}{state.status === 'ready' ? ` · ${c.results(visibleTrips.length)}` : ''}</h2>}
-          <BusLeg status={state.status} error={state.error} rawTrips={state.trips} trips={visibleTrips} query={query} direction="out" c={c} lang={lang} retry={() => setAttempt(n => n + 1)} clear={() => setKind('all')} />
+          <BusLeg status={state.status} error={state.error} rawTrips={state.trips} trips={visibleTrips} query={query} direction="out" selected={selected} chosenOut={chosenOut} selectTrip={selectTrip} c={c} lang={lang} retry={() => setAttempt(n => n + 1)} clear={() => setKind('all')} />
         </section>}
         {query.back && <section className="mt-7" aria-label={c.inbound}>
           <h2 className="mb-3 font-bold">{c.inbound} · {nameOf(query.to)} → {nameOf(query.from)} · {busDate(`${query.back}T12:00:00+07:00`, lang)}{state.backStatus === 'ready' ? ` · ${c.results(visibleReturns.length)}` : ''}</h2>
-          <BusLeg status={state.backStatus} error={state.backError} rawTrips={state.returns} trips={visibleReturns} query={query} direction="back" c={c} lang={lang} retry={() => setAttempt(n => n + 1)} clear={() => setKind('all')} />
+          <BusLeg status={state.backStatus} error={state.backError} rawTrips={state.returns} trips={visibleReturns} query={query} direction="back" selected={selected} chosenOut={chosenOut} selectTrip={selectTrip} c={c} lang={lang} retry={() => setAttempt(n => n + 1)} clear={() => setKind('all')} />
         </section>}
         {state.status === 'idle' && <p className="mb-4 text-sm text-ink-muted">{c.idle}</p>}
         {state.status === 'idle' && pairs.length > 0 && (
@@ -216,7 +222,11 @@ function SearchForQuery({ params, setParams }) {
           {query.back && <><dt className="text-ink-muted">{c.backDate}</dt><dd className="text-right font-semibold">{busDate(`${query.back}T12:00:00+07:00`, lang)}</dd></>}
           <dt className="text-ink-muted">{c.group}</dt><dd className="text-right font-semibold">{query.people}</dd>
         </dl>
-        {state.status === 'ready' && (!query.back || state.backStatus === 'ready') && lowestFare !== null && <div className="mt-4 border-t border-line pt-4"><p className="text-sm text-ink-muted">{query.back ? c.roundEstimate : c.estimate}</p><p className="mt-1 text-2xl font-bold text-chili">{busMoney(lowestFare * query.people)}</p><p className="mt-2 text-xs text-ink-muted">{query.back ? c.roundEstimateNote : c.estimateNote}</p></div>}
+        {query.back && <div className="mt-4 border-t border-line pt-4">
+          <p className="text-sm">{lang === 'vi' ? 'Chọn đủ chuyến đi và chuyến về để chọn ghế cho cả hai lượt.' : 'Choose outbound and return departures, then pick seats on both legs.'}</p>
+          {canCombine && <><p className="mt-3 font-bold text-chili">{busMoney((chosenOut.price + chosenBack.price) * query.people)}</p><Link to={`/bus/roundtrip?${new URLSearchParams({ out: chosenOut.id, back: chosenBack.id, people: String(query.people), ...(query.operator ? { operator: query.operator } : {}) })}`} className="mt-3 inline-flex min-h-11 items-center rounded-full bg-chili px-5 py-2.5 font-semibold text-chili-ink">{lang === 'vi' ? 'Chọn ghế hai lượt' : 'Pick seats for both legs'}</Link></>}
+        </div>}
+        {!canCombine && state.status === 'ready' && (!query.back || state.backStatus === 'ready') && lowestFare !== null && <div className="mt-4 border-t border-line pt-4"><p className="text-sm text-ink-muted">{query.back ? c.roundEstimate : c.estimate}</p><p className="mt-1 text-2xl font-bold text-chili">{busMoney(lowestFare * query.people)}</p><p className="mt-2 text-xs text-ink-muted">{query.back ? c.roundEstimateNote : c.estimateNote}</p></div>}
         <h3 className="mt-5 border-t border-line pt-4 font-semibold">{c.guide}</h3>
         <ol className="mt-3 grid gap-3 text-sm text-ink-muted">{c.steps.map((step, index) => <li key={step} className="flex items-start gap-2"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-chili/10 text-xs font-bold text-chili">{index + 1}</span><span>{step}</span></li>)}</ol>
       </aside>
@@ -225,19 +235,22 @@ function SearchForQuery({ params, setParams }) {
   )
 }
 
-function BusLeg({ status, error, rawTrips, trips, query, direction, c, lang, retry, clear }) {
+function BusLeg({ status, error, rawTrips, trips, query, direction, selected, chosenOut, selectTrip, c, lang, retry, clear }) {
   if (status === 'loading') return <Spinner label="…" />
   if (status === 'error') return <EmptyState icon={Warning} title={c.error} body={`${busError(error, lang)} ${c.fallback}`} action={<button type="button" onClick={retry} className="min-h-11 rounded-full bg-chili px-5 py-2.5 font-semibold text-chili-ink">{c.retry}</button>} />
   if (status !== 'ready') return null
   if (!rawTrips.length) return <EmptyState icon={Bus} title={c.none} body={c.noneBody} />
   if (!trips.length) return <div className="rounded-xl border border-line p-5"><p>{c.noMatch}</p><button type="button" onClick={clear} className="mt-2 text-chili underline">{c.clear}</button></div>
-  return <ul className="grid gap-3" data-testid={direction === 'out' ? 'bus-results' : 'bus-return-results'}>{trips.map(trip => <TripRow key={trip.id} trip={trip} people={query.people} operator={query.operator} journey={query.back ? busJourneyParams(query, direction) : ''} c={c} lang={lang} />)}</ul>
+  return <ul className="grid gap-3" data-testid={direction === 'out' ? 'bus-results' : 'bus-return-results'}>{trips.map(trip => {
+    const incompatible = query.back && (!trip.payment.online || (direction === 'back' && chosenOut && (new Date(trip.departs_at) <= new Date(chosenOut.arrives_at) || Boolean(trip.operator.is_simulated) !== Boolean(chosenOut.operator.is_simulated))))
+    return <TripRow key={trip.id} trip={trip} people={query.people} operator={query.operator} selected={query.back && selected[direction] === trip.id} onSelect={query.back ? () => selectTrip(direction, trip.id) : null} incompatible={incompatible} c={c} lang={lang} />
+  })}</ul>
 }
 
-function TripRow({ trip, people, operator, journey, c, lang }) {
+function TripRow({ trip, people, operator, selected, onSelect, incompatible, c, lang }) {
   const full = trip.seats_left < people
   return (
-    <li className="min-w-0 rounded-2xl border border-line bg-surface p-4 shadow-soft" data-testid="bus-departure">
+    <li className={`min-w-0 rounded-2xl border bg-surface p-4 shadow-soft ${selected ? 'border-chili' : 'border-line'}`} data-testid="bus-departure">
       <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
         <Bus size={18} className="shrink-0" />
         <Link to={`/bus/operators/${trip.operator.id}`} className="hover:text-chili hover:underline">{trip.operator.name}</Link>
@@ -265,9 +278,9 @@ function TripRow({ trip, people, operator, journey, c, lang }) {
             </>}
           </div>
         </div>
-        {full
+        {onSelect ? <button type="button" disabled={full || incompatible} aria-pressed={Boolean(selected)} onClick={onSelect} className="min-h-11 rounded-full bg-chili px-5 py-2.5 text-sm font-semibold text-chili-ink disabled:opacity-50">{full ? c.soldOut : incompatible ? (lang === 'vi' ? 'Không thể ghép' : 'Cannot combine') : selected ? (lang === 'vi' ? 'Đã chọn' : 'Selected') : (lang === 'vi' ? 'Chọn chuyến' : 'Select departure')}</button> : full
           ? <span className="rounded-full bg-line px-5 py-2.5 font-utility text-sm font-semibold text-ink-faint">{c.soldOut}</span>
-          : <Link to={`/bus/trip/${trip.id}?people=${people}${operator ? `&operator=${encodeURIComponent(operator)}` : ''}${journey ? `&${journey}` : ''}`} className="inline-flex min-h-11 items-center rounded-full bg-chili px-5 py-2.5 font-utility text-sm font-semibold text-chili-ink">{c.choose}</Link>}
+          : <Link to={`/bus/trip/${trip.id}?people=${people}${operator ? `&operator=${encodeURIComponent(operator)}` : ''}`} className="inline-flex min-h-11 items-center rounded-full bg-chili px-5 py-2.5 font-utility text-sm font-semibold text-chili-ink">{c.choose}</Link>}
       </div>
     </li>
   )

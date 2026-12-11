@@ -8,7 +8,7 @@ import { useToast } from '../ui/Toast.jsx'
 import { useInputDialog } from '../ui/useInputDialog.jsx'
 import { BUTTON } from '../ui/buttonStyles.js'
 import {
-  adminBusOperators, adminBusRefunds, adminBusSettlementCandidates, adminBusSettlements, adminCompleteBusRefund,
+  adminBusOperators, adminBusRefunds, adminBusRoundtripRefunds, adminCompleteBusRoundtripRefund, adminBusSettlementCandidates, adminBusSettlements, adminCompleteBusRefund,
   adminCreateBusSettlement, adminMarkBusSettlementPaid, adminSetBusOperator, busDate, busError, busMoney, busTime, refreshSimulatedBuses,
 } from '../../lib/bus.js'
 
@@ -24,8 +24,8 @@ export default function AdminBus({ t, lang }) {
   const [loadError, setLoadError] = useState(null)
   const [refreshing, setRefreshing] = useState(false)
   const [applicationId, setApplicationId] = useState(null)
-  const load = useCallback(() => Promise.all([adminBusOperators(), adminBusSettlementCandidates(), adminBusSettlements(), adminBusRefunds()])
-    .then(([operators, candidates, settlements, refunds]) => { setLoadError(null); setData({ operators, candidates, settlements, refunds }) })
+  const load = useCallback(() => Promise.all([adminBusOperators(), adminBusSettlementCandidates(), adminBusSettlements(), adminBusRefunds(), adminBusRoundtripRefunds()])
+    .then(([operators, candidates, settlements, refunds, roundtripRefunds]) => { setLoadError(null); setData({ operators, candidates, settlements, refunds, roundtripRefunds }) })
     .catch((error) => { setLoadError(busError(error, lang)) }), [lang])
   useEffect(() => { load() }, [load])
   async function run(fn) { try { await fn(); load() } catch (error) { toast.error(busError(error, lang)) } }
@@ -55,7 +55,7 @@ export default function AdminBus({ t, lang }) {
   }
   async function refunded(k) {
     const ref = await ask({ title: t(`Đã hoàn ${busMoney(k.refund_amount)}? Nhập mã giao dịch`, `Refunded ${busMoney(k.refund_amount)}? Enter the reference`), minLength: 3 })
-    if (ref) run(() => adminCompleteBusRefund(k.id, ref))
+    if (ref) run(() => (k.grouped ? adminCompleteBusRoundtripRefund : adminCompleteBusRefund)(k.id, ref))
   }
 
   if (loadError) return <div role="alert" className={card}><p>{loadError}</p><button type="button" onClick={load} className={`${BUTTON} mt-3`}>{t('Thử lại', 'Retry')}</button></div>
@@ -122,7 +122,8 @@ export default function AdminBus({ t, lang }) {
 
       <section className={card}>
         <h2 className="mb-3 text-xl font-bold">{t('Hoàn tiền vé xe', 'Bus refunds')}</h2>
-        {data.refunds.length === 0 ? <p className="text-ink-muted">{t('Không có vé chờ hoàn.', 'No refunds owed.')}</p> : (
+        {data.roundtripRefunds.map(k => <div key={k.id} className="mb-3 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3 text-sm"><span><b>{busMoney(k.refund_amount)}</b> · {t('Khứ hồi', 'Round trip')} · {k.passenger_name} · {k.payment_code} · {k.account_ready ? `${k.bank} ${k.account} ${k.holder}` : t('Cần cập nhật tài khoản hoàn chung', 'Common refund account needed')}</span><button type="button" className={BUTTON} disabled={!k.account_ready} onClick={() => refunded({ ...k, grouped:true })}>{t('Đã hoàn cả đơn', 'Order refunded')}</button></div>)}
+        {data.refunds.length === 0 && data.roundtripRefunds.length === 0 ? <p className="text-ink-muted">{t('Không có vé chờ hoàn.', 'No refunds owed.')}</p> : (
           <ul className="grid gap-2">
             {data.refunds.map((k) => (
               <li key={k.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-2 text-sm">

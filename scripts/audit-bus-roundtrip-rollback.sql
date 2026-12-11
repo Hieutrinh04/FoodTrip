@@ -1,0 +1,72 @@
+-- Explicit linked-server audit. Synthetic receipts and fixture trips all ROLLBACK.
+begin;
+set local lock_timeout='5s';
+set local statement_timeout='90s';
+create temporary table audit_roundtrip_checks(name text, passed boolean) on commit drop;
+create function pg_temp.verify(ok boolean,name text) returns void language plpgsql as $$
+begin
+  if ok is distinct from true then raise exception 'Roundtrip audit failed: %',name; end if;
+  insert into audit_roundtrip_checks values(name,true);
+end $$;
+create function pg_temp.group_fixture() returns jsonb language plpgsql as $$
+declare a public.bus_trips; b public.bus_trips; a_id uuid; b_id uuid;
+begin
+  select t.* into strict a from public.bus_trips t join public.bus_routes r on r.id=t.route_id
+    join public.bus_operators o on o.id=r.operator_id join auth.users u on u.id=o.applicant_id
+    where u.email='bus-demo-01@foodtrip.example.test' and not o.is_simulated and o.status='approved'
+      and r.published and r.from_stop='hanoi' and r.to_stop='sapa' order by t.departs_at desc limit 1;
+  select t.* into strict b from public.bus_trips t join public.bus_routes r on r.id=t.route_id
+    join public.bus_operators o on o.id=r.operator_id join auth.users u on u.id=o.applicant_id
+    where u.email='bus-demo-01@foodtrip.example.test' and not o.is_simulated and o.status='approved'
+      and r.published and r.from_stop='sapa' and r.to_stop='hanoi' order by t.departs_at desc limit 1;
+  insert into public.bus_trips(route_id,vehicle_id,departs_at,price,layout,seat_count)
+    values(a.route_id,a.vehicle_id,now()+interval '5 days'+random()*interval '1 hour',a.price,a.layout,a.seat_count) returning id into a_id;
+  insert into public.bus_trips(route_id,vehicle_id,departs_at,price,layout,seat_count)
+    values(b.route_id,b.vehicle_id,now()+interval '7 days'+random()*interval '1 hour',b.price,b.layout,b.seat_count) returning id into b_id;
+  return public.bus_reserve_roundtrip(a_id,b_id,array[a.layout->'seats'->0->>'code'],array[b.layout->'seats'->0->>'code'],
+    'Demo roundtrip rollback','0900000000',gen_random_uuid(),a.price,b.price);
+end $$;
+do $audit$
+declare customer uuid; owner_id uuid; admin_id uuid; g jsonb; paid jsonb; result jsonb; k jsonb;
+  tx bigint:=9100000000000000+floor(random()*1000000)::bigint; amount bigint; group_id uuid; late jsonb; rival jsonb;
+begin
+  select id into strict customer from auth.users where email='bus-demo-02@foodtrip.example.test' and raw_user_meta_data ? 'foodtrip_bus_demo';
+  select id into strict owner_id from auth.users where email='bus-demo-01@foodtrip.example.test' and raw_user_meta_data ? 'foodtrip_bus_demo';
+  select user_id into strict admin_id from public.admin_users limit 1;
+  perform set_config('request.jwt.claim.sub',customer::text,true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',customer,'aal','aal1')::text,true);
+  g:=pg_temp.group_fixture(); group_id:=(g->>'id')::uuid; amount:=(g->>'total_price')::bigint;
+  perform pg_temp.verify(g->>'status'='held' and jsonb_array_length(g->'tickets')=2,'two held legs in one order');
+  result:=public.apply_sepay_transfer(jsonb_build_object('id',tx,'transferAmount',amount/2,'content',g->>'payment_code','transferType','in','accountNumber','QA-ROUNDTRIP-ROLLBACK'),'QA-ROUNDTRIP-ROLLBACK',false);
+  perform pg_temp.verify(result->>'outcome'='underpaid','underpayment confirms neither leg');
+  perform pg_temp.verify(not exists(select 1 from public.bus_tickets where roundtrip_id=group_id and payment_status='paid'),'no partial paid ticket');
+  result:=public.apply_sepay_transfer(jsonb_build_object('id',tx,'transferAmount',amount/2,'content',g->>'payment_code','transferType','in','accountNumber','QA-ROUNDTRIP-ROLLBACK'),'QA-ROUNDTRIP-ROLLBACK',false);
+  perform pg_temp.verify((result->>'duplicate')::boolean,'duplicate receipt is idempotent');
+  result:=public.apply_sepay_transfer(jsonb_build_object('id',tx+1,'transferAmount',amount-amount/2,'content',g->>'payment_code','transferType','in','accountNumber','QA-ROUNDTRIP-ROLLBACK'),'QA-ROUNDTRIP-ROLLBACK',false);
+  paid:=public.bus_roundtrip_ticket(group_id);
+  perform pg_temp.verify(result->>'outcome'='paid' and not exists(select 1 from jsonb_array_elements(paid->'tickets') x where x->>'payment_status'<>'paid'),'one receipt confirms both legs');
+  perform set_config('request.jwt.claim.sub',owner_id::text,true);
+  for k in select * from jsonb_array_elements(paid->'tickets') loop
+    perform pg_temp.verify(exists(select 1 from jsonb_array_elements(public.bus_trip_manifest((k->'trip'->>'id')::uuid)) x where x->>'id'=k->>'id' and x->>'payment_status'='paid'),'operator sees paid leg');
+  end loop;
+  perform set_config('request.jwt.claim.sub',customer::text,true);
+  perform pg_temp.verify((public.bus_roundtrip_refund_quote(group_id)->>'refund')::bigint=amount,'combined refund quote');
+  g:=public.bus_cancel_roundtrip(group_id,'QA rollback','QA BANK','0123456789','DEMO QA');
+  perform pg_temp.verify(g->>'status'='cancelled' and g->>'payment_status'='refund_pending','both cancelled and one refund pending');
+  perform set_config('request.jwt.claim.sub',admin_id::text,true);
+  perform pg_temp.verify(exists(select 1 from jsonb_array_elements(public.admin_bus_roundtrip_refunds()) x where x->>'id'=group_id::text and (x->>'refund_amount')::bigint=amount),'admin one refund amount');
+  perform public.admin_complete_bus_roundtrip_refund(group_id,'QA-ROUNDTRIP-ROLLBACK');
+  perform set_config('request.jwt.claim.sub',customer::text,true);
+  perform pg_temp.verify(public.bus_roundtrip_ticket(group_id)->>'payment_status'='refunded','one refund reference settles both legs');
+  perform pg_temp.verify(not exists(select 1 from public.bus_ticket_seats s join public.bus_tickets t on t.id=s.ticket_id where t.roundtrip_id=group_id),'all grouped seats released');
+  late:=pg_temp.group_fixture(); group_id:=(late->>'id')::uuid;
+  update public.bus_tickets set hold_until=now()-interval '1 minute' where roundtrip_id=group_id;
+  perform public.bus_expire_holds();
+  k:=late->'tickets'->1;
+  rival:=public.bus_reserve((k->'trip'->>'id')::uuid,array[k->'seats'->>0],'Demo rival','0900000000','direct',gen_random_uuid(),(k->>'total_price')::bigint);
+  result:=public.apply_sepay_transfer(jsonb_build_object('id',tx+2,'transferAmount',late->>'total_price','content',late->>'payment_code','transferType','in','accountNumber','QA-ROUNDTRIP-ROLLBACK'),'QA-ROUNDTRIP-ROLLBACK',false);
+  perform pg_temp.verify(result->>'outcome'='seats-gone','late payment cannot take another passenger seat');
+  perform pg_temp.verify(not exists(select 1 from public.bus_ticket_seats s join public.bus_tickets t on t.id=s.ticket_id where t.roundtrip_id=group_id),'late conflict takes neither leg');
+end $audit$;
+select * from audit_roundtrip_checks;
+rollback;

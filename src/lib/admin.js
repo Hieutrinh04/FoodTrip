@@ -169,7 +169,7 @@ export function toCsv(rows, columns) {
 /** Every transfer SePay reported, newest first — "attention" leaves out the ones that paid a booking. */
 export async function listPayments({ show = 'all', pageIndex = 0 } = {}) {
   let query = supabase.from('payment_transactions')
-    .select('id, provider, booking_id, reservation_id, bus_ticket_id, payment_code, amount, content, reference_code, gateway, transaction_date, outcome, created_at', { count: 'exact' })
+    .select('id, provider, booking_id, reservation_id, bus_ticket_id, bus_roundtrip_id, payment_code, amount, content, reference_code, gateway, transaction_date, outcome, created_at', { count: 'exact' })
     .order('created_at', { ascending: false })
   if (show === 'attention') query = query.eq('provider', 'sepay').in('outcome', ['underpaid', 'no-booking', 'not-pending', 'wrong-account', 'seats-gone', 'pay-operator'])
   const { data, error, count } = await page(query, pageIndex)

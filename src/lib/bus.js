@@ -19,6 +19,18 @@ export const reserveBusSeats = ({ trip, seats, name, phone, method, key, total }
 export const getBusTicket = (id) => rpc('bus_ticket', { p_ticket: id })
 export const confirmSimulatedBusPayment = (id) => rpc('bus_confirm_simulated_payment', { p_ticket: id })
 export const myBusTickets = () => rpc('bus_my_tickets')
+export const myBusRoundtrips = () => rpc('bus_my_roundtrips')
+export const getBusRoundtrip = id => rpc('bus_roundtrip_ticket', { p_order: id })
+export const reserveBusRoundtrip = ({ out, back, outSeats, backSeats, name, phone, key, outTotal, backTotal }) => rpc('bus_reserve_roundtrip', { p_out: out, p_back: back, p_out_seats: outSeats, p_back_seats: backSeats, p_name: name, p_phone: phone, p_key: key, p_out_total: outTotal, p_back_total: backTotal })
+export const confirmSimulatedRoundtrip = id => rpc('bus_confirm_simulated_roundtrip', { p_order: id })
+export const busRoundtripQuote = id => rpc('bus_roundtrip_refund_quote', { p_order: id })
+export const cancelBusRoundtrip = (id, { reason, bank, account, holder }) => rpc('bus_cancel_roundtrip', { p_order: id, p_reason: reason || null, p_bank: bank || null, p_account: account || null, p_holder: holder || null })
+export const setBusRoundtripRefundAccount = (id, { bank, account, holder }) => rpc('bus_roundtrip_refund_account', { p_order: id, p_bank: bank, p_account: account, p_holder: holder })
+export async function getBusRoundtripPayment(id) {
+  const { data, error } = await supabase.functions.invoke('sepay-create-payment', { body: { busRoundtripId: id } })
+  if (error) throw new Error(error.context?.status === 403 ? 'not-your-ticket' : 'failed')
+  return data
+}
 export const busRefundQuote = (id) => rpc('bus_refund_quote', { p_ticket: id })
 export const cancelBusTicket = (id, { reason, bank, account, holder }) =>
   rpc('bus_cancel_ticket', { p_ticket: id, p_reason: reason || null, p_bank: bank || null, p_account: account || null, p_holder: holder || null })
@@ -65,6 +77,8 @@ export const adminCreateBusSettlement = (op, until) => rpc('admin_create_bus_set
 export const adminMarkBusSettlementPaid = (id, reference) => rpc('admin_mark_bus_settlement_paid', { p_settlement: id, p_reference: reference })
 export const adminBusSettlements = () => rpc('admin_bus_settlements')
 export const adminBusRefunds = () => rpc('admin_bus_refunds')
+export const adminBusRoundtripRefunds = () => rpc('admin_bus_roundtrip_refunds')
+export const adminCompleteBusRoundtripRefund = (id, reference) => rpc('admin_complete_bus_roundtrip_refund', { p_order: id, p_reference: reference })
 export const adminCompleteBusRefund = (id, reference) => rpc('admin_complete_bus_refund', { p_ticket: id, p_reference: reference })
 
 export const TICKET_STATUS = {
@@ -74,9 +88,13 @@ export const TICKET_STATUS = {
   no_show: { vi: 'Không lên xe', en: 'No-show' },
   cancelled: { vi: 'Đã huỷ', en: 'Cancelled' },
   expired: { vi: 'Hết thời gian giữ ghế', en: 'Hold expired' },
+  partial: { vi: 'Một lượt đã thay đổi', en: 'One leg changed' },
 }
 
 const ERRORS = {
+  'invalid-roundtrip': ['Chuyến về phải đúng chiều ngược lại và khởi hành sau khi chuyến đi đến nơi.', 'Choose a return in the opposite direction after the outbound arrival.'],
+  'roundtrip-payment-unavailable': ['Chọn hai chuyến cùng hỗ trợ thanh toán QR; không ghép chuyến thật với chuyến giả lập.', 'Both departures must support QR payment; real and simulated trips cannot be combined.'],
+  'roundtrip-required': ['Vé này thuộc đơn khứ hồi. Hãy thanh toán hoặc huỷ từ đơn chung.', 'This ticket belongs to a round-trip order. Pay or cancel from the combined order.'],
   'read-timeout': ['Kết nối phản hồi quá lâu. Hãy thử lại.', 'The connection took too long. Please retry.'],
   'application-consent-required': ['Vui lòng xác nhận đồng ý gửi hồ sơ hợp tác.', 'Please confirm your partnership application consent.'],
   'invalid-application': ['Kiểm tra lại tên đơn vị, địa chỉ và khu vực hoạt động.', 'Check the business name, address and service area.'],

@@ -942,6 +942,110 @@ test('all migrations on one schema: tenants, roles and private data', async (t) 
         await as('customer'); await denied(`select * from public.${table}`)
       }
     })
+    await t.test('bus round-trip order: atomic two-leg seats, one receipt, both manifests and one refund', async () => {
+      await db.exec('reset role')
+      const layout = { decks:1, rows:1, cols:2, seats:[{code:'A1',deck:0,row:0,col:0},{code:'A2',deck:0,row:0,col:1}] }
+      const op = (await rows("insert into public.bus_operators(applicant_id,name,phone,address,status) values($1,'Roundtrip Operator','0900000000','QA operator address','approved') returning id", [users.otherOwner]))[0].id
+      await rows("insert into public.bus_members(operator_id,user_id,role) values($1,$2,'owner')",[op,users.otherOwner])
+      await as('otherOwner')
+      const vehicle = (await rows("select public.bus_save_vehicle($1,null,'Roundtrip coach','seat',$2::jsonb) as id",[op,JSON.stringify(layout)]))[0].id
+      const makeRoute = async (from,to) => (await rows('select public.bus_save_route($1,null,$2::jsonb) as id',[op,JSON.stringify({from_stop:from,to_stop:to,from_name:from,to_name:to,pickup:'QA pick-up',dropoff:'QA drop-off',duration_minutes:120,free_cancel_hours:24,published:true})]))[0].id
+      const aRoute=await makeRoute('hanoi','sapa'), bRoute=await makeRoute('sapa','hanoi')
+      await db.exec('reset role')
+      const makeTrip = async (route,days) => (await rows("insert into public.bus_trips(route_id,vehicle_id,departs_at,price,layout,seat_count) values($1,$2,now()+make_interval(days=>$3),200000,$4::jsonb,2) returning id",[route,vehicle,days,JSON.stringify(layout)]))[0].id
+      const a=await makeTrip(aRoute,4), b=await makeTrip(bRoute,6)
+      const reserve = async key => (await rows("select public.bus_reserve_roundtrip($1,$2,array['A1'],array['A1'],'Demo combined','0900000000',$3,200000,200000) as g",[a,b,key]))[0].g
+      await as('customer')
+      const key=crypto.randomUUID(), held=await reserve(key)
+      assert.deepEqual([held.status,held.total_price,held.tickets.length],['held',400000,2])
+      assert.equal((await reserve(key)).id,held.id)
+      assert.ok(held.tickets.every(k=>k.roundtrip_id===held.id && k.status==='held'))
+      await assert.rejects(db.query("select public.bus_cancel_ticket($1,'cancel',null,null,null)",[held.tickets[0].id]),/roundtrip-required/)
+      await assert.rejects(db.query('select public.bus_confirm_simulated_roundtrip($1)',[held.id]),/not-simulated-ticket/)
+      await as('stranger')
+      for (const fn of ['bus_roundtrip_ticket','bus_roundtrip_refund_quote','bus_confirm_simulated_roundtrip']) await denied(`select public.${fn}($1)`,[held.id])
+      await denied("select public.bus_cancel_roundtrip($1,'no',null,null,null)",[held.id])
+      await denied("select public.bus_cancel_ticket($1,'no',null,null,null)",[held.tickets[0].id])
+      await db.exec('reset role')
+      const transfer = async (id,amount,code=held.payment_code) => (await rows("select public.apply_sepay_transfer($1::jsonb,'QA-ACCOUNT',false) as r",[JSON.stringify({id,transferAmount:amount,transferType:'in',content:code,accountNumber:'QA-ACCOUNT'})]))[0].r
+      assert.equal((await transfer(99501,200000,held.tickets[0].payment_code)).outcome,'not-pending','child codes cannot confirm half an order')
+      assert.equal((await transfer(99502,100000)).outcome,'underpaid')
+      assert.equal((await transfer(99502,100000)).duplicate,true)
+      assert.equal((await transfer(99503,300000)).outcome,'paid')
+      await as('customer')
+      const paid=(await rows('select public.bus_roundtrip_ticket($1) as g',[held.id]))[0].g
+      assert.ok(paid.tickets.every(k=>k.status==='confirmed' && k.payment_status==='paid'))
+      await as('otherOwner')
+      for (const trip of [a,b]) assert.ok((await rows('select public.bus_trip_manifest($1) as m',[trip]))[0].m.some(k=>k.payment_status==='paid'))
+      await as('customer')
+      assert.equal((await rows('select public.bus_roundtrip_refund_quote($1) as q',[held.id]))[0].q.refund,400000)
+      await assert.rejects(db.query("select public.bus_cancel_roundtrip($1,'cancel',null,null,null)",[held.id]),/refund-account-required/)
+      const cancelled=(await rows("select public.bus_cancel_roundtrip($1,'cancel','QA BANK','0123456789','DEMO QA') as g",[held.id]))[0].g
+      assert.ok(cancelled.tickets.every(k=>k.status==='cancelled' && k.payment_status==='refund_pending'))
+      await assert.rejects(db.query("select public.bus_set_refund_account($1,'QA','0123456789','DEMO QA')",[held.tickets[0].id]),/roundtrip-required/)
+      await as('admin')
+      await assert.rejects(db.query("select public.admin_complete_bus_refund($1,'QA-BLOCK')",[held.tickets[0].id]),/roundtrip-required/)
+      assert.ok(!(await rows('select public.admin_bus_refunds() as r'))[0].r.some(k=>held.tickets.some(t=>t.id===k.id)))
+      assert.equal((await rows('select public.admin_bus_roundtrip_refunds() as r'))[0].r.find(g=>g.id===held.id).refund_amount,400000)
+      await rows("select public.admin_complete_bus_roundtrip_refund($1,'QA-ONE-REFUND')",[held.id])
+      await as('customer')
+      assert.equal((await rows('select public.bus_roundtrip_ticket($1) as g',[held.id]))[0].g.payment_status,'refunded')
+      await db.exec('reset role')
+      assert.equal((await rows('select count(*)::int as n from public.bus_ticket_seats where ticket_id=any($1::uuid[])',[held.tickets.map(k=>k.id)]))[0].n,0)
+      assert.equal((await rows('select count(*)::int as n from public.payment_transactions where bus_roundtrip_id=$1 and outcome=\'paid\'',[held.id]))[0].n,1)
+      // A conflict on the second leg rolls back the first leg, its ticket and notifications.
+      await as('stranger')
+      await rows("select public.bus_reserve($1,array['A1'],'Another Demo','0900000001','direct',$2,200000)",[b,crypto.randomUUID()])
+      await as('customer')
+      await assert.rejects(reserve(crypto.randomUUID()),/seat-taken/)
+      await db.exec('reset role')
+      assert.equal((await rows("select count(*)::int as n from public.bus_ticket_seats where trip_id=$1 and seat_code='A1'",[a]))[0].n,0)
+      // Late payment must reacquire both legs or neither. No partial confirmation.
+      const lateA=await makeTrip(aRoute,8), lateB=await makeTrip(bRoute,10)
+      const newGroup=async()=> (await rows("select public.bus_reserve_roundtrip($1,$2,array['A1'],array['A1'],'Late Demo','0900000000',$3,200000,200000) as g",[lateA,lateB,crypto.randomUUID()]))[0].g
+      await as('customer')
+      const late=await newGroup()
+      await db.exec('reset role')
+      await rows("update public.bus_tickets set hold_until=now()-interval '1 minute' where roundtrip_id=$1",[late.id])
+      await rows('select public.bus_expire_holds()')
+      await as('stranger')
+      const rival=(await rows("select public.bus_reserve($1,array['A1'],'Rival Demo','0900000001','direct',$2,200000) as k",[lateB,crypto.randomUUID()]))[0].k
+      await db.exec('reset role')
+      assert.equal((await transfer(99504,400000,late.payment_code)).outcome,'seats-gone')
+      assert.equal((await rows('select count(*)::int as n from public.bus_ticket_seats where trip_id=$1',[lateA]))[0].n,0)
+      await as('customer')
+      assert.ok((await rows('select public.bus_roundtrip_ticket($1) as g',[late.id]))[0].g.tickets.every(k=>k.status==='expired' && k.payment_status==='unpaid'))
+      await as('stranger')
+      await rows("select public.bus_cancel_ticket($1,'Release QA',null,null,null)",[rival.id])
+      await db.exec('reset role')
+      assert.equal((await transfer(99505,400000,late.payment_code)).outcome,'paid','late receipt reacquires both free legs atomically')
+      await as('customer')
+      assert.ok((await rows('select public.bus_roundtrip_ticket($1) as g',[late.id]))[0].g.tickets.every(k=>k.payment_status==='paid'))
+      // A trip cancelled by its owner blocks paying the remaining leg too.
+      await as('otherOwner')
+      await rows("select public.bus_set_trip($1,'cancelled',null)",[lateA])
+      await db.exec('reset role')
+      assert.equal((await transfer(99506,400000,late.payment_code)).outcome,'not-pending')
+      // Simulated groups never enter real payment/refund ledgers.
+      const ledgerBefore=(await rows('select count(*)::int as n from public.payment_transactions'))[0].n
+      await rows("update public.bus_operators set is_simulated=true,simulation_key='qa-roundtrip' where id=$1",[op])
+      const simA=await makeTrip(aRoute,12), simB=await makeTrip(bRoute,14)
+      await as('customer')
+      const sim=(await rows("select public.bus_reserve_roundtrip($1,$2,array['A1'],array['A1'],'Sim Demo','0900000000',$3,200000,200000) as g",[simA,simB,crypto.randomUUID()]))[0].g
+      assert.equal(sim.is_simulated,true)
+      const simPaid=(await rows('select public.bus_confirm_simulated_roundtrip($1) as g',[sim.id]))[0].g
+      assert.ok(simPaid.tickets.every(k=>k.payment_status==='paid'))
+      assert.equal((await rows('select public.bus_confirm_simulated_roundtrip($1) as g',[sim.id]))[0].g.id,sim.id)
+      const simRefund=(await rows("select public.bus_cancel_roundtrip($1,'Sim cancel',null,null,null) as g",[sim.id]))[0].g
+      assert.equal(simRefund.payment_status,'refunded')
+      await db.exec('reset role')
+      assert.equal((await transfer(99507,400000,sim.payment_code)).outcome,'simulation-ticket')
+      assert.equal((await rows('select count(*)::int as n from public.payment_transactions'))[0].n,ledgerBefore)
+      await rows('update public.bus_operators set is_simulated=false,simulation_key=null where id=$1',[op])
+      await as('customer')
+      for (const table of ['bus_roundtrip_orders','bus_tickets']) await denied(`select * from public.${table}`)
+    })
+
     await t.test('native flight Demo: round trips, private passenger data, holds, simulated payment and full refund', async () => {
       await db.exec('reset role')
       const paymentsBefore = (await rows('select count(*)::int as n from public.payment_transactions'))[0].n
@@ -1047,7 +1151,7 @@ test('all migrations on one schema: tenants, roles and private data', async (t) 
       assert.equal(ignored.outcome, 'simulation-ticket')
       await db.exec('reset role')
       assert.equal((await rows('select count(*)::int as n from public.payment_transactions where bus_ticket_id=$1', [paid.id]))[0].n, 0)
-      const real = (await rows('select id from public.bus_tickets where not is_simulated and user_id=$1 limit 1', [users.customer]))[0]
+      const real = (await rows('select id from public.bus_tickets where not is_simulated and roundtrip_id is null and user_id=$1 limit 1', [users.customer]))[0]
       await db.query("update public.bus_trips set departs_at=now()-interval '1 hour' where id=$1", [trip.id])
       assert.equal((await rows('select count(*)::int as n from private.bus_settleable($1,current_date)', [trip.operator.id]))[0].n, 0, 'even a paid, unrefunded simulation is never settled')
       await as('customer')
