@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readdir, readFile } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
 import { TOUR_TEMPLATES } from '../src/data/tourTemplates.js'
+import { GROUND_STOPS } from '../src/lib/gettingThere.js'
 import { createToursFromTemplates } from '../src/lib/tours.js'
 
 // Every migration, replayed in order on a real in-memory PostgreSQL. Only what
@@ -1393,6 +1394,37 @@ test('all migrations on one schema: tenants, roles and private data', async (t) 
       await as(null)
       assert.ok(!(await rows('select public.tour_directory() as d'))[0].d.some(t=>t.tour_id===tour))
       assert.ok(!(await rows("select public.community_tour_feed(null,null,30,'') as f"))[0].f.some(t=>t.id===tour))
+    })
+    await t.test('Demo bus coverage serves every listed stop pair, persists seats and respects closed inventory',async()=>{
+      await db.exec('reset role')
+      await rows("update auth.users set email='bus-demo-99@foodtrip.example.test',raw_user_meta_data=jsonb_build_object('foodtrip_bus_demo','99') where id=$1",[users.stranger])
+      const [{id:demo}]=await rows("insert into public.bus_operators(applicant_id,name,phone,address,status) values($1,'Nhà xe Demo 99 – Phủ tuyến','0900000000','Văn phòng Demo kiểm tra','approved') returning id",[users.stranger])
+      await rows("insert into public.bus_members values($1,$2,'owner',now())",[demo,users.stranger])
+      await rows("insert into public.bus_vehicles(operator_id,name,kind,layout,seat_count) select $1,'Xe mẫu Demo phủ tuyến',kind,layout,seat_count from public.bus_vehicles where active and seat_count>=10 order by seat_count desc limit 1",[demo])
+      const [{n:stops}]=await rows('select count(*)::int as n from private.bus_demo_stops')
+      assert.equal(stops,67)
+      assert.deepEqual((await rows('select slug from private.bus_demo_stops order by slug')).map(s=>s.slug),GROUND_STOPS.map(s=>s.slug).sort())
+      const [{n:covered}]=await rows("select count(*)::int as n from private.bus_demo_stops a cross join private.bus_demo_stops b where a.slug<>b.slug and jsonb_array_length(public.bus_search(a.slug,b.slug,current_date+360))>=4")
+      assert.equal(covered,stops*(stops-1),'all 4422 directed pairs have persisted departures')
+      const search=async(from='ho-chi-minh-city',to='hai-phong')=>(await rows('select public.bus_search($1,$2,current_date+360) as trips',[from,to]))[0].trips
+      const trips=await search();assert.equal(trips.length,4)
+      assert.equal((await search())[0].id,trips[0].id,'repeated search returns the same stored departure')
+      const out=trips[0]
+      const [{seat}]=await rows("select layout->'seats'->0->>'code' as seat from public.bus_trips where id=$1",[out.id])
+      await as('customer')
+      const ticket=(await rows("select public.bus_reserve($1,$2,'Demo coverage passenger','0900000000','online',$3,$4) as k",[out.id,[seat],crypto.randomUUID(),out.price]))[0].k
+      assert.equal((await search())[0].seats_left,out.seats_left-1,'search reflects held seats')
+      await db.exec('reset role')
+      await rows("update public.bus_trips set status='closed' where id=$1",[out.id]);assert.equal((await search()).length,3,'closed trip is not recreated')
+      const [{route_id:route}]=await rows('select route_id from public.bus_trips where id=$1',[out.id])
+      await rows('update public.bus_routes set published=false where id=$1',[route]);assert.equal((await search()).length,0,'paused route remains paused')
+      await rows("update public.bus_operators set status='suspended' where id=$1",[demo]);assert.equal((await search('hanoi','con-dao-pier')).length,0,'suspended operator stays suspended')
+      assert.equal((await search('unknown-stop','hanoi')).length,0)
+      assert.equal((await search('hanoi','hanoi')).length,0)
+      assert.equal((await rows("select public.bus_search('hanoi','sapa',current_date+366) as t"))[0].t.length,0)
+      assert.ok(ticket.id)
+      await as('customer');await denied('select * from private.bus_demo_stops')
+      await denied("select private.ensure_bus_demo_day('hanoi','sapa',current_date+1)")
     })
     await t.test('email queue leases, frozen retries, stale tour events and admin diagnostics',async()=>{
       await as('customer')

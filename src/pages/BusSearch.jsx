@@ -59,6 +59,7 @@ function todayIso() {
   const d = new Date(Date.now() + 7 * 3600e3)
   return d.toISOString().slice(0, 10)
 }
+const lastDemoDate=()=>new Date(Date.now()+7*3600e3+365*86400e3).toISOString().slice(0,10)
 
 const STOPS = [...GROUND_STOPS].sort((a, b) => a.name.localeCompare(b.name, 'vi'))
 const field = 'mt-1.5 min-h-11 w-full min-w-0 rounded-xl border border-line-strong bg-paper px-3 py-2.5 text-ink outline-none focus:border-chili'
@@ -146,6 +147,7 @@ function SearchForQuery({ params, setParams }) {
       <span className="eyebrow">{c.eyebrow}</span>
       <h1 className="mb-3 mt-3 text-3xl font-bold md:text-4xl">{c.title}</h1>
       <p className="mt-2 max-w-[60ch] text-ink-muted">{c.sub}</p>
+      <p className="mt-2 max-w-[70ch] text-sm text-ink-muted">{lang==='vi'?'Mạng nhà xe Demo phủ các điểm đi/đến trong danh sách, với lịch đặt trước tối đa 365 ngày. Giá và thời gian của tuyến Demo mang tính minh hoạ.':'Demo operators cover the listed stops with dates up to 365 days ahead. Demo fares and durations are illustrative.'}</p>
       <div className="mt-4 flex flex-wrap gap-4 text-sm font-semibold text-chili"><Link to="/bus/operators" className="underline">{lang === 'vi' ? 'Khám phá các nhà xe' : 'Explore operators'}</Link><Link to="/hop-tac/nha-xe" className="underline">{lang === 'vi' ? 'Nhà xe đăng ký hợp tác' : 'Become a bus partner'}</Link></div>
       {allTrips.some((trip) => trip.operator.is_simulated) && <BusSimulationNotice lang={lang} />}
 
@@ -169,9 +171,9 @@ function SearchForQuery({ params, setParams }) {
           </select>
         </label>
         <label className={label}>{c.date}
-          <input type="date" required min={todayIso()} value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value, back: form.back && form.back < e.target.value ? e.target.value : form.back })} className={field} />
+          <input type="date" required min={todayIso()} max={lastDemoDate()} value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value, back: form.back && form.back < e.target.value ? e.target.value : form.back })} className={field} />
         </label>
-        {roundTrip && <label className={label}>{c.backDate}<input required type="date" min={form.date} value={form.back} onChange={e => setForm({ ...form, back: e.target.value })} className={field} /></label>}
+        {roundTrip && <label className={label}>{c.backDate}<input required type="date" min={form.date} max={lastDemoDate()} value={form.back} onChange={e => setForm({ ...form, back: e.target.value })} className={field} /></label>}
         <label className={label}>{c.people}
           <input type="number" min={1} max={10} value={form.people} onChange={(e) => setForm({ ...form, people: Math.min(10, Math.max(1, Number(e.target.value) || 1)) })} className={field} />
         </label>
@@ -249,6 +251,8 @@ function BusLeg({ status, error, rawTrips, trips, query, direction, selected, ch
 
 function TripRow({ trip, people, operator, selected, onSelect, incompatible, c, lang }) {
   const full = trip.seats_left < people
+  const localDay=iso=>new Date(Date.parse(iso)+7*3600e3).toISOString().slice(0,10)
+  const arrivesLater=localDay(trip.arrives_at)!==localDay(trip.departs_at)
   return (
     <li className={`min-w-0 rounded-2xl border bg-surface p-4 shadow-soft ${selected ? 'border-chili' : 'border-line'}`} data-testid="bus-departure">
       <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
@@ -261,6 +265,7 @@ function TripRow({ trip, people, operator, selected, onSelect, incompatible, c, 
         <div>
           <p className="flex items-center gap-2 text-xl font-bold tabular">{busTime(trip.departs_at, lang)}<ArrowRight size={16} className="text-ink-faint" />{busTime(trip.arrives_at, lang)}</p>
           <p className="mt-1 flex items-center gap-1.5 text-sm text-ink-muted"><Clock size={14} />{busDuration(trip.route.duration_minutes, lang)}</p>
+          {arrivesLater && <p className="mt-1 text-xs text-ink-muted">{lang==='vi'?'Đến nơi':'Arrives'} {busDate(trip.arrives_at,lang)}</p>}
         </div>
         <p className="font-bold text-chili">{busMoney(trip.price)}<span className="block text-xs font-normal text-ink-muted">{c.perPerson}</span></p>
       </div>
