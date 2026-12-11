@@ -12,6 +12,20 @@ test('tour refund email fits mobile/desktop and links the exact booking',async({
   await page.screenshot({path:`test-results/tour-email-preview-${page.viewportSize().width}.png`,fullPage:true})
 })
 
+test('flight round-trip refund email shows Demo and both seat maps on mobile and desktop',async({page})=>{
+  const payload=notificationEmailPayload({id:'qa',user_id:'qa',email_claim_token:'qa',kind:'flight_demo.refunded',title:'Đã huỷ vé và hoàn tiền máy bay Demo',body:'FTD-12345678 · Đã hoàn tiền Demo. Ghế cả hai lượt đã được trả lại.',link:'/flights/ticket/qa',created_at:'2026-12-11T05:00:00Z'},'guest@foodtrip.vn',{key:'fixture',from:'FoodTrip <thongbao@foodtrip.vn>',site:'https://foodtrip.vn'},
+    {reference:'FTD-12345678',passenger_count:2,status:'cancelled',payment_status:'refunded',total_price:6000000,refund_amount:6000000,legs:[
+      {origin:'SGN',destination:'HPH',number:'FT101',departs_at:'2026-12-20T00:30:00Z',arrives_at:'2026-12-20T02:30:00Z',seats:['12F','12E']},
+      {origin:'HPH',destination:'SGN',number:'FT102',departs_at:'2026-12-22T06:00:00Z',arrives_at:'2026-12-22T08:00:00Z',seats:['2B','2A']}]})
+  await page.setContent(payload.html)
+  await expect(page.getByRole('heading')).toContainText('[DEMO]')
+  await expect(page.getByText(/không phải vé hàng không thật/)).toBeVisible()
+  await expect(page.getByText(/Ghế theo thứ tự hành khách: 12F, 12E/)).toContainText('2B, 2A')
+  await expect(page.getByRole('link',{name:'Xem vé Demo trên FoodTrip'})).toHaveAttribute('href','https://foodtrip.vn/flights/ticket/qa')
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false)
+  await page.screenshot({path:`test-results/flight-email-preview-${page.viewportSize().width}.png`,fullPage:true})
+})
+
 test('admin sees unconfigured email and queue totals without claiming inbox delivery',async({page})=>{
   const mock=await mockBackend(page,{role:'customer'})
   await page.route('**/rpc/is_admin',r=>r.fulfill({json:true}))

@@ -12,7 +12,7 @@ const MIGRATIONS = new URL('../supabase/migrations/', import.meta.url)
 const SUPABASE_STUBS = `
   create role anon; create role authenticated; create role service_role;
   create schema auth; create schema storage; create schema extensions; create schema cron;
-  create table auth.users(id uuid primary key, email text, raw_user_meta_data jsonb default '{}', created_at timestamptz default now(), last_sign_in_at timestamptz, banned_until timestamptz);
+  create table auth.users(id uuid primary key, email text, raw_user_meta_data jsonb default '{}', email_confirmed_at timestamptz, created_at timestamptz default now(), last_sign_in_at timestamptz, banned_until timestamptz);
   create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
   create function auth.role() returns text language sql stable as $$ select current_user::text $$;
   create function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb $$;
@@ -1562,6 +1562,49 @@ test('all migrations on one schema: tenants, roles and private data', async (t) 
       assert.ok(ticket.id)
       await as('customer');await denied('select * from private.bus_demo_stops')
       await denied("select private.ensure_bus_demo_day('hanoi','sapa',current_date+1)")
+    })
+    await t.test('verified flight email uses final seats, checks ownership and suppresses superseded instructions',async()=>{
+      await db.exec('reset role')
+      await rows("update auth.users set email='flight-email@foodtrip.vn',email_confirmed_at=now(),raw_user_meta_data='{}' where id=$1",[users.customer])
+      await as('customer')
+      const date=(await rows("select ((now() at time zone 'Asia/Ho_Chi_Minh')::date+286)::text as d"))[0].d
+      const out=(await rows("select public.flight_demo_search('SGN','HPH',$1) as f",[date]))[0].f[0]
+      const back=(await rows("select public.flight_demo_search('HPH','SGN',$1::date+2) as f",[date]))[0].f[0]
+      const k=(await rows("select public.flight_demo_reserve_seats($1,$2,array['Private passenger A','Private passenger B'],'0900000000',$3,$4,array[72,71],array[8,7]) as k",[out.id,back.id,crypto.randomUUID(),(out.price+back.price)*2]))[0].k
+      await denied('select public.notification_email_flight_context($1,$2)',[crypto.randomUUID(),crypto.randomUUID()])
+      const claim=async(kind)=>{
+        await db.exec('reset role')
+        return (await rows("update public.notifications set email_claim_token=gen_random_uuid(),email_claimed_at=now() where ref=$1 and kind=$2 returning *",[k.id,kind]))[0]
+      }
+      const context=async(n)=>{
+        await db.exec('set role service_role')
+        return (await rows('select public.notification_email_flight_context($1,$2) as c',[n.id,n.email_claim_token]))[0].c
+      }
+      const held=await claim('flight_demo.held');assert.equal(held.email_status,'pending')
+      const snapshot=await context(held)
+      assert.deepEqual(snapshot.context.legs.map(l=>l.seats),[['12F','12E'],['2B','2A']])
+      assert.equal(snapshot.context.passenger_count,2)
+      assert.doesNotMatch(JSON.stringify(snapshot),/Private passenger|0900000000/)
+      await assert.rejects(rows('select public.notification_email_flight_context($1,$2)',[held.id,crypto.randomUUID()]),/email-claim-lost/)
+      await as('customer');await rows('select public.flight_demo_confirm($1)',[k.id])
+      assert.equal((await context(held)).skipped,'flight-state-superseded')
+      const paid=await claim('flight_demo.paid');assert.equal((await context(paid)).context.payment_status,'paid')
+      await as('customer');await rows('select public.flight_demo_cancel($1)',[k.id])
+      const refund=await claim('flight_demo.refunded')
+      assert.equal((await context(refund)).context.refund_amount,k.total_price)
+      assert.equal((await context(paid)).context.payment_status,'refunded','payment receipt stays valid historical evidence')
+      await db.exec('reset role')
+      await rows('update auth.users set email_confirmed_at=null where id=$1',[users.customer])
+      assert.equal((await context(refund)).skipped,'recipient-unverified-or-test')
+      await db.exec('reset role')
+      await rows('update auth.users set email_confirmed_at=now() where id=$1',[users.customer])
+      await rows('update public.notifications set user_id=$2 where id=$1',[refund.id,users.stranger])
+      assert.equal((await context(refund)).skipped,'flight-recipient-mismatch')
+      await db.exec('reset role')
+      await rows("update auth.users set raw_user_meta_data='{\"foodtrip_bus_demo\":\"fixture\"}' where id=$1",[users.customer])
+      assert.equal((await rows('select private.flight_demo_email_allowed($1) as ok',[users.customer]))[0].ok,false)
+      await rows("update auth.users set email='customer@example.test',email_confirmed_at=null,raw_user_meta_data='{}' where id=$1",[users.customer])
+      assert.ok((await rows("select count(*)::int as n from public.notifications where kind like 'flight_demo.%' and email_error='demo-in-app-only'"))[0].n>0,'old suppressed events are not replayed')
     })
     await t.test('email queue leases, frozen retries, stale tour events and admin diagnostics',async()=>{
       await as('customer')

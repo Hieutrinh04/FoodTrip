@@ -1,11 +1,13 @@
 type Notice = {id:string;user_id:string;kind:string;title:string;body:string;link:string|null;created_at:string;email_claim_token:string}
 type Payload = {from:string;to:string;subject:string;html:string;text:string}
 type Config = {key:string;from:string;site:string}
+type FlightContext={reference:string;passenger_count:number;status:string;payment_status:string;total_price:number;refund_amount:number;hold_until?:string;legs:{origin:string;destination:string;departs_at:string;arrives_at:string;number:string;seats:string[]}[]}
 type Queue = {
   claim:()=>Promise<Notice[]>;
   recipient:(id:string)=>Promise<{email?:string;verified:boolean}>;
   prepare:(n:Notice,payload:Payload)=>Promise<{skipped?:string;payload?:Payload}>;
   finish:(n:Notice,status:string,error?:string,providerId?:string)=>Promise<boolean>;
+  flightContext?:(n:Notice)=>Promise<{skipped?:string;context?:FlightContext}>;
 }
 const escapeHtml=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!))
 const reserved=(host:string)=>/(^|\.)(localhost|test|invalid|example|local)$/.test(host)||host==='example.com'||host==='example.org'||host==='example.net'
@@ -21,7 +23,7 @@ export function notificationEmailConfig(config:Config) {
   }catch{missing.push('SITE_URL')}
   return missing
 }
-export function notificationEmailPayload(n:Notice,to:string,config:Config):Payload {
+export function notificationEmailPayload(n:Notice,to:string,config:Config,flight?:FlightContext):Payload {
   const root=new URL(config.site)
   let link:string|null=null
   if(n.link?.startsWith('/')&&!n.link.startsWith('//')){
@@ -29,10 +31,21 @@ export function notificationEmailPayload(n:Notice,to:string,config:Config):Paylo
     if(target.origin===root.origin)link=target.href
   }
   const at=new Date(n.created_at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour12:false})
-  const note=`Sự kiện lúc ${at} (giờ Việt Nam). Mở đơn trên FoodTrip để xem trạng thái hiện tại trước khi thanh toán hoặc xử lý hoàn tiền.`
-  return {from:config.from,to,subject:n.title,
-    text:`${n.title}\n\n${n.body}\n\n${note}${link?'\n\n'+link:''}`,
-    html:`<!doctype html><html lang="vi"><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta charset="utf-8"></head><body style="margin:0;background:#f4ede1;font-family:Arial,sans-serif;color:#2a2018"><div style="max-width:560px;margin:auto;padding:24px 16px"><div style="font-size:22px;font-weight:bold;color:#b83915;margin-bottom:16px">FoodTrip</div><div style="background:#fffdf8;border-radius:14px;padding:22px;overflow-wrap:anywhere"><h1 style="font-size:20px;line-height:1.4;margin:0 0 12px">${escapeHtml(n.title)}</h1><p style="font-size:16px;line-height:1.6;white-space:pre-line">${escapeHtml(n.body)}</p><p style="font-size:13px;line-height:1.5;color:#65584b">${escapeHtml(note)}</p>${link?`<a href="${escapeHtml(link)}" style="display:inline-block;background:#b83915;color:white;padding:14px 20px;text-decoration:none;border-radius:24px;font-weight:bold">Xem đơn trên FoodTrip</a><p style="font-size:12px;line-height:1.5;word-break:break-all">Nếu nút không mở được: <a href="${escapeHtml(link)}">${escapeHtml(link)}</a></p>`:''}</div><p style="font-size:12px;line-height:1.5;color:#65584b">Thông báo này cũng có trong chuông FoodTrip. FoodTrip không yêu cầu bạn cung cấp mật khẩu hoặc mã OTP qua email.</p></div></body></html>`}
+  const isFlight=n.kind.startsWith('flight_demo.')
+  const title=isFlight&&!n.title.startsWith('[DEMO]')?'[DEMO] '+n.title:n.title
+  const disclaimer=isFlight?'VÉ MÁY BAY DEMO · Email thử nghiệm, không phải vé hàng không thật. Không chuyển khoản hoặc quét QR để thanh toán vé này.':''
+  const money=(v:number)=>Number(v).toLocaleString('vi-VN')+'đ Demo'
+  const date=(v:string)=>new Date(v).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour12:false})
+  const state=flight?({held:'Đang giữ chỗ',confirmed:'Đã xác nhận Demo',cancelled:flight.payment_status==='refunded'?'Đã huỷ và hoàn tiền Demo':'Đã huỷ',expired:'Hết hạn giữ chỗ'}[flight.status]??'Mở vé để xem'):''
+  const details=flight?[`Mã vé: ${flight.reference}`,`Trạng thái khi chuẩn bị email: ${state}`,`${flight.passenger_count} hành khách · Tổng ${money(flight.total_price)}`,
+    ...flight.legs.map((leg,i)=>`${i===0?'Lượt đi':'Lượt về'}: ${leg.origin} → ${leg.destination}\n${leg.number} · ${date(leg.departs_at)} → ${date(leg.arrives_at)} (giờ Việt Nam)\nGhế theo thứ tự hành khách: ${leg.seats.join(', ')}`),
+    ...(flight.refund_amount>0?[`Đã hoàn: ${money(flight.refund_amount)}`]:[])].join('\n\n'):''
+  const note=`Sự kiện lúc ${at} (giờ Việt Nam). ${isFlight?'Mở vé Demo để xem trạng thái hiện tại.':'Mở đơn trên FoodTrip để xem trạng thái hiện tại trước khi thanh toán hoặc xử lý hoàn tiền.'}`
+  const action=isFlight?'Xem vé Demo trên FoodTrip':'Xem đơn trên FoodTrip'
+  const flightHtml=(disclaimer?`<p style="border:1px solid #d9ac60;background:#fff5de;padding:12px;border-radius:10px;font-size:14px;line-height:1.5"><strong>${escapeHtml(disclaimer)}</strong></p>`:'')+(details?`<p style="font-size:14px;line-height:1.6;white-space:pre-line;background:#f4ede1;padding:12px;border-radius:10px">${escapeHtml(details)}</p>`:'')
+  return {from:config.from,to,subject:title,
+    text:`${title}\n\n${disclaimer?disclaimer+'\n\n':''}${n.body}\n\n${details?details+'\n\n':''}${note}${link?'\n\n'+link:''}`,
+    html:`<!doctype html><html lang="vi"><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta charset="utf-8"></head><body style="margin:0;background:#f4ede1;font-family:Arial,sans-serif;color:#2a2018"><div style="max-width:560px;margin:auto;padding:24px 16px"><div style="font-size:22px;font-weight:bold;color:#b83915;margin-bottom:16px">FoodTrip</div><div style="background:#fffdf8;border-radius:14px;padding:22px;overflow-wrap:anywhere"><h1 style="font-size:20px;line-height:1.4;margin:0 0 12px">${escapeHtml(title)}</h1>${flightHtml}<p style="font-size:16px;line-height:1.6;white-space:pre-line">${escapeHtml(n.body)}</p><p style="font-size:13px;line-height:1.5;color:#65584b">${escapeHtml(note)}</p>${link?`<a href="${escapeHtml(link)}" style="display:inline-block;background:#b83915;color:white;padding:14px 20px;text-decoration:none;border-radius:24px;font-weight:bold">${action}</a><p style="font-size:12px;line-height:1.5;word-break:break-all">Nếu nút không mở được: <a href="${escapeHtml(link)}">${escapeHtml(link)}</a></p>`:''}</div><p style="font-size:12px;line-height:1.5;color:#65584b">Thông báo này cũng có trong chuông FoodTrip. FoodTrip không yêu cầu bạn cung cấp mật khẩu hoặc mã OTP qua email.</p></div></body></html>`}
 }
 
 /** Freeze provider payloads and keys so interrupted acknowledgements are safe to retry. */
@@ -56,7 +69,20 @@ export async function deliverNotificationEmails(queue:Queue,config:Config,fetche
       if((error as Error).message==='email-ack-failed')throw error
       await finish(n,'pending','recipient-lookup-failed');failed++;continue
     }
-    const prepared=await queue.prepare(n,notificationEmailPayload(n,to,config))
+    let flight:FlightContext|undefined
+    if(n.kind.startsWith('flight_demo.')){
+      try{
+        if(!queue.flightContext)throw new Error('context-unavailable')
+        const result=await queue.flightContext(n)
+        if(result.skipped){await finish(n,'skipped',result.skipped);skipped++;continue}
+        if(!result.context)throw new Error('context-unavailable')
+        flight=result.context
+      }catch(error){
+        if((error as Error).message==='email-ack-failed')throw error
+        await finish(n,'pending','flight-context-unavailable');failed++;continue
+      }
+    }
+    const prepared=await queue.prepare(n,notificationEmailPayload(n,to,config,flight))
     if(prepared.skipped){skipped++;continue}
     if(!prepared.payload)throw new Error('email-payload-unavailable')
     if(prepared.payload.to!==to){await finish(n,'failed','recipient-changed');failed++;continue}

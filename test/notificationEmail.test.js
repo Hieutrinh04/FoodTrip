@@ -5,6 +5,10 @@ import {deliverNotificationEmails,notificationEmailConfig,notificationEmailPaylo
 const config={key:'fixture-only',from:'FoodTrip <thongbao@foodtrip.vn>',site:'https://foodtrip.vn'}
 const n={id:'73000000-0000-4000-8000-000000000001',user_id:'customer',kind:'tour.refunded',title:'Đã hoàn tiền tour',body:'Tour Đà Nẵng · 100.000đ · Mã FTQA',link:'/bookings?tourReservation=qa#tours',created_at:'2026-12-11T05:00:00Z',email_claim_token:'lease-1'}
 const pause=async()=>{}
+const flightNotice={...n,kind:'flight_demo.refunded',title:'Đã huỷ vé và hoàn tiền máy bay Demo',link:'/flights/ticket/'+n.id}
+const flightContext={reference:'FTD-73000000',passenger_count:2,status:'cancelled',payment_status:'refunded',total_price:6000000,refund_amount:6000000,legs:[
+  {origin:'SGN',destination:'HPH',number:'FT101',departs_at:'2026-12-20T00:30:00Z',arrives_at:'2026-12-20T02:30:00Z',seats:['12F','12E']},
+  {origin:'HPH',destination:'SGN',number:'FT102',departs_at:'2026-12-22T06:00:00Z',arrives_at:'2026-12-22T08:00:00Z',seats:['2B','2A']}]}
 function fixture(){
   const writes=[];let saved
   const queue={claim:async()=>[n],recipient:async()=>({email:'guest@foodtrip.vn',verified:true}),
@@ -77,4 +81,41 @@ test('recipient lookup failures retry and changed email cannot reuse a frozen re
   queue.prepare=async()=>({payload:{...notificationEmailPayload(n,'old@foodtrip.vn',config)}})
   await deliverNotificationEmails(queue,config,async()=>{throw Error('must not send')},pause)
   assert.equal(writes.at(-1)[1],'failed');assert.equal(writes.at(-1)[2],'recipient-changed')
+})
+
+test('flight emails clearly label Demo, current state, refund and both ordered seat snapshots',()=>{
+  const p=notificationEmailPayload(flightNotice,'guest@foodtrip.vn',config,flightContext)
+  assert.match(p.subject,/^\[DEMO\]/)
+  for(const body of [p.html,p.text]){
+    for(const expected of ['không phải vé hàng không thật','Không chuyển khoản','FTD-73000000','Đã huỷ và hoàn tiền Demo','Lượt đi: SGN → HPH','Lượt về: HPH → SGN','12F, 12E','2B, 2A','Đã hoàn: 6.000.000đ Demo','07:30:00'])assert.ok(body.includes(expected),expected)
+    assert.ok(body.includes('/flights/ticket/'+n.id))
+  }
+  assert.match(p.html,/Xem vé Demo trên FoodTrip/)
+})
+
+test('missing or unavailable flight context retries without provider access',async()=>{
+  for(const lookup of [undefined,async()=>{throw Error('private db detail')},async()=>({})]){
+    const {queue,writes}=fixture();queue.claim=async()=>[flightNotice];queue.flightContext=lookup
+    const result=await deliverNotificationEmails(queue,config,async()=>{assert.fail('must not send')},pause)
+    assert.equal(result.failed,1);assert.equal(writes[0][1],'pending');assert.equal(writes[0][2],'flight-context-unavailable')
+  }
+})
+
+test('superseded flight instructions are skipped before provider access',async()=>{
+  const {queue,writes}=fixture();queue.claim=async()=>[flightNotice]
+  queue.flightContext=async()=>({skipped:'flight-state-superseded'})
+  const result=await deliverNotificationEmails(queue,config,async()=>{assert.fail('must not send')},pause)
+  assert.equal(result.skipped,1);assert.equal(writes[0][1],'skipped')
+})
+
+test('flight retries freeze both legs and refund context after lost acknowledgement',async()=>{
+  const {queue}=fixture();queue.claim=async()=>[flightNotice];let ack=false
+  queue.flightContext=async()=>({context:flightContext});queue.finish=async()=>ack
+  const requests=[];const provider=async(_url,o)=>{requests.push(o);return Response.json({id:'flight-receipt'})}
+  await assert.rejects(deliverNotificationEmails(queue,config,provider,pause),/email-ack-failed/)
+  ack=true;queue.flightContext=async()=>({context:{...flightContext,reference:'changed-context'}})
+  assert.equal((await deliverNotificationEmails(queue,config,provider,pause)).accepted,1)
+  assert.equal(requests[0].body,requests[1].body)
+  assert.equal(requests[0].headers['Idempotency-Key'],requests[1].headers['Idempotency-Key'])
+  assert.match(JSON.parse(requests[0].body).text,/12F, 12E/)
 })

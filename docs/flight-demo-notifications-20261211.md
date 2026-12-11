@@ -1,5 +1,7 @@
 # Thông báo vé máy bay Demo — 11/12/2026
 
+Chính sách email đã được bổ sung sau lần kiểm tra này: xem [Email vé máy bay Demo](flight-demo-email-20261211.md). Sự kiện mới của khách có email thật đã xác minh có thể vào hàng đợi; tài khoản thử nghiệm tiếp tục chỉ nhận thông báo trong ứng dụng. Máy chủ hiện chưa có cấu hình gửi email thật.
+
 ## Hành vi
 
 - Thông báo trong chuông khi giữ chỗ thành công, xác nhận thanh toán Demo, hết hạn, huỷ chưa thanh toán hoặc huỷ và hoàn tiền Demo. Huỷ vé đã trả tiền được gom thành một thông báo huỷ/hoàn, ghi đúng số tiền, không tạo hai thông báo cùng ý.

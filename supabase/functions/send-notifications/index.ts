@@ -13,6 +13,7 @@ Deno.serve(async(req)=>{
   try{
     const result=await deliverNotificationEmails({
       claim:()=>rpc('claim_notification_emails_v2',{p_limit:10}),
+      flightContext:n=>rpc('notification_email_flight_context',{p_id:n.id,p_token:n.email_claim_token}),
       recipient:async(id)=>{const {data,error}=await admin.auth.admin.getUserById(id);if(error)throw new Error('recipient-lookup-failed');return {email:data.user?.email,verified:Boolean(data.user?.email_confirmed_at)}},
       prepare:(n,payload)=>rpc('prepare_notification_email',{p_id:n.id,p_token:n.email_claim_token,p_payload:payload}),
       finish:(n,status,error,providerId)=>rpc('finish_notification_email',{p_id:n.id,p_token:n.email_claim_token,p_status:status,p_error:error??null,p_provider_id:providerId??null}),
