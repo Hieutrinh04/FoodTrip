@@ -1307,6 +1307,26 @@ test('all migrations on one schema: tenants, roles and private data', async (t) 
       await rows("select public.admin_complete_tour_refund_checked($1,'QA-PARTIAL-REFUND',$2)",[partialId,partialPending.refund_token])
       await db.exec('reset role')
       assert.equal((await rows('select outcome from public.payment_transactions where id=99602'))[0].outcome,'refunded-partial')
+      const notice=async(ref,user,kind)=>rows('select title,body,link from public.notifications where ref=$1 and user_id=$2 and kind=$3',[ref,user,kind])
+      for(const kind of ['requested','confirmed','paid','cancelled','refund_pending','refund_account','refunded']){
+        const messages=await notice(paidId,users.customer,'tour.'+kind)
+        assert.equal(messages.length,1,'one customer notification per '+kind)
+        assert.ok(messages[0].link.includes('tourReservation='+paidId))
+        assert.ok(messages[0].body.includes(code),'notification identifies the booking')
+        assert.ok(!messages[0].body.includes('0123456789'),'bank account stays out of notification/email text')
+      }
+      for(const kind of ['requested','paid','cancelled_by_guest','refund_pending','refunded']){
+        const messages=await notice(paidId,users.tourOwner,'tour.'+kind)
+        assert.equal(messages.length,1,'one operator notification per '+kind)
+        assert.ok(messages[0].link.includes('reservation='+paidId))
+        assert.ok(messages[0].link.includes('operator='+operator))
+      }
+      assert.equal((await notice(partialId,users.customer,'tour.paid')).length,0,'a partial receipt must not claim full payment')
+      const partialNotice=await notice(partialId,users.customer,'tour.refund_pending')
+      assert.equal(partialNotice.length,1)
+      assert.ok(partialNotice[0].body.includes('100.000'))
+      assert.ok(partialNotice[0].body.includes('nhập tài khoản'))
+
 
 
     })

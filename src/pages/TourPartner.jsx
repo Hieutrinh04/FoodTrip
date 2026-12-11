@@ -1,4 +1,5 @@
 import { useBusResource } from '../hooks/useBusResource.js'
+import { useTourReservationFocus } from '../hooks/useTourReservationFocus.js'
 import TourAutoSchedule from '../components/tours/TourAutoSchedule.jsx'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -249,8 +250,11 @@ function DepartureBoard({ ctx }) {
 function ReservationBoard({ ctx }) {
   const { t, lang } = useT()
   const { tours, departures, reservations, reload } = ctx
+  const [params]=useSearchParams()
+  const linked=params.get('reservation')
   const [filter, setFilter] = useState('requested')
   const [query, setQuery] = useState('')
+  useEffect(()=>{if(linked){setFilter('all');setQuery('')}},[linked])
   const now = Date.now()
   const filters = [['requested', t('Chờ xác nhận', 'To confirm')], ['upcoming', t('Sắp đi', 'Upcoming')], ['completed', t('Đã hoàn thành', 'Completed')], ['cancelled', t('Đã huỷ', 'Cancelled')], ['all', t('Tất cả', 'All')]]
   const dep = (b) => departures.find((d) => d.id===b.departure_id)
@@ -265,6 +269,7 @@ function ReservationBoard({ ctx }) {
   const q = query.trim().toLowerCase()
   const list = reservations.filter((b) => match(b, filter)).filter((b) => !q || `${b.guest_name} ${b.phone}`.toLowerCase().includes(q))
     .sort((a, b) => (dep(a)?.starts_at ?? '').localeCompare(dep(b)?.starts_at ?? ''))
+  const {selected,prefix}=useTourReservationFocus(list,true)
   return <PortalCard>
     <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
       <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1">{filters.map(([id, label]) => <button key={id} type="button" onClick={() => setFilter(id)} aria-pressed={filter===id} className={`shrink-0 rounded-full px-3.5 py-1.5 font-utility text-2xs font-semibold ${filter===id ? 'bg-ink text-paper' : 'border border-line text-ink-muted'}`}>{label}<span className="ml-1 opacity-60">{reservations.filter((b) => match(b, id)).length}</span></button>)}</div>
@@ -273,8 +278,9 @@ function ReservationBoard({ ctx }) {
     {!list.length && <p className="rounded-xl border border-dashed border-line-strong px-4 py-8 text-center text-sm text-ink-muted">{t('Không có đơn nào ở mục này.', 'No reservations here.')}</p>}
     <ul className="divide-y divide-line">{list.map((b) => {
       const d = dep(b); const tour = tours.find((x) => x.id===d?.tour_id)
-      return <li key={b.id} className="grid gap-3 py-4 md:grid-cols-[1fr_minmax(0,360px)]">
+      return <li key={b.id} id={prefix+b.id} className={`grid scroll-mt-24 gap-3 py-4 md:grid-cols-[1fr_minmax(0,360px)] ${selected===b.id?'rounded-xl ring-2 ring-chili px-3':''}`}>
         <div className="min-w-0 space-y-0.5 text-sm">
+          {selected===b.id && <p className="text-xs font-semibold text-chili">{t('Đơn tour từ thông báo','Tour booking from notification')}</p>}
           <div className="flex flex-wrap items-center gap-2"><span className="font-display text-md font-bold">{b.guest_name}</span><span className="rounded-full bg-paper-2 px-2 py-0.5 font-utility text-micro font-semibold">{tourStatusLabel(b.status, lang)}</span>{b.status !== 'requested' && <span className={`rounded-full px-2 py-0.5 font-utility text-micro font-semibold ${b.payment_status === 'paid' ? 'bg-herb/15 text-herb' : 'bg-paper-2 text-ink-muted'}`}>{tourPaymentLabel(b, lang)}</span>}{b.payment_method === 'direct' && b.payment_status !== 'paid' && b.status !== 'cancelled' && <span className="rounded-full bg-herb/15 px-2 py-0.5 font-utility text-micro font-semibold text-herb">{t('Khách trả trực tiếp', 'Pays you directly')}</span>}</div>
           <div className="text-ink-muted">{tour?.title} · {d ? tourDate(d.starts_at, lang) : ''}</div>
           <div>{partyLabel(b, t)} · {tourMoney(b.total_price)} · <a href={`tel:${b.phone}`} className="text-chili hover:underline">{b.phone}</a></div>

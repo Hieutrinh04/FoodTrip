@@ -87,6 +87,12 @@ begin
   perform public.admin_complete_tour_refund_checked(booking,'QA PARTIAL REFUNDED',token);
   perform pg_temp.verify((select outcome='refunded-partial' from public.payment_transactions where id=tx+2),'refunded partial receipt no longer waits for reconciliation');
   perform pg_temp.verify((select refund_status='completed' and payment_status='refunded' and refund_amount=partial from public.tour_reservations where id=booking),'operator sees exact partial refund completed');
+  perform pg_temp.verify((select count(*)=1 from public.notifications where ref=booking::text and user_id=customer and kind='tour.requested'),'customer receives booking request notification once');
+  perform pg_temp.verify((select count(*)=1 from public.notifications where ref=booking::text and user_id=customer and kind='tour.refund_pending' and body like '%'||public.vnd(partial)||'%'),'partial refund notification names actual received amount');
+  perform pg_temp.verify((select count(*)=1 from public.notifications where ref=booking::text and user_id=customer and kind='tour.refund_account'),'customer receives refund account saved notification');
+  perform pg_temp.verify((select count(*)=1 from public.notifications where ref=booking::text and user_id=owner_id and kind='tour.refunded' and link like '%operator=%&tab=reservations&reservation='||booking),'operator refund notification links exact business and reservation');
+  perform pg_temp.verify(not exists(select 1 from public.notifications where ref=booking::text and (body like '%0123456789%' or kind='tour.paid')),'partial refund notifications expose no bank account and never claim fully paid');
+
 end $audit$;
 select * from tour_sync_checks;
 rollback;

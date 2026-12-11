@@ -1,4 +1,5 @@
 import { useBusResource } from '../../hooks/useBusResource.js'
+import { useTourReservationFocus } from '../../hooks/useTourReservationFocus.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { ArrowSquareOut, CalendarBlank, Compass, MapPin, QrCode, Storefront, X } from '@phosphor-icons/react'
@@ -83,6 +84,7 @@ export default function MyTourReservations({ lang, reviews = new Map(), onReview
   const c = C[lang]
   const loader=useCallback(()=>tourRpc('tour_my_reservations'),[])
   const {data:rows,error:readError,refresh}=useBusResource(loader,10000)
+  const {selected,prefix}=useTourReservationFocus(rows)
   const [error,setError]=useState('')
   const [busyId,setBusyId]=useState(null)
   const mutation=useRef(false)
@@ -95,8 +97,8 @@ export default function MyTourReservations({ lang, reviews = new Map(), onReview
   // Arriving from the planner at /bookings#tours: the section only exists once
   // the list has loaded, so the browser cannot jump to it by itself.
   useEffect(() => {
-    if(rows && hash==='#tours' && !jumped.current){jumped.current=true;document.getElementById('tours')?.scrollIntoView({behavior:'smooth'})}
-  }, [rows, hash])
+    if(rows && hash==='#tours' && !selected && !jumped.current){jumped.current=true;document.getElementById('tours')?.scrollIntoView({behavior:'smooth'})}
+  }, [rows, hash, selected])
 
   async function cancel(id) {
     if(mutation.current || !window.confirm(c.confirmCancel))return
@@ -144,7 +146,8 @@ export default function MyTourReservations({ lang, reviews = new Map(), onReview
       {rows && rows.length > 0 && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
           {rows.map((r) => (
-            <article key={r.id} className="flex flex-col gap-2.5 rounded-xl border border-line bg-surface p-5">
+            <article key={r.id} id={prefix+r.id} className={`flex scroll-mt-24 flex-col gap-2.5 rounded-xl border border-line bg-surface p-5 ${selected===r.id?'ring-2 ring-chili':''}`}>
+              {selected===r.id && <p className="text-xs font-semibold text-chili">{lang==='vi'?'Đơn tour từ thông báo':'Tour booking from notification'}</p>}
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   {r.tour_id ? <Link to={`/tour/${r.tour_id}`} className="text-base font-bold hover:text-chili">{r.title}</Link> : <div className="text-base font-bold">{r.title}</div>}
