@@ -7,7 +7,7 @@ import { useAuth } from '../auth/AuthContext.jsx'
 import { useLoginPrompt } from '../auth/LoginPromptContext.jsx'
 import { useLanguage } from '../i18n/LanguageContext.jsx'
 import { useBusResource } from '../hooks/useBusResource.js'
-import { busDate, busError, busMoney, busTime, busTripDetail, reserveBusRoundtrip } from '../lib/bus.js'
+import { busDate, busError, busMoney, busTime, busTripDetail, reserveBusRoundtrip, busRoundtripForRequest } from '../lib/bus.js'
 
 const field = 'mt-1.5 min-h-11 w-full rounded-xl border border-line-strong bg-paper px-3 py-2.5 outline-none focus:border-chili'
 export default function BusRoundtrip() {
@@ -26,9 +26,17 @@ function Checkout({ params }) {
   const [seats, setSeats] = useState({ out: [], back: [] })
   const [name, setName] = useState(''), [phone, setPhone] = useState('')
   const [busy, setBusy] = useState(false), [failure, setFailure] = useState(null)
-  const locked = useRef(false)
+  const locked = useRef(false), pending = useRef(null)
+  const [uncertain,setUncertain] = useState(false)
+  const account = useRef(user?.id)
+  account.current = user?.id
+  async function deadline(action) {
+    let timer
+    try { return await Promise.race([action(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('read-timeout')),15000)})]) }
+    finally {clearTimeout(timer)}
+  }
   useEffect(() => {
-    if (data) setSeats(s => ({ out: s.out.filter(code => !data.out.taken.includes(code)), back: s.back.filter(code => !data.back.taken.includes(code)) }))
+    if (data && !pending.current) setSeats(s => ({ out: s.out.filter(code => !data.out.taken.includes(code)), back: s.back.filter(code => !data.back.taken.includes(code)) }))
   }, [data])
   const signature = JSON.stringify([params.get('out'),params.get('back'),seats,name.trim(),phone.trim()])
   const request = useMemo(() => ({ signature, key: crypto.randomUUID() }), [signature])
@@ -39,13 +47,29 @@ function Checkout({ params }) {
     event.preventDefault()
     if (!user) { login(t('Đăng nhập để giữ ghế khứ hồi', 'Log in to hold round-trip seats')); return }
     if (locked.current || !valid || error || seats.out.length !== wanted || seats.back.length !== wanted) return
-    locked.current = true; setBusy(true); setFailure(null)
-    try {
-      const order = await reserveBusRoundtrip({ out: data.out.id, back: data.back.id, outSeats: seats.out, backSeats: seats.back, name: name.trim(), phone: phone.trim(), key: request.key, outTotal: data.out.price * wanted, backTotal: data.back.price * wanted })
-      navigate(`/bus/roundtrip/ticket/${order.id}`)
-    } catch (err) { setFailure(busError(err, lang)); refresh() }
-    finally { locked.current = false; setBusy(false) }
+    pending.current = { user:user.id, args:{ out: data.out.id, back: data.back.id, outSeats: seats.out, backSeats: seats.back, name: name.trim(), phone: phone.trim(), key: request.key, outTotal: data.out.price * wanted, backTotal: data.back.price * wanted } }
+    await completeRequest()
   }
+  async function completeRequest() {
+    if (locked.current || !pending.current || pending.current.user!==account.current) return
+    const original = pending.current
+    locked.current=true; setBusy(true); setFailure(null)
+    try {
+      const order=await deadline(()=>reserveBusRoundtrip(original.args))
+      if(account.current===original.user) navigate(`/bus/roundtrip/ticket/${order.id}`)
+    } catch(err) {
+      try {
+        const saved=await deadline(()=>busRoundtripForRequest(original.args.key))
+        if(saved?.id) { if(account.current===original.user) navigate(`/bus/roundtrip/ticket/${saved.id}`); return }
+      } catch { /* Keep the original request for a safe retry after reconnecting. */ }
+      if(account.current!==original.user) return
+      const definite = /^[0-9A-Z]{5}$/.test(err?.code ?? '')
+      if(definite) {pending.current=null;setUncertain(false);refresh()}
+      else setUncertain(true)
+      setFailure(busError(err,lang))
+    } finally { locked.current=false;setBusy(false) }
+  }
+
   function toggle(direction, code) {
     setSeats(s => ({ ...s, [direction]: s[direction].includes(code) ? s[direction].filter(c => c !== code) : s[direction].length < wanted ? [...s[direction], code] : s[direction] }))
   }
@@ -61,6 +85,7 @@ function Checkout({ params }) {
       {data.out.operator.is_simulated && <BusSimulationNotice lang={lang} />}
       {!valid && <p role="alert" className="my-4 rounded-xl border border-chili/30 p-4">{t('Hai chuyến này không thể ghép thanh toán chung. Hãy chọn chuyến hỗ trợ QR, cùng chế độ thật/giả lập và giờ về sau khi lượt đi đến nơi.', 'Choose compatible QR-enabled departures in the same payment mode, with the return after outbound arrival.')}</p>}
       <form onSubmit={submit} className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <fieldset disabled={busy || uncertain} className="contents">
         <div className="grid min-w-0 gap-5">{['out','back'].map(direction => {
           const trip = data[direction]
           return <section key={direction} aria-label={direction === 'out' ? t('Ghế lượt đi','Outbound seats') : t('Ghế lượt về','Return seats')} className="min-w-0 rounded-2xl border border-line bg-surface p-4 shadow-soft sm:p-5">
@@ -80,7 +105,9 @@ function Checkout({ params }) {
           {failure && <p role="alert" className="mt-3 text-sm text-chili">{failure}</p>}
           <button type="submit" disabled={busy || !valid || !!error || seats.out.length !== wanted || seats.back.length !== wanted} className="mt-4 min-h-11 w-full rounded-full bg-chili px-4 py-3 font-semibold text-chili-ink disabled:opacity-50">{busy ? t('Đang giữ ghế…','Holding seats…') : t('Giữ ghế và thanh toán chung','Hold seats and pay together')}</button>
         </aside>
+        </fieldset>
       </form>
+      {uncertain && <div role="status" className="mt-5 rounded-xl border border-lantern/40 bg-surface p-5"><p>{t('Chưa xác định được kết quả giữ ghế. Kiểm tra lại yêu cầu này để tránh tạo thêm đơn.','The reservation result is unknown. Retry this same request to avoid duplicate orders.')}</p><button type="button" disabled={busy} onClick={completeRequest} className="mt-3 min-h-11 rounded-full bg-chili px-5 py-2 font-semibold text-chili-ink disabled:opacity-50">{t('Kiểm tra và tiếp tục đơn','Check and continue order')}</button><Link to="/bookings#bus" className="ml-4 inline-flex min-h-11 items-center text-chili underline">{t('Xem đơn đã đặt','View my bookings')}</Link></div>}
     </>}
   </div>
 }

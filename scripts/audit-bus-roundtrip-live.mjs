@@ -20,6 +20,7 @@ async function signIn(index) {
 }
 const {c:client,session}=await signIn(1), {c:owner}=await signIn(0), {c:stranger}=await signIn(2)
 const rpc=async(c,name,args={})=>{const r=await c.rpc(name,args);if(r.error)throw new Error(`${name}: ${r.error.message}`);return r.data}
+const cancel=async(c,id,reason)=>{const q=await rpc(c,'bus_roundtrip_refund_quote',{p_order:id});return rpc(c,'bus_cancel_roundtrip_checked',{p_order:id,p_reason:reason,p_bank:null,p_account:null,p_holder:null,p_quote_token:q.quote_token})}
 const day=n=>new Date(Date.now()+7*3600e3+n*86400e3).toISOString().slice(0,10)
 const browser=await chromium.launch({headless:true}), base='http://127.0.0.1:4187', created=new Set(), report=[],cleanup=[]
 try {
@@ -99,7 +100,7 @@ try {
     assert.equal(snapshot.tickets.length,2)
     report.push({concurrentReservation:true,ordersCreated:winners.length,bothLegsAtomic:true})
   } finally {
-    const cancelled=await rpc(winner.c,'bus_cancel_roundtrip',{p_order:winner.r.data.id,p_reason:'Demo concurrency audit cleanup',p_bank:null,p_account:null,p_holder:null})
+    const cancelled=await cancel(winner.c,winner.r.data.id,'Demo concurrency audit cleanup')
     assert.equal(cancelled.status,'cancelled')
     cleanup.push({id:cancelled.id,cancelled:true})
   }
@@ -108,7 +109,7 @@ try {
   for(const id of created) {
     try {
       let g=await rpc(client,'bus_roundtrip_ticket',{p_order:id})
-      if(g.tickets.some(k=>k.status==='held')) g=await rpc(client,'bus_cancel_roundtrip',{p_order:id,p_reason:'Demo live audit cleanup',p_bank:null,p_account:null,p_holder:null})
+      if(g.tickets.some(k=>k.status==='held')) g=await cancel(client,id,'Demo live audit cleanup')
       cleanup.push({id,cancelled:g.status==='cancelled'})
       if(g.status!=='cancelled')process.exitCode=1
     } catch {cleanup.push({id,cancelled:false});process.exitCode=1}

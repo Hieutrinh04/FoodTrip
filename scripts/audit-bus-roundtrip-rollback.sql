@@ -28,7 +28,7 @@ begin
 end $$;
 do $audit$
 declare customer uuid; owner_id uuid; admin_id uuid; g jsonb; paid jsonb; result jsonb; k jsonb;
-  tx bigint:=9100000000000000+floor(random()*1000000)::bigint; amount bigint; group_id uuid; late jsonb; rival jsonb;
+  tx bigint:=9100000000000000+floor(random()*1000000)::bigint; amount bigint; group_id uuid; late jsonb; rival jsonb; initial_quote text; stale_refund text; changed boolean;
 begin
   select id into strict customer from auth.users where email='bus-demo-02@foodtrip.example.test' and raw_user_meta_data ? 'foodtrip_bus_demo';
   select id into strict owner_id from auth.users where email='bus-demo-01@foodtrip.example.test' and raw_user_meta_data ? 'foodtrip_bus_demo';
@@ -36,6 +36,8 @@ begin
   perform set_config('request.jwt.claim.sub',customer::text,true);
   perform set_config('request.jwt.claims',jsonb_build_object('sub',customer,'aal','aal1')::text,true);
   g:=pg_temp.group_fixture(); group_id:=(g->>'id')::uuid; amount:=(g->>'total_price')::bigint;
+  initial_quote:=public.bus_roundtrip_refund_quote(group_id)->>'quote_token';
+  perform pg_temp.verify((public.bus_roundtrip_for_request((select request_key from public.bus_roundtrip_orders where id=group_id))->>'id')::uuid=group_id,'recover committed order by request key');
   perform pg_temp.verify(g->>'status'='held' and jsonb_array_length(g->'tickets')=2,'two held legs in one order');
   result:=public.apply_sepay_transfer(jsonb_build_object('id',tx,'transferAmount',amount/2,'content',g->>'payment_code','transferType','in','accountNumber','QA-ROUNDTRIP-ROLLBACK'),'QA-ROUNDTRIP-ROLLBACK',false);
   perform pg_temp.verify(result->>'outcome'='underpaid','underpayment confirms neither leg');
@@ -47,15 +49,27 @@ begin
   perform pg_temp.verify(result->>'outcome'='paid' and not exists(select 1 from jsonb_array_elements(paid->'tickets') x where x->>'payment_status'<>'paid'),'one receipt confirms both legs');
   perform set_config('request.jwt.claim.sub',owner_id::text,true);
   for k in select * from jsonb_array_elements(paid->'tickets') loop
-    perform pg_temp.verify(exists(select 1 from jsonb_array_elements(public.bus_trip_manifest((k->'trip'->>'id')::uuid)) x where x->>'id'=k->>'id' and x->>'payment_status'='paid'),'operator sees paid leg');
+    perform pg_temp.verify(exists(select 1 from jsonb_array_elements(public.bus_trip_manifest((k->'trip'->>'id')::uuid)) x where x->>'id'=k->>'id' and x->>'payment_status'='paid' and x->>'payment_code'=paid->>'payment_code'),'operator sees paid leg with common code');
   end loop;
   perform set_config('request.jwt.claim.sub',customer::text,true);
   perform pg_temp.verify((public.bus_roundtrip_refund_quote(group_id)->>'refund')::bigint=amount,'combined refund quote');
-  g:=public.bus_cancel_roundtrip(group_id,'QA rollback','QA BANK','0123456789','DEMO QA');
+  changed:=false;
+  begin
+    perform public.bus_cancel_roundtrip_checked(group_id,'QA stale quote',null,null,null,initial_quote);
+  exception when sqlstate '22023' then changed:=sqlerrm='quote-changed'; end;
+  perform pg_temp.verify(changed,'stale unpaid quote cannot cancel a now-paid order');
+  g:=public.bus_cancel_roundtrip_checked(group_id,'QA rollback','QA BANK','0123456789','DEMO QA',public.bus_roundtrip_refund_quote(group_id)->>'quote_token');
   perform pg_temp.verify(g->>'status'='cancelled' and g->>'payment_status'='refund_pending','both cancelled and one refund pending');
   perform set_config('request.jwt.claim.sub',admin_id::text,true);
   perform pg_temp.verify(exists(select 1 from jsonb_array_elements(public.admin_bus_roundtrip_refunds()) x where x->>'id'=group_id::text and (x->>'refund_amount')::bigint=amount),'admin one refund amount');
-  perform public.admin_complete_bus_roundtrip_refund(group_id,'QA-ROUNDTRIP-ROLLBACK');
+  select x->>'refund_token' into stale_refund from jsonb_array_elements(public.admin_bus_roundtrip_refunds()) x where x->>'id'=group_id::text;
+  update public.bus_tickets set refund_holder='DEMO QA UPDATED' where roundtrip_id=group_id;
+  changed:=false;
+  begin
+    perform public.admin_complete_bus_roundtrip_refund_checked(group_id,'QA STALE REFUND',stale_refund);
+  exception when sqlstate '22023' then changed:=sqlerrm='refund-changed'; end;
+  perform pg_temp.verify(changed,'changed receiving account invalidates admin refund confirmation');
+  perform public.admin_complete_bus_roundtrip_refund_checked(group_id,'QA-ROUNDTRIP-ROLLBACK',(select x->>'refund_token' from jsonb_array_elements(public.admin_bus_roundtrip_refunds()) x where x->>'id'=group_id::text));
   perform set_config('request.jwt.claim.sub',customer::text,true);
   perform pg_temp.verify(public.bus_roundtrip_ticket(group_id)->>'payment_status'='refunded','one refund reference settles both legs');
   perform pg_temp.verify(not exists(select 1 from public.bus_ticket_seats s join public.bus_tickets t on t.id=s.ticket_id where t.roundtrip_id=group_id),'all grouped seats released');
@@ -67,6 +81,32 @@ begin
   result:=public.apply_sepay_transfer(jsonb_build_object('id',tx+2,'transferAmount',late->>'total_price','content',late->>'payment_code','transferType','in','accountNumber','QA-ROUNDTRIP-ROLLBACK'),'QA-ROUNDTRIP-ROLLBACK',false);
   perform pg_temp.verify(result->>'outcome'='seats-gone','late payment cannot take another passenger seat');
   perform pg_temp.verify(not exists(select 1 from public.bus_ticket_seats s join public.bus_tickets t on t.id=s.ticket_id where t.roundtrip_id=group_id),'late conflict takes neither leg');
+  -- Owner cancels one paid leg, then the customer cancels the other while admin has the first refund open.
+  g:=pg_temp.group_fixture(); group_id:=(g->>'id')::uuid;
+  result:=public.apply_sepay_transfer(jsonb_build_object('id',tx+3,'transferAmount',g->>'total_price','content',g->>'payment_code','transferType','in','accountNumber','QA-ROUNDTRIP-ROLLBACK'),'QA-ROUNDTRIP-ROLLBACK',false);
+  perform pg_temp.verify(result->>'outcome'='paid','second fixture paid together');
+  perform set_config('request.jwt.claim.sub',owner_id::text,true);
+  perform public.bus_set_trip((g->'tickets'->0->'trip'->>'id')::uuid,'cancelled',null);
+  perform set_config('request.jwt.claim.sub',customer::text,true);
+  perform public.bus_roundtrip_refund_account(group_id,'QA BANK','0123456789','DEMO QA');
+  perform set_config('request.jwt.claim.sub',admin_id::text,true);
+  select x->>'refund_token' into stale_refund from jsonb_array_elements(public.admin_bus_roundtrip_refunds()) x where x->>'id'=group_id::text;
+  perform set_config('request.jwt.claim.sub',customer::text,true);
+  g:=public.bus_cancel_roundtrip_checked(group_id,'QA cancel remaining','QA NEW BANK','1234567890','DEMO QA NEW',public.bus_roundtrip_refund_quote(group_id)->>'quote_token');
+  perform pg_temp.verify((select count(distinct(refund_bank,refund_account,refund_holder))=1 from public.bus_tickets where roundtrip_id=group_id and payment_status='refund_pending'),'staged cancellations share one receiving account');
+  perform set_config('request.jwt.claim.sub',admin_id::text,true);
+  changed:=false;
+  begin
+    perform public.admin_complete_bus_roundtrip_refund_checked(group_id,'QA STALE ONE LEG',stale_refund);
+  exception when sqlstate '22023' then changed:=sqlerrm='refund-changed'; end;
+  perform pg_temp.verify(changed,'adding second refund invalidates first-leg admin amount');
+  select x->>'refund_token' into stale_refund from jsonb_array_elements(public.admin_bus_roundtrip_refunds()) x where x->>'id'=group_id::text;
+  perform public.admin_complete_bus_roundtrip_refund_checked(group_id,'QA BOTH LEGS REFUNDED',stale_refund);
+  perform public.admin_complete_bus_roundtrip_refund_checked(group_id,'QA DUPLICATE REFUND',stale_refund);
+  perform set_config('request.jwt.claim.sub',customer::text,true);
+  perform pg_temp.verify(public.bus_roundtrip_ticket(group_id)->>'payment_status'='refunded','split cancellations end with one combined refund');
+  perform pg_temp.verify(not exists(select 1 from public.bus_tickets where roundtrip_id=group_id and refund_reference<>'QA BOTH LEGS REFUNDED'),'refund retry preserves original reference');
+
 end $audit$;
 select * from audit_roundtrip_checks;
 rollback;

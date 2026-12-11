@@ -64,3 +64,18 @@ npx supabase db query --linked --file scripts/audit-bus-roundtrip-rollback.sql -
 Kết quả và ảnh local nằm trong `test-results/bus-roundtrip-*`. Audit UI tự huỷ các đơn tạo ra; audit SQL dùng ROLLBACK. Các vé khứ hồi kiểu cũ đã đặt độc lập vẫn giữ điều kiện riêng từng vé, không tự gộp các giao dịch quá khứ.
 
 Đây là luồng máy bay Demo hoàn chỉnh trong ứng dụng. Chưa có nguồn tồn chỗ hãng thật, PNR hãng, vé điện tử thật hoặc quyền xuất vé. Cổng thanh toán thật của xe khách không được áp dụng cho máy bay Demo. Frontend đã kiểm tra qua preview local; chưa xác minh hosting công khai.
+
+## Gia cố đồng bộ khứ hồi sau kiểm tra tiếp
+
+Đã áp dụng `20261211200000_bus_roundtrip_sync_guards.sql` và `20261211201000_bus_roundtrip_refund_accounts.sql` lên Supabase. Frontend phải dùng phiên bản tương ứng: các RPC huỷ/đánh dấu hoàn cũ đã bị thu hồi quyền API để không bỏ qua kiểm tra mới.
+
+- Mất phản hồi sau giữ ghế: tra đơn bằng request key thuộc đúng tài khoản. Nếu cả truy vấn đối chiếu cũng mất kết nối, giữ nguyên yêu cầu và khoá sửa sơ đồ/thông tin cho đến khi kiểm tra lại; retry dùng đúng key và các ghế ban đầu. Không tự xoá ghế vừa giữ của chính khách khi polling cập nhật sơ đồ.
+- Huỷ dùng `bus_cancel_roundtrip_checked` với dấu kiểm tra của báo giá. Máy chủ khoá đơn/hai vé, tính lại điều kiện huỷ, trạng thái trả tiền, số lượt và tiền hoàn. Tiền về hoặc hết hạn hoàn sau khi mở form sẽ yêu cầu xem lại. Lý do và tài khoản đã nhập vẫn được giữ khi tải báo giá mới.
+- Admin dùng `admin_complete_bus_roundtrip_refund_checked` với dấu kiểm tra của danh sách vé đang chờ hoàn, số tiền và tài khoản nhận. Huỷ thêm một lượt hoặc sửa tài khoản trong lúc dialog đang mở sẽ bị từ chối và tải lại. Retry sau khi đã ghi nhận hoàn không sửa tham chiếu giao dịch ban đầu.
+- Huỷ hai lượt ở hai thời điểm khác nhau vẫn đồng bộ một tài khoản nhận cho các khoản còn chờ hoàn. Dữ liệu cũ có tài khoản lệch nhau được nhận diện và mở form sửa. Khách có thể đổi tài khoản khi đang chờ; admin cần xem lại khoản hoàn sau thay đổi.
+- Manifest nhà xe hiển thị mã đơn chung, cùng mã với khách; vẫn giữ mã nội bộ và số tiền của từng vé thành phần. Manifest dọn giữ ghế hết hạn trước khi trả kết quả.
+- Trang admin tự cập nhật khi quay lại tab/có mạng, polling khi hiển thị; lỗi refresh giữ dữ liệu đã tải và có nút thử lại, đồng thời khoá xác nhận hoàn từ danh sách lỗi. Trang khách ẩn QR khi chưa cập nhật được trạng thái đơn.
+
+Xác minh bổ sung: 58 ca UI riêng biệt ở 375px/1280px đạt (nhóm đầu 26 ca; nhóm chốt 46 ca có các ca chạy lại), lint/build/diff check đạt; lint còn cảnh báo regex có sẵn ngoài phạm vi vé xe. 31 ca schema đạt, gồm đổi trạng thái thanh toán, thay đổi mức hoàn, quyền tra request key, chặn endpoint cũ và tài khoản lệch. Audit SQL máy chủ thật đạt 22 kiểm tra, gồm nhà xe huỷ một lượt rồi khách huỷ lượt còn lại, đổi tài khoản, từ chối xác nhận cũ và chống ghi đè tham chiếu hoàn khi retry; toàn bộ được ROLLBACK. Audit trình duyệt ở 375px/1366px kết nối Supabase thật đã qua, tất cả đơn Demo được huỷ/nhả ghế. Hậu kiểm có 0 lệch tổng tiền/liên kết hai vé, 0 ghế của vé huỷ/hết hạn và 0 receipt SQL thử còn lại. Không thực hiện chuyển khoản ngân hàng thật hoặc triển khai hosting frontend công khai trong đợt kiểm tra này.
+
+Bằng chứng local: `test-results/bus-roundtrip-sync-schema.log`, `bus-roundtrip-sync-ui.log`, `bus-roundtrip-sync-final-ui.log`, `bus-roundtrip-sync-server.json`, `bus-roundtrip-sync-live.log`, `bus-roundtrip-sync-integrity.json`.

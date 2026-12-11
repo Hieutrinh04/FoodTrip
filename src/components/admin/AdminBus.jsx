@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useBusResource } from '../../hooks/useBusResource.js'
+import { useCallback, useRef, useState } from 'react'
 import { Check, X } from '@phosphor-icons/react'
 import { Link } from 'react-router-dom'
 import { SimulationBadge } from '../bus/BusSimulationNotice.jsx'
@@ -20,15 +21,16 @@ const today = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10)
 export default function AdminBus({ t, lang }) {
   const toast = useToast()
   const [dialog, ask] = useInputDialog(t)
-  const [data, setData] = useState(null)
-  const [loadError, setLoadError] = useState(null)
   const [refreshing, setRefreshing] = useState(false)
   const [applicationId, setApplicationId] = useState(null)
-  const load = useCallback(() => Promise.all([adminBusOperators(), adminBusSettlementCandidates(), adminBusSettlements(), adminBusRefunds(), adminBusRoundtripRefunds()])
-    .then(([operators, candidates, settlements, refunds, roundtripRefunds]) => { setLoadError(null); setData({ operators, candidates, settlements, refunds, roundtripRefunds }) })
-    .catch((error) => { setLoadError(busError(error, lang)) }), [lang])
-  useEffect(() => { load() }, [load])
-  async function run(fn) { try { await fn(); load() } catch (error) { toast.error(busError(error, lang)) } }
+  const refunding = useRef(false)
+  const fetchData = useCallback(async () => {
+    const [operators,candidates,settlements,refunds,roundtripRefunds] = await Promise.all([adminBusOperators(),adminBusSettlementCandidates(),adminBusSettlements(),adminBusRefunds(),adminBusRoundtripRefunds()])
+    return {operators,candidates,settlements,refunds,roundtripRefunds}
+  },[])
+  const {data,error,refresh:load} = useBusResource(fetchData,10000)
+  const loadError = error ? busError(error,lang) : null
+  async function run(fn) { try { await fn(); await load() } catch (error) { toast.error(busError(error, lang)); load() } }
   async function refreshSimulation() {
     setRefreshing(true)
     try {
@@ -54,15 +56,20 @@ export default function AdminBus({ t, lang }) {
     if (ref) run(() => adminMarkBusSettlementPaid(s.id, ref))
   }
   async function refunded(k) {
-    const ref = await ask({ title: t(`Đã hoàn ${busMoney(k.refund_amount)}? Nhập mã giao dịch`, `Refunded ${busMoney(k.refund_amount)}? Enter the reference`), minLength: 3 })
-    if (ref) run(() => (k.grouped ? adminCompleteBusRoundtripRefund : adminCompleteBusRefund)(k.id, ref))
+    if (refunding.current) return
+    refunding.current=true
+    try {
+      const ref=await ask({ title:t(`Đã hoàn ${busMoney(k.refund_amount)}? Nhập mã giao dịch`, `Refunded ${busMoney(k.refund_amount)}? Enter the reference`), minLength:3 })
+      if(ref) await run(()=>(k.grouped ? adminCompleteBusRoundtripRefund : adminCompleteBusRefund)(k.id,ref,k.refund_token))
+    } finally {refunding.current=false}
   }
 
-  if (loadError) return <div role="alert" className={card}><p>{loadError}</p><button type="button" onClick={load} className={`${BUTTON} mt-3`}>{t('Thử lại', 'Retry')}</button></div>
+  if (loadError && !data) return <div role="alert" className={card}><p>{loadError}</p><button type="button" onClick={load} className={`${BUTTON} mt-3`}>{t('Thử lại', 'Retry')}</button></div>
   if (!data) return <Spinner label="…" />
   const L = (pair) => pair?.[lang === 'vi' ? 0 : 1]
   return (
     <div className="space-y-6">
+      {loadError && <div role="alert" className={card}><p>{loadError}</p><button type="button" onClick={load} className={BUTTON}>{t('Thử lại','Retry')}</button></div>}
       <section className={`${card} border-lantern/40`}>
         <h2 className="text-xl font-bold">{t('Hệ sinh thái nhà xe giả lập FoodTrip', 'FoodTrip simulated bus ecosystem')}</h2>
         <p className="mt-2 text-sm text-ink-muted">{t('Lịch chạy được tự bổ sung hằng ngày cho 30 ngày tới. Vé lưu trong database, không thu tiền thật và không tham gia đối soát. Tạm khoá nhà xe hoặc ngừng xuất bản tuyến để dừng nhận vé thử.', 'Departures are replenished daily for the next 30 days. Tickets persist in the database, with no real payments or settlements. Suspend an operator or unpublish a route to stop test bookings.')}</p>
@@ -122,13 +129,13 @@ export default function AdminBus({ t, lang }) {
 
       <section className={card}>
         <h2 className="mb-3 text-xl font-bold">{t('Hoàn tiền vé xe', 'Bus refunds')}</h2>
-        {data.roundtripRefunds.map(k => <div key={k.id} className="mb-3 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3 text-sm"><span><b>{busMoney(k.refund_amount)}</b> · {t('Khứ hồi', 'Round trip')} · {k.passenger_name} · {k.payment_code} · {k.account_ready ? `${k.bank} ${k.account} ${k.holder}` : t('Cần cập nhật tài khoản hoàn chung', 'Common refund account needed')}</span><button type="button" className={BUTTON} disabled={!k.account_ready} onClick={() => refunded({ ...k, grouped:true })}>{t('Đã hoàn cả đơn', 'Order refunded')}</button></div>)}
+        {data.roundtripRefunds.map(k => <div key={k.id} className="mb-3 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3 text-sm"><span><b>{busMoney(k.refund_amount)}</b> · {t('Khứ hồi', 'Round trip')} · {k.passenger_name} · {k.payment_code} · {k.account_ready ? `${k.bank} ${k.account} ${k.holder}` : t('Cần cập nhật tài khoản hoàn chung', 'Common refund account needed')}</span><button type="button" className={BUTTON} disabled={Boolean(loadError) || !k.account_ready} onClick={() => refunded({ ...k, grouped:true })}>{t('Đã hoàn cả đơn', 'Order refunded')}</button></div>)}
         {data.refunds.length === 0 && data.roundtripRefunds.length === 0 ? <p className="text-ink-muted">{t('Không có vé chờ hoàn.', 'No refunds owed.')}</p> : (
           <ul className="grid gap-2">
             {data.refunds.map((k) => (
               <li key={k.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-2 text-sm">
                 <span><b>{busMoney(k.refund_amount)}</b> · {k.passenger_name} · {k.payment_code} · {k.trip.route.from_name} → {k.trip.route.to_name} {busTime(k.trip.departs_at, lang)} {busDate(k.trip.departs_at, lang)} · {k.account ? `${k.bank} ${k.account} ${k.holder}` : t('chưa có tài khoản', 'no account yet')}</span>
-                <button type="button" className={BUTTON} disabled={!k.account} onClick={() => refunded(k)}>{t('Đã hoàn', 'Refunded')}</button>
+                <button type="button" className={BUTTON} disabled={Boolean(loadError) || !k.account} onClick={() => refunded(k)}>{t('Đã hoàn', 'Refunded')}</button>
               </li>
             ))}
           </ul>

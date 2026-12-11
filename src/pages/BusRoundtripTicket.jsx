@@ -21,12 +21,13 @@ function Order({ id }) {
   const { data:g, error, refresh, commit } = useBusResource(fetchOrder,pollMs)
   useEffect(()=>{setPollMs(!g || g.status==='held' ? 4000 : ['confirmed','partial'].includes(g.status) || g.payment_status==='refund_pending' ? 10000 : 0)},[g])
   const [busy,setBusy] = useState(false), [failure,setFailure] = useState(null), [open,setOpen] = useState(false)
+  const [editRefund,setEditRefund] = useState(false)
   const [form,setForm] = useState({ reason:'',bank:'',account:'',holder:'' })
   const locked = useRef(false)
   async function run(action) {
     if (locked.current) return
     locked.current=true; setBusy(true); setFailure(null)
-    try { commit(await action()); setOpen(false) }
+    try { commit(await action()); setOpen(false);setEditRefund(false) }
     catch(e) { setFailure(busError(e,lang)); refresh() }
     finally { locked.current=false; setBusy(false) }
   }
@@ -56,8 +57,9 @@ function Order({ id }) {
         {g.status==='partial' && <p role="status" className="mt-3 text-sm">{t('Một lượt đã thay đổi. Xem trạng thái từng vé; không chuyển tiền cho đơn này.','One leg changed. Review each ticket; do not transfer money for this order.')}</p>}
       </div>
       {failure && <p role="alert" className="mt-4 text-chili">{failure}</p>}
-      {g.status==='held' && (g.is_simulated ? <button disabled={busy || Date.parse(g.hold_until)<=Date.now()} onClick={()=>run(()=>confirmSimulatedRoundtrip(g.id))} className="mt-5 min-h-11 rounded-full bg-chili px-5 py-3 font-semibold text-chili-ink disabled:opacity-50">{t('Xác nhận thanh toán giả lập hai lượt','Confirm simulated payment for both legs')}</button> : <HoldPayment ticket={g} c={c} onExpired={refresh} paymentLoader={getBusRoundtripPayment} />)}
-      {g.payment_status==='refund_pending' && !g.refund_account_set && <form className="mt-5 rounded-xl border border-line p-5" onSubmit={e=>{e.preventDefault();run(()=>setBusRoundtripRefundAccount(g.id,form))}}><h2 className="mb-3 font-bold">{c.needAccount}</h2><BankFields form={form} setForm={setForm} c={c} /><button disabled={busy} className="mt-4 min-h-11 rounded-full bg-chili px-5 py-2 font-semibold text-chili-ink">{c.save}</button></form>}
+      {!error && g.status==='held' && (g.is_simulated ? <button disabled={busy || Date.parse(g.hold_until)<=Date.now()} onClick={()=>run(()=>confirmSimulatedRoundtrip(g.id))} className="mt-5 min-h-11 rounded-full bg-chili px-5 py-3 font-semibold text-chili-ink disabled:opacity-50">{t('Xác nhận thanh toán giả lập hai lượt','Confirm simulated payment for both legs')}</button> : <HoldPayment ticket={g} c={c} onExpired={refresh} paymentLoader={getBusRoundtripPayment} />)}
+      {g.payment_status==='refund_pending' && (!g.refund_account_set || editRefund) && <form className="mt-5 rounded-xl border border-line p-5" onSubmit={e=>{e.preventDefault();run(()=>setBusRoundtripRefundAccount(g.id,form))}}><h2 className="mb-3 font-bold">{c.needAccount}</h2><BankFields form={form} setForm={setForm} c={c} /><button disabled={busy} className="mt-4 min-h-11 rounded-full bg-chili px-5 py-2 font-semibold text-chili-ink">{c.save}</button></form>}
+      {g.payment_status==='refund_pending' && g.refund_account_set && !editRefund && <button type="button" disabled={busy} onClick={()=>setEditRefund(true)} className="mt-4 min-h-11 rounded-full border border-line px-5 py-2 font-semibold">{t('Thay đổi tài khoản nhận hoàn','Change refund account')}</button>}
       {g.tickets.some(k=>['held','confirmed'].includes(k.status) && Date.parse(k.trip.departs_at)>Date.now()) && (!open ? <button disabled={busy} onClick={()=>setOpen(true)} className="mt-5 min-h-11 rounded-full border border-line-strong px-5 py-2.5 font-semibold">{t('Huỷ đơn khứ hồi','Cancel round-trip order')}</button> : <CancelForm key={g.tickets.map(k=>`${k.status}:${k.payment_status}`).join(':')} g={g} c={c} t={t} busy={busy} form={form} setForm={setForm} run={run} close={()=>setOpen(false)} />)}
       {['expired','cancelled'].includes(g.status) && <Link to="/tickets?type=bus" className="mt-5 inline-flex min-h-11 items-center font-semibold text-chili underline">{t('Tìm chuyến khác','Find another departure')}</Link>}
     </>}
@@ -66,7 +68,7 @@ function Order({ id }) {
 function CancelForm({ g,c,t,busy,form,setForm,run,close }) {
   const loader = useCallback(()=>busRoundtripQuote(g.id),[g.id])
   const { data:quote,error,refresh } = useBusResource(loader,10000)
-  return <form className="mt-5 rounded-2xl border border-chili/30 bg-surface p-5" onSubmit={e=>{e.preventDefault(); if(quote?.cancellable && !error) run(()=>cancelBusRoundtrip(g.id,form))}}>
+  return <form className="mt-5 rounded-2xl border border-chili/30 bg-surface p-5" onSubmit={e=>{e.preventDefault(); if(quote?.cancellable && !error) run(async()=>{try { return await cancelBusRoundtrip(g.id,form,quote.quote_token) } catch(e) { refresh(); throw e }})}}>
     <h2 className="font-bold">{t('Huỷ các lượt còn đủ điều kiện?','Cancel eligible legs?')}</h2>
     {error && <p role="alert">{c.quoteError} <button type="button" onClick={refresh} className="underline">{c.retry}</button></p>}
     {!quote && !error && <Spinner label="…" />}
