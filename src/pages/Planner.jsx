@@ -76,7 +76,9 @@ const C = {
     bookableCount: (n, total) => (n ? `${n}/${total} khách sạn đặt được ngay trên FoodTrip (đối tác, phòng và giá do khách sạn quản lý). Các khách sạn còn lại để tham khảo — vẫn chọn làm nơi ở để xếp lịch trình, nhưng đặt phòng ở Agoda/Traveloka hoặc liên hệ trực tiếp.` : 'Chưa có khách sạn đối tác nào ở đây — các khách sạn dưới đây để tham khảo: vẫn chọn làm nơi ở để xếp lịch trình, nhưng đặt phòng ở Agoda/Traveloka hoặc liên hệ trực tiếp.'),
     stepPref: 'Bạn thích điều gì?',
     prefHint: 'Chọn sở thích để FoodTrip đánh dấu những điểm dừng hợp gu bạn nhất.',
-    transport: 'Phương tiện di chuyển',
+    transport: 'Đi lại tại điểm đến',
+    arrivalTickets: 'Vé xe & vé máy bay đến điểm du lịch',
+    arrivalHint: 'Chọn nơi xuất phát để tìm vé theo ngày đi và số khách của chuyến này. Phương tiện đi lại tại điểm đến được chọn riêng ở trên.',
     back: 'Quay lại', next: 'Tiếp tục', generate: 'Tạo lịch trình',
     resultTitle: (city) => `Lịch trình ${city} đã sẵn sàng!`,
     resultSub: 'FoodTrip đã đối chiếu khung giờ có dữ liệu và tối ưu thời gian di chuyển theo tuyến đường thực tế.',
@@ -140,7 +142,9 @@ const C = {
     bookableCount: (n, total) => (n ? `${n} of ${total} hotels can be booked on FoodTrip (partners who manage their own rooms and prices). The rest are for reference — you can still stay there for planning, but book on Agoda/Traveloka or with the hotel.` : 'No partner hotels here yet — the hotels below are for reference: you can still stay there for planning, but book on Agoda/Traveloka or with the hotel.'),
     stepPref: 'What do you enjoy?',
     prefHint: 'Pick preferences and FoodTrip will flag the stops that match your taste best.',
-    transport: 'Transport',
+    transport: 'Getting around your destination',
+    arrivalTickets: 'Bus tickets & flights to your destination',
+    arrivalHint: 'Choose where you start to find tickets for this trip’s date and party size. Choose local transport separately above.',
     back: 'Back', next: 'Continue', generate: 'Generate itinerary',
     resultTitle: (city) => `Your ${city} itinerary is ready!`,
     resultSub: 'FoodTrip checked the available opening-hour data and optimised travel time using real road routes.',
@@ -976,6 +980,21 @@ export default function Planner() {
                 )
               })}
             </div>
+            <section className="mt-8" aria-labelledby="arrival-tickets-title">
+              <h2 id="arrival-tickets-title" className="mb-2 text-xl font-bold">{c.arrivalTickets}</h2>
+              <p className="mb-4 max-w-[70ch] text-sm text-ink-muted">{c.arrivalHint}</p>
+              <GettingThere
+                originId={originId}
+                onOriginChange={setOriginId}
+                cityId={destMode === 'curated' ? cityId : null}
+                cityName={city.name[lang]}
+                location={weatherLocation}
+                startDate={startDate}
+                duration={duration}
+                people={people}
+                lang={lang}
+              />
+            </section>
             <NavRow onBack={goBack} onNext={handleGenerate} backLabel={c.back} nextLabel={c.generate} nextLoading={generating} />
           </>
         )}

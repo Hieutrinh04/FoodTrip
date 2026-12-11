@@ -12,6 +12,7 @@ const C = {
     ask: (to) => `Vé đi ${to}`,
     from: 'Đi từ', pick: 'Chọn nơi xuất phát',
     askHint: 'Chọn nơi bạn xuất phát để xem vé máy bay, xe khách, tàu.',
+    noRoute: 'Nơi xuất phát ở gần điểm đến hoặc chưa có tuyến phù hợp. Bạn có thể đổi nơi xuất phát hoặc tìm vé xe riêng.',
     distance: (km) => `Khoảng ${km.toLocaleString('vi-VN')} km đường chim bay`,
     flight: 'Vé máy bay',
     flightRoute: (a, b) => `${a.iata} ${a.name.vi} → ${b.iata} ${b.name.vi}`,
@@ -22,8 +23,8 @@ const C = {
     returnTrip: 'Chuyến về',
     roundTrip: (d, b) => (b && b !== d ? `Khứ hồi ${fmt(d)} – ${fmt(b)}` : `Ngày ${fmt(d)}`),
     suggested: 'Gợi ý',
-    search: 'Tìm vé',
-    bookBus: 'Đặt vé xe',
+    search: 'Tìm vé máy bay',
+    findBus: 'Tìm vé xe trên FoodTrip',
     partner: (n, price, time) => `${n} chuyến của nhà xe đối tác FoodTrip, từ ${price}, sớm nhất ${time}. Chọn ghế và giữ chỗ ngay trên FoodTrip.`,
     pickSeat: 'Chọn ghế trên FoodTrip', otherOperators: 'Nhà xe khác (12Go)',
     note: 'Vé máy bay và vé 12Go: bạn so giá, đặt và thanh toán trên trang đối tác, đổi trả theo điều kiện của hãng. Vé của nhà xe đối tác FoodTrip được giữ chỗ và hoàn tiền theo chính sách hiển thị trên vé.',
@@ -33,6 +34,7 @@ const C = {
     ask: (to) => `Tickets to ${to}`,
     from: 'From', pick: 'Choose where you start',
     askHint: 'Choose where you set off from to see flights, buses and trains.',
+    noRoute: 'Your starting point is nearby or no suitable route was found. Change the origin or search bus tickets separately.',
     distance: (km) => `About ${km.toLocaleString('en-US')} km as the crow flies`,
     flight: 'Flights',
     flightRoute: (a, b) => `${a.iata} ${a.name.en} → ${b.iata} ${b.name.en}`,
@@ -43,8 +45,8 @@ const C = {
     returnTrip: 'Return trip',
     roundTrip: (d, b) => (b && b !== d ? `Round trip ${fmt(d)} – ${fmt(b)}` : `On ${fmt(d)}`),
     suggested: 'Suggested',
-    search: 'Find tickets',
-    bookBus: 'Book a seat',
+    search: 'Find flights',
+    findBus: 'Find buses on FoodTrip',
     partner: (n, price, time) => `${n} departures by FoodTrip partner operators, from ${price}, earliest ${time}. Pick a seat and book here on FoodTrip.`,
     pickSeat: 'Pick a seat on FoodTrip', otherOperators: 'Other operators (12Go)',
     note: 'Flights and 12Go tickets are booked and paid on the partner site; changes and refunds follow the carrier’s rules. Tickets from FoodTrip partner operators are held and refunded as their ticket shows.',
@@ -85,7 +87,8 @@ export default function GettingThere({ originId, onOriginChange, cityId, cityNam
       <section className="no-print mx-auto mb-8 flex max-w-[820px] flex-wrap items-center justify-between gap-3 rounded-2xl border border-line-strong bg-surface p-4 shadow-soft sm:p-5" data-testid="getting-there">
         <div>
           <h3 className="font-bold">{c.ask(cityName)}</h3>
-          <p className="mt-0.5 text-sm text-ink-muted">{c.askHint}</p>
+          <p className="mt-0.5 text-sm text-ink-muted">{originId ? c.noRoute : c.askHint}</p>
+          <Link to="/bus" target="_blank" rel="noopener noreferrer" className={`${linkClass} mt-3 bg-chili text-chili-ink`}>{c.findBus} <ArrowSquareOut size={14} /></Link>
         </div>
         {picker}
       </section>
@@ -133,13 +136,11 @@ export default function GettingThere({ originId, onOriginChange, cityId, cityNam
             )}
             {partnerTrips.some((t) => t.operator.is_simulated) && <div className="mt-2"><SimulationBadge lang={lang} /><p className="mt-1 text-sm text-ink-muted">{lang === 'vi' ? 'Có chuyến giả lập FoodTrip để thử đặt vé, không vận chuyển khách hoặc thu tiền thật.' : 'FoodTrip simulation departures are available for test bookings, with no passenger transport or real payment.'}</p></div>}
             <div className="mt-3 flex flex-wrap gap-2">
-              {partnerTrips.length > 0 && (
-                <Link to={`/bus?from=${ground.fromStop.slug}&to=${ground.toStop.slug}&date=${plan.depart}&people=${Math.min(10, people || 1)}`} className={`${linkClass} bg-chili text-chili-ink`}>
-                  {c.pickSeat}
-                </Link>
-              )}
-              <button type="button" onClick={() => setBusDirection('out')} className={`${linkClass} ${partnerTrips.length ? 'border-[1.5px] border-line-strong hover:border-chili' : 'bg-chili text-chili-ink'}`}>
-                {partnerTrips.length ? c.otherOperators : c.bookBus}
+              <Link to={`/bus?from=${ground.fromStop.slug}&to=${ground.toStop.slug}&date=${plan.depart}&people=${Math.min(10, people || 1)}`} target="_blank" rel="noopener noreferrer" className={`${linkClass} bg-chili text-chili-ink`}>
+                {partnerTrips.length ? c.pickSeat : c.findBus} <ArrowSquareOut size={14} />
+              </Link>
+              <button type="button" onClick={() => setBusDirection('out')} className={`${linkClass} border-[1.5px] border-line-strong hover:border-chili`}>
+                {c.otherOperators}
               </button>
               {ground.returnUrl && (
                 <button type="button" onClick={() => setBusDirection('back')} className={`${linkClass} border-[1.5px] border-line-strong hover:border-chili`}>
