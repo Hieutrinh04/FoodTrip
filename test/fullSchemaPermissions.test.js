@@ -1395,6 +1395,44 @@ test('all migrations on one schema: tenants, roles and private data', async (t) 
       assert.ok(!(await rows('select public.tour_directory() as d'))[0].d.some(t=>t.tour_id===tour))
       assert.ok(!(await rows("select public.community_tour_feed(null,null,30,'') as f"))[0].f.some(t=>t.id===tour))
     })
+    await t.test('selected Demo flight seats stay atomic, ordered per passenger and private on retries',async()=>{
+      await as(null)
+      const day=(await rows("select ((now() at time zone 'Asia/Ho_Chi_Minh')::date+300)::text as d"))[0].d
+      const backDay=(await rows("select ((now() at time zone 'Asia/Ho_Chi_Minh')::date+302)::text as d"))[0].d
+      const out=(await rows("select public.flight_demo_search('SGN','HPH',$1) as f",[day]))[0].f[0]
+      const back=(await rows("select public.flight_demo_search('HPH','SGN',$1) as f",[backDay]))[0].f[0]
+      const map=async(id)=>(await rows('select public.flight_demo_seatmap($1) as m',[id]))[0].m
+      assert.deepEqual((await map(out.id)).taken,[])
+      const reserve=async(key,outSeats=[6,1],backSeats=[13,14],total=(out.price+back.price)*2)=>(await rows("select public.flight_demo_reserve_seats($1,$2,array['Demo seat An','Demo seat Binh'],'0900000000',$3,$4,$5,$6) as k",[out.id,back.id,key,total,outSeats,backSeats]))[0].k
+      await assert.rejects(reserve(crypto.randomUUID()),/permission denied|login-required/)
+      await as('customer')
+      for(const seats of [[1],[1,1],[0,2],[1,73],[1,null]])await assert.rejects(reserve(crypto.randomUUID(),seats),/invalid-seats/)
+      await assert.rejects(reserve(crypto.randomUUID(),[6,1],[13,14],1),/price-changed/)
+      const key=crypto.randomUUID(),held=await reserve(key)
+      assert.deepEqual(held.legs.map(l=>l.seats),[['1F','1A'],['3A','3B']],'seat order matches passenger order')
+      assert.equal((await reserve(key)).id,held.id)
+      await assert.rejects(reserve(key,[1,6]),/request-key-conflict/)
+      assert.equal((await rows('select public.flight_demo_for_request($1) as k',[key]))[0].k.id,held.id)
+      await as('stranger')
+      assert.equal((await rows('select public.flight_demo_for_request($1) as k',[key]))[0].k,null)
+      const failedKey=crypto.randomUUID()
+      await assert.rejects(reserve(failedKey,[7,8],[13,15]),/seat-taken/)
+      await db.exec('reset role')
+      assert.equal((await rows('select count(*)::int as n from public.flight_demo_bookings where request_key=$1',[failedKey]))[0].n,0)
+      assert.equal((await rows('select count(*)::int as n from public.flight_demo_seats where flight_id=$1 and seat=any(array[7,8])',[out.id]))[0].n,0,'return collision does not hold outbound seats')
+      await as(null)
+      assert.deepEqual((await map(out.id)).taken,[1,6])
+      assert.ok(!JSON.stringify(await map(out.id)).includes('Demo seat An'))
+      await as('customer')
+      await rows('select public.flight_demo_confirm($1)',[held.id])
+      const refunded=(await rows('select public.flight_demo_cancel($1) as k',[held.id]))[0].k
+      assert.equal(refunded.refund_amount,held.total_price)
+      assert.deepEqual((await map(out.id)).taken,[]);assert.deepEqual((await map(back.id)).taken,[])
+      assert.equal((await reserve(key)).status,'cancelled','retry never revives cancelled seats')
+      const one=(await rows("select public.flight_demo_reserve_seats($1,null,array['Demo one-way seat'],'0900000000',$2,$3,array[72],null) as k",[out.id,crypto.randomUUID(),out.price]))[0].k
+      assert.deepEqual(one.legs[0].seats,['12F'])
+      await rows('select public.flight_demo_cancel($1)',[one.id])
+    })
     await t.test('all listed Demo airport pairs have stable inventory through 365 days',async()=>{
       await db.exec('reset role')
       assert.deepEqual((await rows('select iata from private.flight_demo_airports order by iata')).map(a=>a.iata),AIRPORTS.map(a=>a.iata).sort())

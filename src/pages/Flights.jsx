@@ -1,9 +1,9 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { AirplaneTilt, ArrowRight, ArrowsLeftRight, MagnifyingGlass } from '@phosphor-icons/react'
 import { useTicketSearchParams } from '../hooks/useTicketSearchParams.js'
 import { AIRPORTS } from '../lib/gettingThere.js'
-import { airportName, flightDate, flightError, flightMoney, flightTime, lastDemoFlightDate, reserveDemoFlight, searchDemoFlights } from '../lib/flights.js'
+import { airportName, demoFlightForRequest, flightDate, flightError, flightMoney, flightTime, getDemoFlightSeatmap, lastDemoFlightDate, reserveDemoFlightSeats, searchDemoFlights } from '../lib/flights.js'
 import { useBusResource } from '../hooks/useBusResource.js'
 import { useAuth } from '../auth/AuthContext.jsx'
 import { useLoginPrompt } from '../auth/LoginPromptContext.jsx'
@@ -12,6 +12,7 @@ import { usePageMeta } from '../hooks/usePageMeta.js'
 import FlightDemoNotice from '../components/booking/FlightDemoNotice.jsx'
 import TransportTabs from '../components/booking/TransportTabs.jsx'
 import Spinner from '../components/ui/Spinner.jsx'
+import FlightSeatMap from '../components/booking/FlightSeatMap.jsx'
 
 const field = 'mt-1.5 min-h-11 w-full min-w-0 rounded-xl border border-line-strong bg-paper px-3 py-2.5 text-ink outline-none focus:border-chili'
 const button = 'min-h-11 rounded-full bg-chili px-5 py-2.5 font-utility text-sm font-semibold text-chili-ink disabled:opacity-50'
@@ -37,6 +38,13 @@ function FlightSearch({ params, setParams }) {
   }, [query])
   const { data, error, refresh } = useBusResource(fetchFlights, 15000)
   const [selected, setSelected] = useState({ out: null, back: null })
+  const [seatPick,setSeatPick]=useState({out:[],back:[]})
+  const loadOutMap=useCallback(()=>selected.out?getDemoFlightSeatmap(selected.out):Promise.resolve(null),[selected.out])
+  const loadBackMap=useCallback(()=>selected.back?getDemoFlightSeatmap(selected.back):Promise.resolve(null),[selected.back])
+  const outResource=useBusResource(loadOutMap,selected.out?5000:0)
+  const backResource=useBusResource(loadBackMap,selected.back?5000:0)
+  const outMap=outResource.data?.id===selected.out?outResource.data:null
+  const backMap=backResource.data?.id===selected.back?backResource.data:null
   const [names, setNames] = useState(() => Array(query.people).fill(''))
   const [phone, setPhone] = useState(''), [failure, setFailure] = useState(null), [busy, setBusy] = useState(false)
   const [sort, setSort] = useState('time')
@@ -44,11 +52,22 @@ function FlightSearch({ params, setParams }) {
   const out = data?.out.find(f => f.id === selected.out)
   const back = data?.back.find(f => f.id === selected.back)
   const total = ((out?.price || 0) + (back?.price || 0)) * query.people
-  const signature = JSON.stringify([selected, names, phone])
+  const signature = JSON.stringify([selected, seatPick, names, phone])
   const request = useRef({ signature: '', key: '' })
   if (request.current.signature !== signature) request.current = { signature, key: crypto.randomUUID() }
   const requestKey = request.current.key
-  const ready = !!out && (!query.back || (!!back && new Date(back.departs_at) > new Date(out.arrives_at)))
+  const validSeats=(map,error,seats)=>map&&!error&&seats.length===query.people&&seats.every(s=>!map.taken.includes(s))
+  const ready = !!out && validSeats(outMap,outResource.error,seatPick.out) && (!query.back || (!!back && new Date(back.departs_at) > new Date(out.arrives_at)&&validSeats(backMap,backResource.error,seatPick.back)))
+  function chooseFlight(direction,id){
+    if(busy||selected[direction]===id)return
+    setSelected(s=>({...s,[direction]:id,...(direction==='out'?{back:null}:{})}))
+    setSeatPick(s=>({...s,[direction]:[],...(direction==='out'?{back:[]}:{})}));setFailure(null)
+  }
+  function chooseSeat(direction,seat){
+    if(busy)return
+    const map=direction==='out'?outMap:backMap
+    setSeatPick(s=>({...s,[direction]:s[direction].includes(seat)?s[direction].filter(n=>n!==seat):map&&!map.taken.includes(seat)&&s[direction].length<query.people?[...s[direction],seat]:s[direction]}))
+  }
 
   function search(event) {
     event.preventDefault()
@@ -64,9 +83,12 @@ function FlightSearch({ params, setParams }) {
     if (!ready || submitting.current || error || out.seats_left < query.people || (back && back.seats_left < query.people)) return
     submitting.current = true; setBusy(true); setFailure(null)
     try {
-      const ticket = await reserveDemoFlight({ out: out.id, back: back?.id, names: names.map(n => n.trim()), phone: phone.trim(), total, key: requestKey })
+      const ticket = await reserveDemoFlightSeats({ out: out.id, back: back?.id, names: names.map(n => n.trim()), phone: phone.trim(), total, key: requestKey,outSeats:seatPick.out,backSeats:seatPick.back })
       navigate(`/flights/ticket/${ticket.id}`)
-    } catch (err) { setFailure(flightError(err, lang)); refresh() }
+    } catch (err) {
+      if(!/^[0-9A-Z]{5}$/.test(err?.code??''))try{const saved=await demoFlightForRequest(requestKey);if(saved){navigate(`/flights/ticket/${saved.id}`);return}}catch{/* Preserve the key for retry/recovery. */}
+      setFailure(flightError(err, lang));refresh();outResource.refresh();backResource.refresh()
+    }
     finally { submitting.current = false; setBusy(false) }
   }
   const ordered = flights => [...flights].sort((a, b) => sort === 'price' ? a.price - b.price || Date.parse(a.departs_at) - Date.parse(b.departs_at) : Date.parse(a.departs_at) - Date.parse(b.departs_at))
@@ -104,20 +126,27 @@ function FlightSearch({ params, setParams }) {
             <ul className="grid gap-3">{flights.map(f => <li key={f.id} className={`rounded-2xl border bg-surface p-4 shadow-soft ${selected[direction] === f.id ? 'border-chili' : 'border-line'}`}>
               <p className="flex items-center gap-2 text-sm font-semibold"><AirplaneTilt size={18} />FoodTrip Air Demo <span className="ml-auto rounded-full bg-lantern/15 px-2 py-1 text-xs">Demo</span></p>
               <div className="my-4 flex flex-wrap items-center justify-between gap-3"><div><p className="text-xl font-bold tabular">{flightTime(f.departs_at, lang)} → {flightTime(f.arrives_at, lang)}</p><p className="text-sm text-ink-muted">{airportName(f.origin, lang)} → {airportName(f.destination, lang)}</p><p className="mt-1 text-xs text-ink-muted">{t('Đến nơi','Arrives')} {flightDate(f.arrives_at,lang)}</p></div><p className="font-bold text-chili">{flightMoney(f.price)}<span className="block text-xs font-normal text-ink-muted">{t('/khách · Giá Demo', '/passenger · Demo fare')}</span></p></div>
-              <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-ink-muted">{f.number} · {t('Bay thẳng Demo · Phổ thông', 'Demo nonstop · Economy')} · {f.seats_left} {t('chỗ trống', 'seats left')}</p><button type="button" aria-pressed={selected[direction] === f.id} disabled={f.seats_left < query.people} onClick={() => setSelected(s => ({ ...s, [direction]: f.id, ...(direction === 'out' ? { back: null } : {}) }))} className={button}>{f.seats_left < query.people ? t('Không đủ chỗ', 'Not enough seats') : selected[direction] === f.id ? t('Đã chọn', 'Selected') : t('Chọn chuyến', 'Select flight')}</button></div>
+              <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-ink-muted">{f.number} · {t('Bay thẳng Demo · Phổ thông', 'Demo nonstop · Economy')} · {f.seats_left} {t('chỗ trống', 'seats left')}</p><button type="button" aria-pressed={selected[direction] === f.id} disabled={busy||f.seats_left < query.people} onClick={() => chooseFlight(direction,f.id)} className={button}>{f.seats_left < query.people ? t('Không đủ chỗ', 'Not enough seats') : selected[direction] === f.id ? t('Đã chọn', 'Selected') : t('Chọn chuyến', 'Select flight')}</button></div>
             </li>)}</ul>
+            {selected[direction] && (()=>{
+              const resource=direction==='out'?outResource:backResource,map=direction==='out'?outMap:backMap
+              return resource.error?<div role="alert" className="mt-4 rounded-xl border border-line p-4"><p>{t('Chưa cập nhật được sơ đồ ghế. Thử lại trước khi giữ chỗ.','Could not refresh seats. Retry before reserving.')}</p><button type="button" onClick={resource.refresh} className={`${button} mt-2`}>{t('Tải lại ghế','Reload seats')}</button></div>:map?<FlightSeatMap flight={map} selected={seatPick[direction]} names={names} onSeat={seat=>chooseSeat(direction,seat)} disabled={busy} lang={lang} direction={direction}/>:<Spinner label={t('Đang tải sơ đồ ghế…','Loading seat map…')}/>
+            })()}
           </section>
         })}
       </div>
       <form onSubmit={reserve} className="min-w-0 rounded-2xl border border-line bg-surface p-5 shadow-soft lg:sticky lg:top-24">
         <h2 className="mb-3 text-lg font-bold">{t('Thông tin đặt chỗ Demo', 'Demo booking details')}</h2>
-        <p className="mb-4 text-sm text-ink-muted">{t('Ghế được xếp tự động, hiển thị trên vé. Giữ chỗ 15 phút; hoàn toàn bộ tiền Demo khi huỷ trước giờ bay. Không nhập hộ chiếu hoặc thẻ ngân hàng.', 'Seats are assigned automatically and shown on your ticket. Holds last 15 minutes; Demo fares are fully refunded before departure. No passport or bank card is needed.')}</p>
+        <p className="mb-4 text-sm text-ink-muted">{t('Chọn ghế cho từng hành khách ở mỗi lượt trên sơ đồ. Giữ chỗ 15 phút; hoàn toàn bộ tiền Demo khi huỷ trước giờ bay. Không nhập hộ chiếu hoặc thẻ ngân hàng.', 'Choose each passenger’s seat on every leg. Holds last 15 minutes; Demo fares are fully refunded before departure. No passport or bank card is needed.')}</p>
+        <fieldset disabled={busy} className="contents">
         {names.map((name, index) => <label key={index} className="mb-3 block text-sm font-semibold">{t(`Họ tên hành khách ${index + 1}`, `Passenger ${index + 1} name`)}<input required minLength={2} maxLength={100} value={name} onChange={e => setNames(old => old.map((n, i) => i === index ? e.target.value : n))} className={field} autoComplete="off" /></label>)}
         <label className="block text-sm font-semibold">{t('Số điện thoại liên hệ', 'Contact phone')}<input required type="tel" inputMode="tel" minLength={9} maxLength={25} value={phone} onChange={e => setPhone(e.target.value)} className={field} autoComplete="tel" /></label>
         <p className="mt-4 flex justify-between gap-2 font-bold"><span>{t('Tổng Demo', 'Demo total')}</span><span>{flightMoney(total)}</span></p>
-        {!ready && <p className="mt-2 text-sm text-ink-muted">{query.back ? t('Chọn đủ lượt đi và lượt về.', 'Choose both outbound and return flights.') : t('Chọn chuyến bay để tiếp tục.', 'Select a flight to continue.')}</p>}
+        {!ready && <p className="mt-2 text-sm text-ink-muted">{query.back ? t('Chọn chuyến và đủ ghế cho cả lượt đi, lượt về.', 'Choose flights and seats for both legs.') : t('Chọn chuyến bay và đủ ghế để tiếp tục.', 'Select a flight and seats to continue.')}</p>}
         {failure && <p role="alert" className="mt-3 text-sm text-chili">{failure}</p>}
         <button type="submit" disabled={!ready || busy || !!error || out?.seats_left < query.people || (back && back.seats_left < query.people)} className={`${button} mt-4 inline-flex w-full items-center justify-center gap-2`}>{busy ? t('Đang giữ chỗ…', 'Holding…') : t('Giữ chỗ Demo', 'Hold Demo seats')}<ArrowRight size={16} /></button>
+        </fieldset>
+        {failure&&<Link to="/bookings#flights" className="mt-3 inline-block text-sm font-semibold text-chili underline">{t('Kiểm tra Vé máy bay của tôi','Check My flight tickets')}</Link>}
       </form>
     </div>}
   </div>

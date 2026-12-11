@@ -11,6 +11,10 @@ async function rpc(name, args = {}) {
 }
 export const searchDemoFlights = (from, to, date) => rpc('flight_demo_search', { p_from: from, p_to: to, p_date: date })
 export const reserveDemoFlight = ({ out, back, names, phone, key, total }) => rpc('flight_demo_reserve', { p_out: out, p_back: back || null, p_names: names, p_phone: phone, p_key: key, p_total: total })
+export const getDemoFlightSeatmap=id=>rpc('flight_demo_seatmap',{p_flight:id})
+export const demoFlightForRequest=key=>rpc('flight_demo_for_request',{p_key:key})
+export const reserveDemoFlightSeats=({out,back,names,phone,key,total,outSeats,backSeats})=>rpc('flight_demo_reserve_seats',{p_out:out,p_back:back||null,p_names:names,p_phone:phone,p_key:key,p_total:total,p_out_seats:outSeats,p_back_seats:back?backSeats:null})
+export const flightSeatLabel=seat=>`${Math.floor((seat-1)/6)+1}${'ABCDEF'[(seat-1)%6]}`
 export const getDemoFlightTicket = id => rpc('flight_demo_ticket', { p_ticket: id })
 export const myDemoFlightTickets = () => rpc('flight_demo_my_tickets')
 export const confirmDemoFlight = id => rpc('flight_demo_confirm', { p_ticket: id })
@@ -24,7 +28,9 @@ export function flightError(error, lang = 'vi') {
     'invalid-airports': ['Chọn hai sân bay khác nhau.', 'Choose two different airports.'],
     'invalid-flight-date': ['Chọn ngày bay từ hôm nay đến 365 ngày tới.', 'Choose a date within the next 365 days.'],
     'flight-unavailable': ['Chuyến bay Demo không còn phù hợp. Hãy tìm lại.', 'This Demo flight is unavailable. Search again.'],
-    'seat-taken': ['Chuyến bay Demo không còn đủ chỗ. Hãy chọn chuyến khác.', 'Not enough Demo seats remain. Choose another flight.'],
+    'seat-taken': ['Ghế vừa có người giữ. Hãy chọn ghế hoặc chuyến khác.', 'A seat was just taken. Choose another seat or flight.'],
+    'invalid-seats': ['Chọn đủ ghế khác nhau cho từng hành khách ở mỗi lượt.', 'Choose one distinct seat per passenger on each leg.'],
+    'request-key-conflict': ['Yêu cầu đã được lưu với thông tin khác. Kiểm tra Vé máy bay của tôi trước khi đặt lại.', 'This request was saved with different details. Check My flight tickets before booking again.'],
     'price-changed': ['Giá Demo vừa thay đổi. Hãy tìm lại trước khi giữ chỗ.', 'The Demo fare changed. Search again.'],
     'invalid-name': ['Nhập họ tên từ 2 đến 100 ký tự cho từng hành khách.', 'Enter 2–100 characters for each passenger name.'],
     'invalid-phone': ['Số điện thoại cần từ 9 đến 15 chữ số.', 'Enter a phone number with 9–15 digits.'],
