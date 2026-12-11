@@ -97,7 +97,7 @@ export function footSupport(world,x,z,fromY,yaw,out,settle=true) {
 
 /** Hold a stance foot in world space; release before overextending the leg.
  * Swing feet clear the sampled tread and never pretend to support water. */
-export function updateWalkFoot(foot,world,root,hip,phase,weight,moving,airborne,side,motion=true,dt=0) {
+export function updateWalkFoot(foot,world,root,hip,phase,weight,moving,airborne,side,motion=true,dt=0,style) {
   const t=cycle(phase), stance=!moving||!motion||t<.5
   if(moving&&!foot.wasMoving)foot.startAge=0
   foot.startAge=(foot.startAge??0)+clamp(dt,0,.1);foot.wasMoving=moving
@@ -112,14 +112,19 @@ export function updateWalkFoot(foot,world,root,hip,phase,weight,moving,airborne,
   foot.wasStance=stance
   if(foot.planted&&motion){foot.valid=true;return foot}
   const swing=clamp((t-.5)*2,0,1), blend=swing*swing*(3-2*swing)
-  const forward=moving&&motion?(stance?.055+.105*weight:-.18+.36*blend):.055
+  const run=clamp(style?.run??0,0,1),corner=clamp(style?.corner??0,0,1)
+  const reach=.18+.025*run-.045*corner
+  const forward=moving&&motion?(stance?.055+(.105+.015*run-.025*corner)*weight:-reach+2*reach*blend):.055
   const sin=Math.sin(root.yaw),cos=Math.cos(root.yaw)
   const x=root.x+cos*side*.095+sin*forward,z=root.z-sin*side*.095+cos*forward
   const oldX=foot.x,oldY=foot.y,oldZ=foot.z,oldYaw=foot.yaw,starting=foot.valid&&!foot.planted&&dt>0&&moving&&motion&&foot.startAge<.12
-  foot.valid=footSupport(world,x,z,root.y,root.yaw,foot,stance&&!foot.released)
-  if(!foot.valid)foot.valid=footSupport(world,hip.x,hip.z,root.y,root.yaw,foot)
+  // Toe direction also eases across repeated turns and the ±pi seam. Choose
+  // it before sampling, so a planted shoe still fits its actual stair tread.
+  const toeYaw=foot.valid&&dt>0&&moving&&motion?oldYaw+clamp(angle(oldYaw,root.yaw)*(1-Math.exp(-dt*18)),-8*dt,8*dt):root.yaw
+  foot.valid=footSupport(world,x,z,root.y,toeYaw,foot,stance&&!foot.released)
+  if(!foot.valid)foot.valid=footSupport(world,hip.x,hip.z,root.y,toeYaw,foot)
   if(!foot.valid){foot.planted=false;return foot}
-  if(moving&&motion&&(!stance||foot.released))foot.y+=Math.max(foot.released?.055:0,Math.sin(swing*Math.PI)*.12)
+  if(moving&&motion&&(!stance||foot.released))foot.y+=Math.max(foot.released?.055:0,Math.sin(swing*Math.PI)*(.12+.015*run+.015*corner))
   foot.y=Math.min(foot.y,Math.max(foot.ground+.045/foot.ny,hip.y-.04))
   foot.planted=stance&&!foot.released&&motion&&Math.hypot(hip.x-foot.x,hip.y-foot.y,hip.z-foot.z)<=WALK_LEG_REACH
   if(stance&&moving&&motion&&!foot.planted){

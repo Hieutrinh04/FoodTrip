@@ -63,16 +63,19 @@ export function peerWalkSpeed(packet, now, distance, dt) {
 }
 
 /** Advance by actual ground distance, so blocked characters never walk in place. */
-export function advanceGait(state, distance, speed, dt, motion = true, strideLength) {
+export function advanceGait(state, distance, speed, dt, motion = true, strideLength, turn = 0) {
   const previousSpeed=state.speed??speed
   state.speed = Math.max(0, Math.min(8, speed))
   const acceleration=dt>0?clamp((state.speed-previousSpeed)/dt,-12,12):0
   state.acceleration=(state.acceleration??0)+(acceleration-(state.acceleration??0))*(1-Math.exp(-Math.max(0,dt)*12))
   const run = smooth((state.speed - 4.2) / 2.4)
   state.run = (state.run ?? run) + (run - (state.run ?? run)) * (1 - Math.exp(-Math.max(0, dt) * 10))
-  if (!motion) { state.phase = 0; state.weight = 0; state.acceleration=0; return state }
+  state.turn=(state.turn??0)+(clamp(turn,-4,4)-(state.turn??0))*(1-Math.exp(-Math.max(0,dt)*10))
+  state.corner=smooth(Math.abs(state.turn)/4)*smooth(state.speed/3)
+  if (!motion) { state.phase = 0; state.weight = 0; state.acceleration=0; state.turn=state.corner=0; return state }
   const moving = distance > 0.0001 && state.speed > 0.05
-  const stride = Number.isFinite(strideLength) ? clamp(strideLength,.6,2) : .9 + state.run * .5
+  // Quicker, shorter steps through a turn. Authored stair cadence still wins.
+  const stride = Number.isFinite(strideLength) ? clamp(strideLength,.6,2) : (.9 + state.run * .5)*(1-.16*state.corner)
   const cadence=1/stride, previous=state.cadence??cadence, k=Math.max(0,dt)*12, decay=Math.exp(-k)
   const average=k ? cadence+(previous-cadence)*(1-decay)/k : previous
   state.cadence=cadence+(previous-cadence)*decay
@@ -111,8 +114,8 @@ export function characterPose(gait, kind, age = Infinity, motion = true, time = 
     leftSpread: 0.06, rightSpread: -0.06,
     bob: motion ? Math.abs(Math.sin(gait.phase * 2)) * (0.016 + run * 0.019) * weight + Math.sin(time * 1.6) * 0.004 * (1 - weight) : 0,
     lean: run * weight * 0.12 + rise * 0.06 + (motion?clamp(gait.acceleration??0,-8,8)*.004:0), head: 0,
-    roll: motion ? -clamp(movement.turn ?? 0, -4, 4) * 0.025 * weight : 0,
-    twist: stride * 0.045 * weight, headYaw: motion ? Math.sin(time * 0.45) * 0.1 * (1 - weight) + clamp(movement.facingError??0,-.8,.8)*.4 : 0,
+    roll: motion ? -clamp(gait.turn ?? movement.turn ?? 0, -4, 4) * 0.025 * weight * (.55+.45*run) : 0,
+    twist: stride * 0.045 * weight + (motion?clamp(gait.turn??0,-4,4)*.012*weight:0), headYaw: motion ? Math.sin(time * 0.45) * 0.1 * (1 - weight) + clamp(movement.facingError??0,-.8,.8)*.4 : 0,
     leftWrist: 0, rightWrist: 0, crouch: 0, propScale: 0, blink: blinkScale(time, motion), active: null,
   }
   if (weight > 0) {

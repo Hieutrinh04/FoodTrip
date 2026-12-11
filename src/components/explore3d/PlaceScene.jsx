@@ -25,7 +25,7 @@ import { disposeWalkScene } from '../../lib/disposeWalkScene.js'
 import { disposeCharacterMaterials } from '../../lib/characterMaterials.js'
 import { createWalkMaterialRetirement } from '../../lib/walkMaterialRetirement.js'
 import { sampleWalkFrame } from '../../lib/walkFrameTiming.js'
-import { followWalkDistance, followWalkPivot, updateWalkHeight } from '../../lib/walkFollow.js'
+import { followWalkDistance, followWalkFov, followWalkFraming, followWalkOrbit, followWalkPivot, updateWalkHeight } from '../../lib/walkFollow.js'
 
 /*
  * One landmark's walkable grounds (/explore/3d/<id>): the landmark at about
@@ -217,32 +217,32 @@ function Self({ scene, input, color, onMove, onNear, register, motion, selfPos, 
     const environment = input.current.environment ?? (input.current.environment = { distance: 0 })
     environment.distance += distanceMoved; environment.speed = movement.current.speed
     environment.indoors = room?.roof ?? null; environment.surface = footSurface(scene, p, room?.roof)
-    if (motion && moving && input.current.travel?.status === 'walking' && !input.current.lookActive && performance.now() > (input.current.lookUntil ?? 0)) {
-      input.current.yaw = turnTowards(input.current.yaw, Math.atan2(-simulation.current.vx, -simulation.current.vz), dt * 0.35)
-    }
+    const automatic = motion && moving && input.current.travel?.status === 'walking' && !input.current.lookActive && performance.now() > (input.current.lookUntil ?? 0)
+    if(automatic)input.current.yaw=Math.atan2(-simulation.current.vx,-simulation.current.vz)
 
     // Ease the orbit and the stair pivot together, retract immediately at walls,
     // and extend slowly after leaving them. Navigation uses this visible heading.
     const indoors = Boolean(room)
-    const view = orbit.current, ease = motion ? 1 - Math.exp(-dt * 14) : 1
-    view.yaw = turnTowards(view.yaw, input.current.yaw, dt, motion)
-    view.pitch += (input.current.pitch - view.pitch) * ease
+    const view = orbit.current
+    if(!automatic&&view.automatic&&!input.current.lookActive&&performance.now()>(input.current.lookUntil??0))input.current.yaw=view.yaw
+    if(reset)view.yawVelocity=view.pitchVelocity=0
+    followWalkOrbit(view,input.current.yaw,input.current.pitch,dt,motion,automatic)
     input.current.cameraYaw = view.yaw
     const yaw = view.yaw
     const profile = walkCameraProfile(room, view.pitch, input.current.distance)
-    view.cameraPitch ??= profile.pitch
-    view.cameraPitch += (profile.pitch - view.cameraPitch) * ease
-    const pivot = followWalkPivot(follow.current, p.x, o.position.y + 1.15, p.z, dt, motion, reset)
+    followWalkFraming(view,profile.pitch,profile.distance,dt,motion)
+    const pivot = followWalkPivot(follow.current, p.x, o.position.y + 1.15, p.z, dt, motion, reset,movement.current.speed)
     look.set(pivot.x, pivot.y, pivot.z)
-    const boom = cameraBoom(world, look, yaw, view.cameraPitch, profile.distance)
+    const boom = cameraBoom(world, look, yaw, view.cameraPitch, view.framingDistance)
     followWalkDistance(view, boom.distance, dt, motion)
     camera.position.set(look.x + boom.direction.x * view.distance, look.y + boom.direction.y * view.distance, look.z + boom.direction.z * view.distance)
-    camera.lookAt(look)
+    camera.up.set(0,1,0);camera.lookAt(look)
     const targetFov = walkCameraFov(profile, boom.distance, indoors)
-    const fov = camera.fov + (targetFov - camera.fov) * (motion ? 1 - Math.exp(-dt * 7) : 1)
+    view.fov ??= camera.fov
+    const fov = followWalkFov(view,targetFov,dt,motion)
     if (Math.abs(fov - camera.fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix() }
     camera.updateMatrixWorld()
-    input.current.camera = { x: camera.position.x, y: camera.position.y, z: camera.position.z, distance: view.distance, focusY: look.y }
+    input.current.camera = { x: camera.position.x, y: camera.position.y, z: camera.position.z, distance: view.distance, focusY: look.y, yaw:view.yaw,yawRate:view.yawRate,pitchRate:view.pitchRate,lag:Math.hypot(look.x-p.x,look.z-p.z) }
     o.userData.rise = height.slope; o.userData.airborne = height.falling; o.userData.turnRate = facing.current.rate
   }, -2)
   return <CharacterRig color={color} objectRef={obj} movementRef={movement} action={action} motion={motion} />
@@ -429,6 +429,8 @@ function PerfProbe({ selfPos, roof, objects, effects, motion, input }) {
       Object.assign(gl.domElement.dataset,{footPlants:objects.current.get('self')?.userData.footPlants??0,footError:objects.current.get('self')?.userData.footError??0})
       Object.assign(gl.domElement.dataset,{avatarHeading:objects.current.get('self')?.rotation.y??0,turnRate:objects.current.get('self')?.userData.turnRate??0})
       Object.assign(gl.domElement.dataset,{footTransition:objects.current.get('self')?.userData.footTransition??'grounded',restSteps:objects.current.get('self')?.userData.restSteps??0})
+      Object.assign(gl.domElement.dataset,{runBlend:objects.current.get('self')?.userData.runBlend??0,bodyRoll:objects.current.get('self')?.userData.bodyRoll??0})
+      Object.assign(gl.domElement.dataset,{cameraOrbitYaw:input.current.camera?.yaw??0,cameraYawRate:input.current.camera?.yawRate??0,cameraPitchRate:input.current.camera?.pitchRate??0,cameraLag:input.current.camera?.lag??0,cameraRoll:Math.asin(Math.max(-1,Math.min(1,camera.matrixWorld.elements[1])))})
       Object.assign(gl.domElement.dataset, { routeSpot: input.current.guide?.spotId ?? '', routePoints: input.current.guide?.path?.length ?? 0, routeStatus: input.current.guide?.status ?? '' })
       Object.assign(gl.domElement.dataset, { travelStatus: input.current.travel?.status ?? '', travelMode: input.current.travel?.mode ?? '', tourStop: input.current.travel?.stopIndex ?? 0 })
     }
@@ -540,7 +542,7 @@ function SceneContents({ landmark, scene, dark: themeDark, period = 'auto', weat
       if (released) return
       released = true
       disposeWalkScene(root, [rendered.environment, rendered.background], retireMaterials)
-      for (const key of ['placeId', 'sceneReady', 'selfPose', 'frames', 'walkX', 'walkY', 'walkZ', 'travelStatus', 'geos', 'textures', 'progs', 'calls', 'tris', 'fps', 'warmBatches', 'fleetBatches', 'fleetParts', 'renderFrames', 'cameraFov', 'gaitPhase', 'strideWeight', 'avatarY', 'moveSpeed', 'moveRise', 'airborne', 'cameraFocusY','footPlants','footError','avatarHeading','turnRate','footTransition','restSteps']) delete gl.domElement.dataset[key]
+      for (const key of ['placeId', 'sceneReady', 'selfPose', 'frames', 'walkX', 'walkY', 'walkZ', 'travelStatus', 'geos', 'textures', 'progs', 'calls', 'tris', 'fps', 'warmBatches', 'fleetBatches', 'fleetParts', 'renderFrames', 'cameraFov', 'gaitPhase', 'strideWeight', 'avatarY', 'moveSpeed', 'moveRise', 'airborne', 'cameraFocusY','footPlants','footError','avatarHeading','turnRate','footTransition','restSteps','runBlend','bodyRoll','cameraOrbitYaw','cameraYawRate','cameraPitchRate','cameraLag','cameraRoll']) delete gl.domElement.dataset[key]
     }
     const unregister = registerDisposal?.(release)
     return () => { release(); unregister?.() }

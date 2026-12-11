@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { TourNarrator, narrationVoice } from '../src/lib/tourNarrator.js'
+import { TourNarrator, narrationVoice, narrationVoices } from '../src/lib/tourNarrator.js'
 import { LANDMARKS, SCENES } from '../src/data/landmarks.js'
 import { activityHint, narrationScript, stopStory, tourInstruction, WALK_REFERENCES, WALK_STORIES } from '../src/data/walkStories.js'
 
@@ -72,4 +72,15 @@ test('locale fallback and missing voices are safe, and native playback failure r
   synth.speak = () => { throw new Error('audio-unavailable') }
   assert.equal(reader.play(['hello']), false); assert.equal(reader.state.status, 'error')
   assert.equal(reader.play([]), false)
+})
+
+test('Vietnamese narration never falls back to the English system voice and recovers when voices load',()=>{
+  const synth=new Synth(),reader=new TourNarrator(synth,Utterance)
+  synth.getVoices=()=>[{voiceURI:'en',lang:'en-US',default:true}]
+  assert.equal(reader.play(['Chào mừng bạn đến Hà Nội'],{lang:'vi',voiceURI:'en'}),false)
+  assert.equal(reader.state.error,'missing-voice');assert.equal(synth.spoken.length,0)
+  synth.getVoices=()=>[{voiceURI:'en',lang:'en-US',default:true},{voiceURI:'vi',lang:'VI_VN'}]
+  assert.equal(reader.play(['Chào mừng bạn đến Hà Nội'],{lang:'vi',voiceURI:'en'}),true)
+  assert.equal(synth.spoken[0].lang,'vi-VN');assert.equal(synth.spoken[0].voice.voiceURI,'vi')
+  assert.equal(narrationVoices([{lang:'vix'},{lang:'vi-VN'},{lang:'VI_vn'}],'vi').length,2)
 })

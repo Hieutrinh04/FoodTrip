@@ -137,6 +137,11 @@ function PlaceRoom({ landmark, scene, publishScene, onSceneLost }) {
   const [effects, setEffects] = useState([])
   const [activity, setActivity] = useState(null)
   const [running, setRunning] = useState(false)
+  const runTouch = useRef(-Infinity)
+  const toggleRunning = () => {
+    const next=!input.current.runToggle
+    input.current.runToggle=next;setRunning(next)
+  }
   const effectTimers = useRef(new Set())
   useEffect(() => {
     const timers = effectTimers.current
@@ -362,7 +367,19 @@ function PlaceRoom({ landmark, scene, publishScene, onSceneLost }) {
       <div className="walk-touch-pad absolute bottom-20 left-3 md:hidden"><WalkJoystick input={input} labels={c} /></div>
       <div className="absolute bottom-20 right-3 flex flex-col items-end gap-2 md:right-5">
         <button type="button" onClick={resetView} aria-label={c.resetView} title={c.resetView} className="grid h-10 w-10 place-items-center rounded-full border border-line bg-surface/90 shadow-lifted"><ArrowsClockwise size={18} /></button>
-        <button type="button" aria-label={c.run} aria-pressed={running} onClick={() => { input.current.runToggle = !running; setRunning(!running) }} className={`walk-touch-run grid h-12 w-12 place-items-center rounded-2xl border border-line shadow-lifted md:hidden ${running ? 'bg-chili text-chili-ink' : 'bg-surface/90'}`}><Footprints size={20} weight="bold" /></button>
+        <button type="button" aria-label={c.run} aria-pressed={running}
+          onPointerDown={(e) => {
+            if(e.pointerType!=='touch')return
+            e.preventDefault();runTouch.current=performance.now();toggleRunning()
+          }}
+          onClick={(e) => {
+            const native=e.nativeEvent
+            // A second touch need not generate a click. Ignore its optional
+            // compatibility click, while keeping keyboard and mouse activation.
+            if(e.detail!==0&&(native.pointerType==='touch'||native.sourceCapabilities?.firesTouchEvents||(!native.pointerType&&performance.now()-runTouch.current<700)))return
+            toggleRunning()
+          }}
+          className={`walk-touch-run grid h-12 w-12 touch-none place-items-center rounded-2xl border border-line shadow-lifted md:hidden ${running ? 'bg-chili text-chili-ink' : 'bg-surface/90'}`}><Footprints size={20} weight="bold" /></button>
       </div>
       {!action && !activity && <p className="walk-touch-hint pointer-events-none absolute bottom-52 left-3 right-3 text-center text-2xs text-ink-muted md:hidden">{c.touchHelp}</p>}
 

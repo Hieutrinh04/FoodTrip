@@ -1,5 +1,13 @@
+export function narrationVoices(voices,lang='vi') {
+  const locale=lang==='en'?'en':'vi'
+  return voices.filter(voice=>{
+    const tag=voice.lang?.trim().replaceAll('_','-').toLowerCase()
+    return tag===locale||tag?.startsWith(`${locale}-`)
+  })
+}
+
 export function narrationVoice(voices, lang, preferred = '') {
-  const matching = voices.filter((v) => v.lang?.toLowerCase().startsWith(lang === 'en' ? 'en' : 'vi'))
+  const matching = narrationVoices(voices,lang)
   return matching.find((v) => v.voiceURI === preferred) ?? matching.find((v) => v.default) ?? matching[0]
 }
 
@@ -19,6 +27,8 @@ export class TourNarrator {
     this.stop(false)
     this.chunks = chunks.filter((s) => typeof s === 'string' && s.trim()); this.index = 0; this.options = options
     if (!this.chunks.length) return false
+    this.voice=narrationVoice(this.synth.getVoices?.()??[],options.lang,options.voiceURI)
+    if(!this.voice){this.emit('error','missing-voice');return false}
     try { if (this.synth.paused) this.synth.resume(); this.speakNext(); return true }
     catch { this.stop(false); this.emit('error', 'unavailable'); return false }
   }
@@ -26,8 +36,7 @@ export class TourNarrator {
     const token = this.token, utterance = new this.Utterance(this.chunks[this.index])
     utterance.lang = this.options.lang === 'en' ? 'en-US' : 'vi-VN'
     utterance.rate = Math.max(0.75, Math.min(1.25, this.options.rate ?? 1)); utterance.volume = 0.85
-    const voice = narrationVoice(this.synth.getVoices?.() ?? [], this.options.lang, this.options.voiceURI)
-    if (voice) utterance.voice = voice
+    utterance.voice = this.voice
     utterance.onstart = () => { if (token === this.token && this.state.status !== 'paused') this.emit('playing') }
     utterance.onend = () => {
       if (token !== this.token) return

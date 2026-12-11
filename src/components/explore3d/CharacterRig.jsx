@@ -39,7 +39,7 @@ export default function CharacterRig({ color = '#3d6bd1', look = 'visitor', hat 
   useFrame(({ clock }, dt) => {
     if (!animated || !root.current || root.current.parent?.visible === false) return
     const m = movementRef?.current ?? { distance: 0, speed: 0 }
-    advanceGait(gait.current, m.airborne ? 0 : m.distance, m.airborne ? 0 : m.speed, Math.min(dt, 0.1), motion, m.strideLength)
+    advanceGait(gait.current, m.airborne ? 0 : m.distance, m.airborne ? 0 : m.speed, Math.min(dt, 0.1), motion, m.strideLength,m.turn)
     const age = action ? (performance.now() - action.born) / 1000 : Infinity
     const kind = gestureKind(gesture.current, action, age, m.speed)
     const target = characterPose(gait.current, kind, age, motion, clock.elapsedTime + phaseOffset, m)
@@ -83,7 +83,7 @@ export default function CharacterRig({ color = '#3d6bd1', look = 'visitor', hat 
       for(let i=0;i<2;i++){
         const side=i===0?-1:1, leg=i===0?leftLeg.current:rightLeg.current, knee=i===0?leftKnee.current:rightKnee.current, ankle=i===0?leftFoot.current:rightFoot.current
         rig.hip.set(side*.095,.5,0).applyMatrix4(body.current.matrixWorld)
-        const foot=resting?rig.feet[i]:updateWalkFoot(rig.feet[i],m.world,rig.point,rig.hip,gait.current.phase+i*Math.PI,gait.current.weight,m.speed>.05,m.airborne,side,motion,dt)
+        const foot=resting?rig.feet[i]:updateWalkFoot(rig.feet[i],m.world,rig.point,rig.hip,gait.current.phase+i*Math.PI,gait.current.weight,m.speed>.05,m.airborne,side,motion,dt,gait.current)
         if(!foot.valid)continue
         rig.local.set(foot.x,foot.y,foot.z).applyMatrix4(rig.inverse)
         const result=solveWalkLeg(rig.local.x-side*.095,rig.local.y-.5,rig.local.z,rig.solution)
@@ -111,6 +111,7 @@ export default function CharacterRig({ color = '#3d6bd1', look = 'visitor', hat 
     }
     root.current.userData.pose = pose.active ?? (m.airborne ? 'fall' : m.speed > 5 ? 'run' : m.speed > 0.05 ? 'walk' : 'idle')
     root.current.userData.gaitPhase = gait.current.phase; root.current.userData.strideWeight = gait.current.weight
+    root.current.userData.runBlend=gait.current.run;root.current.userData.bodyRoll=pose.roll
     root.current.userData.interruptedAction = gesture.current.interrupted ? gesture.current.id : null
   })
   const propRef = (kind) => (el) => { props.current[kind] = el }

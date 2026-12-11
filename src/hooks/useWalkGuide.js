@@ -32,10 +32,11 @@ export function useWalkGuide(scene, input, placeId) {
     resetWalkInput(input.current); setNavigation(null); setTravel(null)
     if (endingTour) discardSavedTour()
   }, [input, disposeJob, discardSavedTour])
-  const select = useCallback((spotId, traveller = null) => {
+  const select = useCallback((spotId, traveller = null, preserveMotion = false) => {
     if (!scene.spots.some((s) => s.id === spotId)) return
     worker.current?.terminate(); worker.current = null
-    resetWalkInput(input.current, 'selection'); input.current.travel = traveller
+    if(!preserveMotion)resetWalkInput(input.current, 'selection')
+    input.current.travel = traveller
     const request = ++epoch.current, start = { ...(input.current.position ?? spawnOf(scene)) }
     lastRequest.current = performance.now()
     if (traveller) { traveller.status = 'planning'; traveller.reason = null; traveller.request = request; traveller.cursor = 1; traveller.waypoint = null }
@@ -105,7 +106,7 @@ export function useWalkGuide(scene, input, placeId) {
       const canRetry = !t || ['walking', 'blocked'].includes(t.status) && t.retries < 2
       if (needsRoute && canRetry && performance.now() - lastRequest.current > 1600 && !worker.current) {
         if (t) t.retries++
-        select(guide.spotId, t); return
+        select(guide.spotId, t, !t); return
       }
       setNavigation((old) => old?.status !== guide.status || old?.index !== guide.index || Math.abs((old?.remaining ?? 0) - guide.remaining) > 0.1 ? { ...guide } : old)
       publish()

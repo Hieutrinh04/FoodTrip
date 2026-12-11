@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {advanceGait,advanceWalkHeading,characterPose} from '../src/lib/walkAnimation.js'
 import {floorAt,walkSurfaceMotion,worldOf} from '../src/lib/walk.js'
 import {simulateWalk} from '../src/lib/walkControls.js'
+import {createWalkFoot,updateWalkFoot} from '../src/lib/walkFooting.js'
 
 test('body turns stay bounded, take the short arc and settle at different frame rates',()=>{
   for(const hz of [15,30,60,144]){
@@ -71,5 +72,49 @@ test('sharp steering brakes sideways drift before a narrow doorway with keys and
     input.keys=touch?{}:{back:true};input.stick=touch?{x:0,y:1}:null
     for(let n=0;n<hz;n++)simulateWalk(state,input,world,1/hz)
     assert.ok(state.pos.z>.5,'reversal also fits the same door')
+  }
+})
+
+test('rapid walk/run and steering changes keep phase continuous and bank bounded at different frame rates',()=>{
+  for(const hz of [15,30,60,144]){
+    const gait={phase:1,speed:0,weight:0}
+    let previousRoll=0
+    for(let i=0;i<hz*4;i++){
+      const time=i/hz,speed=Math.floor(time*4)%2?8:4,turn=Math.floor(time*5)%2?7:-7,phase=gait.phase
+      advanceGait(gait,speed/hz,speed,1/hz,true,undefined,turn)
+      const delta=(gait.phase-phase+Math.PI*2)%(Math.PI*2),pose=characterPose(gait)
+      assert.ok(delta>0&&delta<=speed/hz/.6*Math.PI*2+1e-8)
+      assert.ok(gait.run>=0&&gait.run<=1&&gait.corner>=0&&gait.corner<=1)
+      assert.ok(Math.abs(pose.roll)<=.1+1e-8)
+      assert.ok(Math.abs(pose.roll-previousRoll)<=2.1/hz)
+      previousRoll=pose.roll
+    }
+    for(let i=0;i<hz*2;i++)advanceGait(gait,4/hz,4,1/hz,true,undefined,0)
+    assert.ok(Math.abs(gait.turn)<1e-6)
+    assert.ok(Math.abs(characterPose(gait).roll)<1e-6)
+    advanceGait(gait,1,8,1/hz,false,undefined,7)
+    assert.equal(gait.turn,0);assert.equal(gait.corner,0)
+  }
+})
+
+test('swing toes turn smoothly through the angle seam while planted contacts ignore gait style changes',()=>{
+  const world=worldOf({radius:20}),root={x:0,y:0,z:0,yaw:Math.PI-.1},hip={x:-.095,y:.43,z:0}
+  const foot=createWalkFoot()
+  Object.assign(foot,{valid:true,wasMoving:true,startAge:1,yaw:Math.PI-.1,y:.1})
+  for(const target of [-Math.PI+.1,Math.PI/2,-Math.PI/2,0]){
+    root.yaw=target
+    for(let n=0;n<20;n++){
+      const yaw=foot.yaw
+      updateWalkFoot(foot,world,root,hip,4.5,1,true,false,-1,true,1/60,{run:1,corner:1})
+      assert.ok(Math.abs(foot.yaw-yaw)<=8/60+1e-8)
+    }
+  }
+  const stance=createWalkFoot();root.yaw=0
+  updateWalkFoot(stance,world,root,hip,.2,1,true,false,-1,true,1/60,{run:0,corner:0})
+  assert.equal(stance.planted,true)
+  const anchor={x:stance.x,y:stance.y,z:stance.z,yaw:stance.yaw}
+  for(let n=0;n<12;n++){
+    updateWalkFoot(stance,world,root,hip,.2,1,true,false,-1,true,1/60,{run:n%2,corner:(n+1)%2})
+    for(const key of Object.keys(anchor))assert.equal(stance[key],anchor[key])
   }
 })

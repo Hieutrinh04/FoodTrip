@@ -61,6 +61,10 @@ export function stopStory(placeId, spot, lang = 'vi') {
   return content ? { title: guideTitle(placeId, spot, lang), story: content.story[lang], notice: content.notice[lang] } : null
 }
 
+export function introStory(landmark) {
+  return {title:landmark.name.vi,story:landmark.blurb.vi,notice:'Chọn một điểm trên bản đồ nhỏ, rồi nhìn cảnh từ góc cao và góc thấp để tìm những chi tiết khác nhau.'}
+}
+
 const HINTS = {
   incense: ['Tới vòng sáng ở ban thờ, dừng lại rồi chọn Thắp hương hoặc nhấn E.', 'Enter the altar ring, stop, then choose Light incense or press E.'],
   lantern: ['Tới vòng sáng bên bờ, chọn Thả đèn hoa đăng rồi nhìn theo chiếc đèn trên nước.', 'Enter the landing ring, choose Float a lantern and follow it on the water.'],

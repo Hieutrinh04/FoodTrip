@@ -66,6 +66,8 @@ export function viewGestures(input, tap) {
   return {
     down(e) {
       if (e.button !== 0 && e.button !== 2) return false
+      // Drag from the visible orbit, without inheriting a queued tour turn.
+      if(!pointers.size&&Number.isFinite(input.cameraYaw))input.yaw=input.cameraYaw
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, travel: 0, button: e.button })
       input.lookActive = true
       if (pointers.size > 1) { multi = true; center = pair(); span = center.span }
