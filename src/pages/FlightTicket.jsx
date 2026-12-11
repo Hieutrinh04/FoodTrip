@@ -5,6 +5,7 @@ import { useLanguage } from '../i18n/LanguageContext.jsx'
 import { useBusResource } from '../hooks/useBusResource.js'
 import { airportName, cancelDemoFlightChecked, confirmDemoFlight, flightDate, flightError, flightMoney, flightServerNow, flightTime, getDemoFlightTicket, stampFlightRead } from '../lib/flights.js'
 import FlightDemoNotice from '../components/booking/FlightDemoNotice.jsx'
+import FlightNotifications from '../components/booking/FlightNotifications.jsx'
 import Spinner from '../components/ui/Spinner.jsx'
 
 const flightStatus = (status, lang = 'vi') => ({ held: ['Đang giữ chỗ', 'Seats held'], confirmed: ['Đã xác nhận Demo', 'Demo confirmed'], cancelled: ['Đã huỷ', 'Cancelled'], expired: ['Hết hạn giữ chỗ', 'Hold expired'] }[status]?.[lang === 'vi' ? 0 : 1] || status)
@@ -70,6 +71,7 @@ function Ticket({ id }) {
         </section>}
       </div>}
       {['expired', 'cancelled'].includes(ticket.status) && <Link to="/tickets?type=flight" className={`${button} mt-5 inline-block`}>{t('Tìm chuyến Demo khác', 'Find another Demo flight')}</Link>}
+      <FlightNotifications id={id} version={ticket.state_token??`${ticket.status}:${ticket.payment_status}`} lang={lang}/>
     </>}
   </div>
 }

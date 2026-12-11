@@ -52,12 +52,14 @@ try {
       assert.deepEqual(saved.legs.map(l=>l.seats),[['1F','1A'],['3A','3B']])
       row.selectedSeatsPersisted = true
       row.roundTripPersisted = true
+      assert.deepEqual((await rpc('flight_demo_notifications',{p_ticket:held.id})).map(n=>n.kind),['flight_demo.held'])
       await page.getByRole('button', { name: 'Xác nhận thanh toán Demo', exact: true }).click()
       await expect(page.getByTestId('flight-ticket')).toContainText('Đã xác nhận Demo', { timeout: 20000 })
       assert.equal((await rpc('flight_demo_ticket', { p_ticket: held.id })).payment_status, 'paid')
       await page.reload()
       await expect(page.getByTestId('flight-ticket')).toContainText('Đã xác nhận Demo', { timeout: 20000 })
       row.demoPaymentPersistedAfterReload = true
+      await expect(page.getByRole('region',{name:'Thông báo của vé'}).getByRole('heading',{name:'Đã xác nhận thanh toán vé máy bay Demo',exact:true})).toBeVisible()
       await page.getByRole('button', { name: 'Huỷ vé Demo', exact: true }).click()
       await page.getByRole('button', { name: 'Xác nhận huỷ Demo', exact: true }).click()
       await expect(page.getByTestId('flight-ticket')).toContainText('Đã hoàn', { timeout: 20000 })
@@ -65,6 +67,19 @@ try {
       assert.equal(cancelled.payment_status, 'refunded'); assert.equal(cancelled.refund_amount, held.total_price)
       assert.ok((await rpc('flight_demo_my_tickets')).some(t => t.id === held.id && t.status === 'cancelled'))
       row.cancellationAndFullDemoRefundPersisted = true
+      assert.deepEqual((await rpc('flight_demo_notifications',{p_ticket:held.id})).map(n=>n.kind),['flight_demo.held','flight_demo.paid','flight_demo.refunded'])
+      const activity=page.getByRole('region',{name:'Thông báo của vé'})
+      await expect(activity.getByRole('heading',{name:'Đã huỷ vé và hoàn tiền máy bay Demo',exact:true})).toBeVisible()
+      await activity.screenshot({path:`test-results/flight-notifications-live-${width}.png`})
+      await page.getByRole('button',{name:/^Thông báo/}).click()
+      const menu=page.getByRole('menu',{name:'Danh sách thông báo'})
+      await menu.getByRole('button',{name:'Máy bay',exact:true}).click()
+      const notices=menu.getByRole('menuitem').filter({hasText:'FTD-'+held.id.slice(0,8).toUpperCase()})
+      await expect(notices).toHaveCount(3)
+      await notices.filter({hasText:'Đã huỷ vé và hoàn tiền máy bay Demo'}).click()
+      await expect(page).toHaveURL(new RegExp('/flights/ticket/'+held.id))
+      row.notificationsAndTicketHistory=true
+
       assert.equal(errors.length, 0); assert.equal(payments.length, 0)
       row.bankPaymentCalls = payments.length; row.javascriptErrors = errors.length
       row.horizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)

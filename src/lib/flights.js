@@ -9,17 +9,23 @@ async function rpc(name, args = {}) {
   if (error) throw error
   return data
 }
+function announceFlightChange(value){
+  if(value&&typeof window!=='undefined')window.dispatchEvent(new Event('foodtrip-notifications-changed'))
+  return value
+}
+const flightMutation=async(name,args)=>announceFlightChange(await rpc(name,args))
 export const searchDemoFlights = (from, to, date) => rpc('flight_demo_search', { p_from: from, p_to: to, p_date: date })
-export const reserveDemoFlight = ({ out, back, names, phone, key, total }) => rpc('flight_demo_reserve', { p_out: out, p_back: back || null, p_names: names, p_phone: phone, p_key: key, p_total: total })
+export const reserveDemoFlight = ({ out, back, names, phone, key, total }) => flightMutation('flight_demo_reserve', { p_out: out, p_back: back || null, p_names: names, p_phone: phone, p_key: key, p_total: total })
 export const getDemoFlightSeatmap=id=>rpc('flight_demo_seatmap',{p_flight:id})
-export const demoFlightForRequest=key=>rpc('flight_demo_for_request',{p_key:key})
-export const reserveDemoFlightSeats=({out,back,names,phone,key,total,outSeats,backSeats})=>rpc('flight_demo_reserve_seats',{p_out:out,p_back:back||null,p_names:names,p_phone:phone,p_key:key,p_total:total,p_out_seats:outSeats,p_back_seats:back?backSeats:null})
+export const demoFlightForRequest=key=>flightMutation('flight_demo_for_request',{p_key:key})
+export const reserveDemoFlightSeats=({out,back,names,phone,key,total,outSeats,backSeats})=>flightMutation('flight_demo_reserve_seats',{p_out:out,p_back:back||null,p_names:names,p_phone:phone,p_key:key,p_total:total,p_out_seats:outSeats,p_back_seats:back?backSeats:null})
 export const flightSeatLabel=seat=>`${Math.floor((seat-1)/6)+1}${'ABCDEF'[(seat-1)%6]}`
 export const getDemoFlightTicket = id => rpc('flight_demo_ticket', { p_ticket: id })
 export const myDemoFlightTickets = () => rpc('flight_demo_my_tickets')
-export const confirmDemoFlight = id => rpc('flight_demo_confirm', { p_ticket: id })
-export const cancelDemoFlight = id => rpc('flight_demo_cancel', { p_ticket: id })
-export const cancelDemoFlightChecked=(id,token)=>rpc('flight_demo_cancel_checked',{p_ticket:id,p_token:token})
+export const confirmDemoFlight = id => flightMutation('flight_demo_confirm', { p_ticket: id })
+export const cancelDemoFlight = id => flightMutation('flight_demo_cancel', { p_ticket: id })
+export const cancelDemoFlightChecked=(id,token)=>flightMutation('flight_demo_cancel_checked',{p_ticket:id,p_token:token})
+export const demoFlightNotifications=id=>rpc('flight_demo_notifications',{p_ticket:id})
 export const stampFlightRead=ticket=>({...ticket,client_received_at:Date.now()})
 export function flightServerNow(ticket,now=Date.now()){
   const server=Date.parse(ticket?.server_now),received=ticket?.client_received_at
