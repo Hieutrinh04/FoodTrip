@@ -66,7 +66,7 @@ function Ticket({ id }) {
           <div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={busy} onClick={() => act(cancelDemoFlight)} className={button}>{t('Xác nhận huỷ Demo', 'Confirm Demo cancellation')}</button><button type="button" disabled={busy} onClick={() => setCancelOpen(false)} className={button}>{t('Giữ vé', 'Keep ticket')}</button></div>
         </section>}
       </div>}
-      {['expired', 'cancelled'].includes(ticket.status) && <Link to="/flights" className={`${button} mt-5 inline-block`}>{t('Tìm chuyến Demo khác', 'Find another Demo flight')}</Link>}
+      {['expired', 'cancelled'].includes(ticket.status) && <Link to="/tickets?type=flight" className={`${button} mt-5 inline-block`}>{t('Tìm chuyến Demo khác', 'Find another Demo flight')}</Link>}
     </>}
   </div>
 }

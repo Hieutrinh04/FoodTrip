@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { AirplaneTilt, ArrowRight, ArrowsLeftRight, MagnifyingGlass } from '@phosphor-icons/react'
+import { useTicketSearchParams } from '../hooks/useTicketSearchParams.js'
 import { AIRPORTS } from '../lib/gettingThere.js'
 import { airportName, flightDate, flightError, flightMoney, flightTime, reserveDemoFlight, searchDemoFlights } from '../lib/flights.js'
 import { useBusResource } from '../hooks/useBusResource.js'
@@ -18,7 +19,7 @@ const tomorrow = () => new Date(Date.now() + 7 * 3600e3 + 86400e3).toISOString()
 const today = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10)
 
 export default function Flights() {
-  const [params, setParams] = useSearchParams()
+  const [params, setParams] = useTicketSearchParams('flight')
   return <FlightSearch key={params.toString()} params={params} setParams={setParams} />
 }
 
@@ -70,7 +71,7 @@ function FlightSearch({ params, setParams }) {
   }
   const ordered = flights => [...flights].sort((a, b) => sort === 'price' ? a.price - b.price || Date.parse(a.departs_at) - Date.parse(b.departs_at) : Date.parse(a.departs_at) - Date.parse(b.departs_at))
   return <div className="mx-auto max-w-[1120px] px-5 py-10 md:px-8">
-    <TransportTabs lang={lang} />
+    <TransportTabs lang={lang} draft={{ ...form, back: roundTrip ? form.back : '' }} />
     <span className="eyebrow">FoodTrip Air Demo</span>
     <h1 className="mb-3 mt-3 text-3xl font-bold md:text-4xl">{t('Tìm chuyến, giữ chỗ ngay trên FoodTrip', 'Find flights and hold seats on FoodTrip')}</h1>
     <FlightDemoNotice lang={lang} />

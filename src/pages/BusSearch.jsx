@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { ArrowRight, ArrowsLeftRight, Bus, Clock, MagnifyingGlass, MapPin, Warning } from '@phosphor-icons/react'
+import { useTicketSearchParams } from '../hooks/useTicketSearchParams.js'
 import { GROUND_STOPS } from '../lib/gettingThere.js'
 import { busDate, busDuration, busError, busMoney, busRoutePairs, busTime, searchBusTrips } from '../lib/bus.js'
 import { VEHICLE_KINDS } from '../lib/busLayout.js'
@@ -54,7 +55,7 @@ const browserQuery = () => `${historyRevision}:${window.location.search}`
 
 /** Bus departures from FoodTrip's partner operators between two stops on a day. */
 export default function BusSearch() {
-  const [routeParams, setParams] = useSearchParams()
+  const [routeParams, setParams] = useTicketSearchParams('bus')
   // POP can reach the browser before the router's deferred transition commits.
   // Read the native URL for queries, while router updates still drive PUSH.
   const snapshot = useSyncExternalStore(subscribeHistory, browserQuery, () => `0:?${routeParams}`)
@@ -100,7 +101,7 @@ function SearchForQuery({ params, setParams }) {
 
   return (
     <div className="stagger-in mx-auto max-w-[980px] px-5 py-10 md:px-8 md:py-14">
-      <TransportTabs lang={lang} />
+      <TransportTabs lang={lang} draft={{ ...form, operator: query.operator }} />
       <span className="eyebrow eyebrow-tick">{c.eyebrow}</span>
       <h1 className="mt-3 text-3xl font-bold leading-[1.15] md:text-4xl">{c.title}</h1>
       <p className="mt-2 max-w-[60ch] text-ink-muted">{c.sub}</p>

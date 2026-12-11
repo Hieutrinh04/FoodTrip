@@ -17,7 +17,7 @@ function Tickets() {
     <p className="mt-2 text-sm text-ink-muted">{t('Chỉ là vé thử nghiệm; không dùng để làm thủ tục bay hoặc lên máy bay.', 'Test bookings only; not valid for airline check-in or boarding.')}</p>
     {error && <div role="alert" className="mt-3 rounded-xl border border-line p-4">{flightError(error, lang)} <button type="button" onClick={refresh} className="ml-2 text-chili underline">{t('Thử lại', 'Retry')}</button></div>}
     {!data && !error && <Spinner label="…" />}
-    {data?.length === 0 && <p className="mt-3">{t('Chưa có vé máy bay Demo.', 'No Demo flight tickets yet.')} <Link className="text-chili underline" to="/flights">{t('Tìm chuyến bay Demo', 'Find Demo flights')}</Link></p>}
+    {data?.length === 0 && <p className="mt-3">{t('Chưa có vé máy bay Demo.', 'No Demo flight tickets yet.')} <Link className="text-chili underline" to="/tickets?type=flight">{t('Tìm chuyến bay Demo', 'Find Demo flights')}</Link></p>}
     <ul className="mt-4 grid gap-3">{data?.map(k => <li key={k.id}><Link to={`/flights/ticket/${k.id}`} className="block rounded-2xl border border-line bg-surface p-4 shadow-soft hover:border-chili">
       <p className="font-bold">{k.legs[0].origin} → {k.legs[0].destination}{k.legs.length > 1 ? ' ↔' : ''} · Demo</p>
       <p className="mt-1 text-sm">{flightDate(k.legs[0].departs_at, lang)} · {t('Trạng thái', 'Status')}: {({ held: t('Đang giữ chỗ', 'Held'), confirmed: t('Đã xác nhận Demo', 'Demo confirmed'), cancelled: t('Đã huỷ', 'Cancelled'), expired: t('Hết hạn', 'Expired') })[k.status]} · {flightMoney(k.total_price)}</p>

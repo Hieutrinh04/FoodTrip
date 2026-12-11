@@ -21,7 +21,7 @@ export default function MyBusTickets({ lang = 'vi' }) {
       {error && <div role="alert" className="mt-4 rounded-xl border border-lantern/40 bg-lantern/10 p-4 text-sm"><p>{c.error}</p><button type="button" onClick={refresh} className="mt-3 rounded-full border border-line-strong px-4 py-2 font-semibold">{c.retry}</button></div>}
       {!tickets && !error && <div className="mt-4"><Spinner label={c.loading} /></div>}
       {tickets && (tickets.length === 0 ? (
-        <p className="mt-3 text-ink-muted">{c.empty} <Link to="/bus" className="font-semibold text-chili">{c.find} →</Link></p>
+        <p className="mt-3 text-ink-muted">{c.empty} <Link to="/tickets?type=bus" className="font-semibold text-chili">{c.find} →</Link></p>
       ) : (
         <ul className="mt-4 grid gap-3">
           {tickets.map((k) => (

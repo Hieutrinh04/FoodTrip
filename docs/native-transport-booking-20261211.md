@@ -38,4 +38,6 @@ File credentials bị loại khỏi Git. Script chỉ dùng tài khoản Demo, k
 
 ## Giới hạn
 
+Cập nhật giao diện theo yêu cầu dùng chung một phiên: `/tickets?type=bus` và `/tickets?type=flight` là cùng trung tâm đặt vé, chuyển loại bằng tab trong cùng cửa sổ. Các liên kết từ lịch trình, lịch sử và footer không mở tab mới. Mỗi loại nhớ bản nháp tuyến; ngày đi và số khách được mang sang loại còn lại. Chỉ các trường tìm kiếm công khai được giữ trong sessionStorage của tab, không lưu tên hành khách, điện thoại, vé hoặc token. Đường dẫn `/bus` và `/flights` cũ tiếp tục hoạt động để không làm hỏng liên kết đã có.
+
 Đây là luồng máy bay Demo hoàn chỉnh trong ứng dụng. Chưa có nguồn tồn chỗ hãng thật, PNR hãng, vé điện tử thật hoặc quyền xuất vé. Cổng thanh toán thật của xe khách không được áp dụng cho máy bay Demo. Frontend đã kiểm tra qua preview local; chưa xác minh hosting công khai.

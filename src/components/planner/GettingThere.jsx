@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { AirplaneTilt, ArrowSquareOut, Bus, Info } from '@phosphor-icons/react'
+import { AirplaneTilt, ArrowRight, Bus, Info } from '@phosphor-icons/react'
 import { SimulationBadge } from '../bus/BusSimulationNotice.jsx'
 import { ORIGINS, planGettingThere } from '../../lib/gettingThere.js'
 import { busMoney, busTime, searchBusTrips } from '../../lib/bus.js'
@@ -86,8 +86,8 @@ export default function GettingThere({ originId, onOriginChange, cityId, cityNam
         <div>
           <h3 className="font-bold">{c.ask(cityName)}</h3>
           <p className="mt-0.5 text-sm text-ink-muted">{originId ? c.noRoute : c.askHint}</p>
-          <Link to="/bus" target="_blank" rel="noopener noreferrer" className={`${linkClass} mt-3 bg-chili text-chili-ink`}>{c.findBus} <ArrowSquareOut size={14} /></Link>
-          <Link to="/flights" target="_blank" rel="noopener noreferrer" className={`${linkClass} ml-2 mt-3 border border-line-strong`}>{c.search}</Link>
+          <Link to="/tickets?type=bus" className={`${linkClass} mt-3 bg-chili text-chili-ink`}>{c.findBus} <ArrowRight size={14} /></Link>
+          <Link to="/tickets?type=flight" className={`${linkClass} ml-2 mt-3 border border-line-strong`}>{c.search}</Link>
         </div>
         {picker}
       </section>
@@ -95,7 +95,7 @@ export default function GettingThere({ originId, onOriginChange, cityId, cityNam
   }
   const flight = plan.options.find((o) => o.kind === 'flight')
   const ground = plan.options.find((o) => o.kind === 'ground')
-  const flightPath = flight ? '/flights?' + new URLSearchParams({ from: flight.from.iata, to: flight.to.iata, date: plan.depart, ...(plan.back !== plan.depart ? { back: plan.back } : {}), people: String(Math.min(9, people || 1)) }) : '/flights'
+  const flightPath = flight ? '/tickets?type=flight&' + new URLSearchParams({ from: flight.from.iata, to: flight.to.iata, date: plan.depart, ...(plan.back !== plan.depart ? { back: plan.back } : {}), people: String(Math.min(9, people || 1)) }) : '/tickets?type=flight'
 
   return (
     <section className="no-print mx-auto mb-8 max-w-[820px] rounded-2xl border border-line-strong bg-surface p-4 shadow-soft sm:p-5" data-testid="getting-there">
@@ -117,8 +117,8 @@ export default function GettingThere({ originId, onOriginChange, cityId, cityNam
             <p className="mt-1.5 text-sm">{c.flightRoute(flight.from, flight.to)}</p>
             <p className="text-sm text-ink-muted">{c.roundTrip(plan.depart, plan.back)}</p>
             {flight.to.onwardKm > 40 && <p className="mt-1 text-sm text-ink-muted">{c.onward(flight.to.onwardKm)}</p>}
-            <Link to={flightPath} target="_blank" rel="noopener noreferrer" className={`${linkClass} mt-3 bg-chili text-chili-ink`}>
-              {c.search} <ArrowSquareOut size={14} />
+            <Link to={flightPath} className={`${linkClass} mt-3 bg-chili text-chili-ink`}>
+              {c.search} <ArrowRight size={14} />
             </Link>
           </article>
         )}
@@ -135,10 +135,10 @@ export default function GettingThere({ originId, onOriginChange, cityId, cityNam
             )}
             {partnerTrips.some((t) => t.operator.is_simulated) && <div className="mt-2"><SimulationBadge lang={lang} /><p className="mt-1 text-sm text-ink-muted">{lang === 'vi' ? 'Có chuyến giả lập FoodTrip để thử đặt vé, không vận chuyển khách hoặc thu tiền thật.' : 'FoodTrip simulation departures are available for test bookings, with no passenger transport or real payment.'}</p></div>}
             <div className="mt-3 flex flex-wrap gap-2">
-              <Link to={`/bus?from=${ground.fromStop.slug}&to=${ground.toStop.slug}&date=${plan.depart}&people=${Math.min(10, people || 1)}`} target="_blank" rel="noopener noreferrer" className={`${linkClass} bg-chili text-chili-ink`}>
-                {partnerTrips.length ? c.pickSeat : c.findBus} <ArrowSquareOut size={14} />
+              <Link to={`/tickets?type=bus&from=${ground.fromStop.slug}&to=${ground.toStop.slug}&date=${plan.depart}&people=${Math.min(10, people || 1)}`} className={`${linkClass} bg-chili text-chili-ink`}>
+                {partnerTrips.length ? c.pickSeat : c.findBus} <ArrowRight size={14} />
               </Link>
-              {ground.returnUrl && <Link to={`/bus?from=${ground.toStop.slug}&to=${ground.fromStop.slug}&date=${plan.back}&people=${Math.min(10, people || 1)}`} target="_blank" rel="noopener noreferrer" className={`${linkClass} border border-line-strong`}>{c.returnTrip} {fmt(plan.back)}</Link>}
+              {ground.returnUrl && <Link to={`/tickets?type=bus&from=${ground.toStop.slug}&to=${ground.fromStop.slug}&date=${plan.back}&people=${Math.min(10, people || 1)}`} className={`${linkClass} border border-line-strong`}>{c.returnTrip} {fmt(plan.back)}</Link>}
             </div>
           </article>
         )}
