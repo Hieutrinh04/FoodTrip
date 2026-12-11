@@ -86,6 +86,34 @@ Deno.serve(async (req) => {
     })
   }
 
+  // A bus ticket held for its transfer (20261210090000_bus_tickets.sql).
+  if (body.busTicketId) {
+    const { data: k, error: busError } = await admin
+      .from('bus_tickets')
+      .select('id, user_id, status, payment_method, payment_status, payment_code, total_price, hold_until, seats, snapshot, is_simulated')
+      .eq('id', String(body.busTicketId))
+      .maybeSingle()
+    if (busError || !k) return jsonResponse({ error: 'ticket-not-found' }, { status: 404 })
+    if (k.user_id !== user.id) return jsonResponse({ error: 'not-your-ticket' }, { status: 403 })
+    if (k.is_simulated) return jsonResponse({ status: 'simulation-only' })
+    if (k.payment_method !== 'online') return jsonResponse({ status: 'operator-collects' })
+    if (k.payment_status !== 'unpaid') return jsonResponse({ status: k.payment_status })
+    if (k.status !== 'held' || (k.hold_until && Date.parse(k.hold_until) < Date.now())) return jsonResponse({ status: 'expired' })
+    // The simulator only knows room bookings; a ticket is never shown a fake QR.
+    if (mock) return jsonResponse({ status: 'mock-unsupported' })
+    const amount = Number(k.total_price)
+    return jsonResponse({
+      status: 'ok',
+      amount,
+      content: k.payment_code,
+      bank: config!.bank,
+      accountNumber: config!.accountNumber,
+      accountName: config!.accountName,
+      qrUrl: sepayQrUrl({ bank: config!.bank, accountNumber: config!.accountNumber, amount, content: k.payment_code }),
+      holdUntil: k.hold_until,
+    })
+  }
+
   const bookingId = String(body.bookingId ?? '')
   if (!bookingId) return jsonResponse({ error: 'missing-booking' }, { status: 400 })
 

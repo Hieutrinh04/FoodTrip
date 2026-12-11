@@ -25,12 +25,14 @@ function AccountAccess({ userId, children }) {
       supabase.rpc('is_admin'),
       supabase.from('property_managers').select('role, property:properties(id,name,active)').eq('user_id', userId),
       supabase.from('tour_members').select('role, operator:tour_operators(id,name,status)').eq('user_id', userId),
-    ]).then(([admin, properties, operators]) => {
+      supabase.rpc('bus_my_operators'),
+    ]).then(([admin, properties, operators, buses]) => {
       if (admin.error || properties.error || operators.error) throw new Error('access-unavailable')
       if (active) setState({
         userId, status: 'ready', admin: admin.data === true,
         properties: (properties.data ?? []).filter((m) => m.property).map((m) => ({ ...m.property, role: m.role })),
         operators: (operators.data ?? []).filter((m) => m.operator).map((m) => ({ ...m.operator, role: m.role })),
+        buses: buses.error ? [] : (buses.data ?? []),
       })
     }).catch(() => { if (active) setState({ userId, status: 'error', admin: false, properties: [], operators: [] }) })
     return () => { active = false }

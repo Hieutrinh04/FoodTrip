@@ -1,0 +1,141 @@
+import { test, expect } from '@playwright/test'
+import { mockBackend } from '../fixtures/backend.js'
+
+const ticketId = '40000000-0000-4000-8000-000000000001'
+const operatorId = '40000000-0000-4000-8000-000000000002'
+const tripId = '40000000-0000-4000-8000-000000000003'
+const ticket = () => ({ id:ticketId,status:'confirmed',payment_method:'direct',payment_status:'unpaid',seats:['01'],total_price:200000,phone:'0900000000',passenger_name:'Demo',payment_code:'FT1234567890',trip:{ id:tripId,departs_at:'2027-06-20T07:00:00+07:00',arrives_at:'2027-06-20T13:00:00+07:00',operator:{id:operatorId,name:'Demo Bus'},vehicle:{name:'Coach'},route:{from_name:'Hà Nội',to_name:'Sa Pa',pickup:'Bến xe',dropoff:'Bến xe'} } })
+
+async function setup(page, { historyFails = false, owner = false, paidDirect = false } = {}) {
+  const mock = await mockBackend(page, { role:'customer' })
+  let current=ticket(), broken=historyFails, heldRead=false, releaseRead=null
+  if (paidDirect) current={...current,status:'boarded',payment_status:'paid'}
+  const calls=[]
+  await page.route('**/rest/v1/rpc/bus_*', async r => {
+    const name=new URL(r.request().url()).pathname.split('/').at(-1)
+    calls.push(name)
+    if(name==='bus_my_operators') return r.fulfill({json:owner?[{id:operatorId,name:'Demo Bus',status:'approved',role:'owner',commission_pct:10,payment:{online:true,direct:true}}]:[]})
+    if(name==='bus_ticket') {
+      const snapshot=structuredClone(current)
+      if(heldRead) await new Promise(resolve=>{releaseRead=resolve})
+      return r.fulfill({json:snapshot})
+    }
+    if(name==='bus_my_tickets') return broken?r.fulfill({status:503,json:{message:'network-unavailable'}}):r.fulfill({json:[current]})
+    if(name==='bus_refund_quote') return r.fulfill({json:{cancellable:true,unpaid:true,refund:0}})
+    if(name==='bus_cancel_ticket') {current={...current,status:'cancelled'};return r.fulfill({json:current})}
+    if(name==='bus_operator_overview') return r.fulfill({json:{vehicles:[],routes:[],trips:[]}})
+    return r.fulfill({json:[]})
+  })
+  return { ...mock,calls,changeStatus:status=>{current={...current,status}},failHistory:()=>{broken=true},recoverHistory:()=>{broken=false},holdRead:()=>{heldRead=true},hasHeldRead:()=>!!releaseRead,release:()=>{heldRead=false;releaseRead?.()} }
+}
+
+test('Back/Forward restores search fields with the submitted URL and preserves unsent drafts',async({page})=>{
+  await setup(page)
+  await page.goto('/bus?from=hanoi&to=sapa&date=2027-01-01&people=2')
+  await page.getByRole('combobox',{name:'Điểm đi',exact:true}).selectOption('da-nang')
+  await page.getByRole('combobox',{name:'Điểm đến',exact:true}).selectOption('hue')
+  await page.getByRole('button',{name:'Tìm chuyến',exact:true}).click()
+  await page.waitForURL(/from=da-nang/)
+  await page.goBack({waitUntil:'domcontentloaded'})
+  await expect(page.getByRole('combobox',{name:'Điểm đi',exact:true})).toHaveValue('hanoi')
+  await expect(page.getByRole('combobox',{name:'Điểm đến',exact:true})).toHaveValue('sapa')
+  await page.goForward({waitUntil:'domcontentloaded'})
+  await expect(page.getByRole('combobox',{name:'Điểm đi',exact:true})).toHaveValue('da-nang')
+  await page.getByLabel('Số khách',{exact:true}).fill('5')
+  await expect(page.getByRole('link',{name:'Xem nhà xe khác trên 12Go'})).toHaveAttribute('href',/people=2$/)
+})
+
+test('bus history errors remain visible and retry restores tickets',async({page})=>{
+  const mock=await setup(page,{historyFails:true})
+  await page.goto('/bookings')
+  await expect(page.locator('#bus [role="alert"]')).toContainText('Chưa tải được vé xe')
+  await expect(page.locator('#bus')).not.toContainText('Chưa có vé xe nào')
+  mock.recoverHistory()
+  await page.locator('#bus').getByRole('button',{name:'Thử lại',exact:true}).click()
+  await expect(page.locator(`#bus a[href="/bus/ticket/${ticketId}"]`)).toBeVisible()
+  await expect(page.locator('#bus [role="alert"]')).toHaveCount(0)
+  mock.failHistory()
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
+  await expect(page.locator('#bus [role="alert"]')).toContainText('Chưa tải được vé xe')
+  await expect(page.locator(`#bus a[href="/bus/ticket/${ticketId}"]`)).toBeVisible()
+  mock.assertNoErrors()
+})
+
+test('confirmed tickets refresh on focus and ticket history follows the same server state',async({page})=>{
+  const mock=await setup(page)
+  await page.goto('/bus/ticket/'+ticketId)
+  await expect(page.getByTestId('bus-ticket')).toContainText('Đã xác nhận')
+  mock.changeStatus('cancelled')
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
+  await expect(page.getByTestId('bus-ticket')).toContainText('Đã huỷ')
+  await expect(page.getByRole('button',{name:'Huỷ vé',exact:true})).toHaveCount(0)
+  await page.locator('a[href="/bookings#bus"]').click()
+  await expect(page.locator('#bus')).toContainText('Đã huỷ')
+  mock.assertNoErrors()
+})
+
+test('confirmed tickets also poll without a focus event',async({page})=>{
+  const mock=await setup(page)
+  await page.clock.install()
+  await page.goto('/bus/ticket/'+ticketId)
+  await expect(page.getByTestId('bus-ticket')).toContainText('Đã xác nhận')
+  mock.changeStatus('cancelled')
+  await page.clock.fastForward(11000)
+  await expect(page.getByTestId('bus-ticket')).toContainText('Đã huỷ')
+  mock.assertNoErrors()
+})
+
+test('a slow earlier read cannot restore a locally cancelled ticket',async({page})=>{
+  const mock=await setup(page)
+  await page.goto('/bus/ticket/'+ticketId)
+  await expect(page.getByTestId('bus-ticket')).toContainText('Đã xác nhận')
+  mock.holdRead()
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
+  await expect.poll(mock.hasHeldRead).toBe(true)
+  try {
+    await page.getByRole('button',{name:'Huỷ vé',exact:true}).click()
+    await page.getByRole('button',{name:'Xác nhận huỷ',exact:true}).click()
+    await expect(page.getByTestId('bus-ticket')).toContainText('Đã huỷ')
+    const response=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/rpc/bus_ticket'))
+    mock.release()
+    await (await response).finished()
+    await page.evaluate(()=>new Promise(resolve=>setTimeout(resolve,150)))
+    await expect(page.getByTestId('bus-ticket')).toContainText('Đã huỷ')
+  } finally {mock.release()}
+  mock.assertNoErrors()
+})
+
+test('the account menu exposes only the assigned bus workspace',async({page})=>{
+  const mock=await setup(page,{owner:true})
+  await page.goto('/account')
+  const mobile=page.viewportSize().width<1280
+  await page.getByRole('button',{name:mobile?'Mở menu':'Tài khoản',exact:true}).click()
+  const link=page.getByRole(mobile?'link':'menuitem',{name:'Quản lý nhà xe',exact:true})
+  await expect(link).toHaveAttribute('href',`/partner/bus?operator=${operatorId}`)
+  await link.click()
+  await expect(page.getByRole('heading',{name:'Quản lý nhà xe',exact:true})).toBeVisible()
+  mock.assertNoErrors()
+})
+
+test('hidden tabs pause polling and refresh immediately when visible again',async({page})=>{
+  const mock=await setup(page)
+  await page.clock.install()
+  await page.goto('/bus/ticket/'+ticketId)
+  await expect(page.getByTestId('bus-ticket')).toContainText('Đã xác nhận')
+  await page.evaluate(()=>Object.defineProperty(document,'visibilityState',{get:()=>window.busHidden?'hidden':'visible',configurable:true}))
+  await page.evaluate(()=>{window.busHidden=true;document.dispatchEvent(new Event('visibilitychange'))})
+  const before=mock.calls.filter(n=>n==='bus_ticket').length
+  mock.changeStatus('cancelled')
+  await page.clock.fastForward(30000)
+  expect(mock.calls.filter(n=>n==='bus_ticket').length).toBe(before)
+  await page.evaluate(()=>{window.busHidden=false;document.dispatchEvent(new Event('visibilitychange'))})
+  await expect(page.getByTestId('bus-ticket')).toContainText('Đã huỷ')
+  mock.assertNoErrors()
+})
+
+test('payment collected by the operator is labelled correctly on the ticket',async({page})=>{
+  await setup(page,{paidDirect:true})
+  await page.goto('/bus/ticket/'+ticketId)
+  await expect(page.getByTestId('bus-ticket')).toContainText('Đã thanh toán trực tiếp cho nhà xe')
+  await expect(page.getByTestId('bus-ticket')).not.toContainText('Đã thanh toán qua FoodTrip')
+})

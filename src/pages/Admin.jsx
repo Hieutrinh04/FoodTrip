@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ArrowSquareOut, ArrowsClockwise, Bed, ChartBar, ChatCircleText, DownloadSimple, EnvelopeSimple,
-  Lock, LockKey, MagnifyingGlass, Trash, UserCircle, Users, VideoCamera, WarningCircle, Check, ArrowCounterClockwise, Receipt, CaretDown, ClockCounterClockwise, ShieldCheck, Buildings, Wallet, Compass, Star, Robot, CalendarBlank, Tag, Flag,
+  Lock, LockKey, MagnifyingGlass, Trash, UserCircle, Users, VideoCamera, WarningCircle, Check, ArrowCounterClockwise, Receipt, CaretDown, ClockCounterClockwise, ShieldCheck, Buildings, Wallet, Compass, Star, Robot, CalendarBlank, Tag, Flag, Bus,
 } from '@phosphor-icons/react'
 import * as admin from '../lib/admin.js'
 import { ChartCard, HBarList, SegmentedBar, TimeChart } from '../components/charts/Charts.jsx'
@@ -21,6 +21,7 @@ import AdminAssistant from '../components/admin/AdminAssistant.jsx'
 import AdminEvents from '../components/admin/AdminEvents.jsx'
 import AdminOffers from '../components/admin/AdminOffers.jsx'
 import AdminReports from '../components/admin/AdminReports.jsx'
+import AdminBus from '../components/admin/AdminBus.jsx'
 import PortalShell from '../components/portal/PortalShell.jsx'
 import { BUTTON } from '../components/ui/buttonStyles.js'
 
@@ -33,6 +34,7 @@ const TABS = [
   { id: 'settlements', icon: Wallet, vi: 'Đối soát & hoàn tiền', en: 'Payouts & refunds' },
   { id: 'partners', icon: Buildings, vi: 'Đối tác', en: 'Partners' },
   { id: 'tour-partners', icon: Compass, vi: 'Tour & đối tác tour', en: 'Tours & operators' },
+  { id: 'bus', icon: Bus, vi: 'Nhà xe & vé xe', en: 'Bus operators' },
   { id: 'reviews', icon: Star, vi: 'Đánh giá', en: 'Reviews' },
   { id: 'reports', icon: Flag, vi: 'Báo cáo vi phạm', en: 'Content reports' },
   { id: 'community', icon: ChatCircleText, vi: 'Cộng đồng', en: 'Community' },
@@ -136,6 +138,7 @@ export default function Admin() {
           {tab === 'partners' && <PartnersTab t={t} />}
           {tab === 'settlements' && <SettlementsTab t={t} />}
           {tab === 'tour-partners' && <div className="space-y-6"><TourOperatorReview /><AdminTourOperators t={t} /><AdminTours t={t} /></div>}
+          {tab === 'bus' && <AdminBus t={t} lang={lang} />}
           {tab === 'reviews' && <AdminReviews t={t} lang={lang} />}
           {tab === 'reports' && <AdminReports t={t} lang={lang} />}
           {tab === 'community' && <CommunityTab t={t} />}

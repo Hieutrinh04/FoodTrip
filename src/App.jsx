@@ -38,6 +38,13 @@ const PhotoCredits = lazy(() => import('./pages/PhotoCredits.jsx'))
 const Admin = lazy(() => import('./pages/Admin.jsx'))
 const BookingPayment = lazy(() => import('./pages/BookingPayment.jsx'))
 const TourPayment = lazy(() => import('./pages/TourPayment.jsx'))
+const BusSearch = lazy(() => import('./pages/BusSearch.jsx'))
+const BusTrip = lazy(() => import('./pages/BusTrip.jsx'))
+const BusTicket = lazy(() => import('./pages/BusTicket.jsx'))
+const BusPartner = lazy(() => import('./pages/BusPartner.jsx'))
+const BusOperators = lazy(() => import('./pages/BusOperators.jsx'))
+const BusOperatorProfile = lazy(() => import('./pages/BusOperators.jsx').then((m) => ({ default: m.BusOperatorProfile })))
+const BusPartnership = lazy(() => import('./pages/BusOperators.jsx').then((m) => ({ default: m.BusPartnership })))
 const Partner = lazy(() => import('./pages/Partner.jsx'))
 const TourPartner = lazy(() => import('./pages/TourPartner.jsx'))
 const PartnerLanding = lazy(() => import('./pages/PartnerLanding.jsx'))
@@ -100,6 +107,12 @@ function App() {
                 <Route path="/booking/:placeId" element={<BookingRoom />} />
                 <Route path="/pay/:bookingId" element={<RequireAccess><BookingPayment /></RequireAccess>} />
                 <Route path="/pay/tour/:reservationId" element={<RequireAccess><TourPayment /></RequireAccess>} />
+                <Route path="/bus" element={<BusSearch />} />
+                <Route path="/bus/operators" element={<BusOperators />} />
+                <Route path="/bus/operators/:operatorId" element={<BusOperatorProfile />} />
+                <Route path="/hop-tac/nha-xe" element={<BusPartnership />} />
+                <Route path="/bus/trip/:tripId" element={<BusTrip />} />
+                <Route path="/bus/ticket/:ticketId" element={<RequireAccess><BusTicket /></RequireAccess>} />
                 <Route path="/share" element={<ShareVideo />} />
                 <Route path="/community" element={<Community />} />
                 <Route path="/community/:postId" element={<Community />} />
@@ -121,6 +134,7 @@ function App() {
                 <Route path="/tour/:id" element={<TourPage />} />
                 <Route path="/my-tours" element={<Navigate to="/bookings#tours" replace />} />
                 <Route path="/partner/tours" element={<RequireAccess><TourPartner /></RequireAccess>} />
+                <Route path="/partner/bus" element={<RequireAccess><BusPartner /></RequireAccess>} />
                 <Route path="/hop-tac" element={<PartnerLanding />} />
                 <Route path="*" element={<NotFound />} />
               </Route>

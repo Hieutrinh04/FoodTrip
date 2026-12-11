@@ -2,20 +2,27 @@ import { supabase, hasSupabase } from './supabaseClient.js'
 import { isUuid } from './communityValidation.js'
 import { getPlace, registerCustomPlaces } from '../data/destinations.js'
 
-function daysWithStartDate(days, startDate) {
-  if (!startDate || !days?.[0]?.[0]) return days
+/**
+ * Trip-wide details kept on the first stop, inside the days jsonb: the start
+ * date (a copy, for databases without start_date yet) and the home city the
+ * traveller sets off from, which has no column of its own.
+ */
+function daysWithTripMeta(days, { startDate, originId }) {
+  if ((!startDate && !originId) || !days?.[0]?.[0]) return days
+  const meta = { ...(startDate ? { _tripStartDate: startDate } : {}), ...(originId ? { _tripOrigin: originId } : {}) }
   return days.map((day, dayIndex) => day.map((stop, stopIndex) => (
-    dayIndex === 0 && stopIndex === 0 ? { ...stop, _tripStartDate: startDate } : stop
+    dayIndex === 0 && stopIndex === 0 ? { ...stop, ...meta } : stop
   )))
 }
 
 export function normalizeItinerary(row) {
   if (!row) return row
   registerCustomPlaces((row.days ?? []).flat().map((s) => s.placeSnapshot).filter((p) => p?.id && p.name && p.address))
-  return { ...row, start_date: row.start_date ?? row.days?.[0]?.[0]?._tripStartDate ?? null }
+  const first = row.days?.[0]?.[0]
+  return { ...row, start_date: row.start_date ?? first?._tripStartDate ?? null, origin_id: first?._tripOrigin ?? null }
 }
 
-export async function saveItinerary({ userId, cityId, customCityName, duration, startDate, budget, people, transport, prefs, days, hotels, tours = [], isPublic = false }) {
+export async function saveItinerary({ userId, cityId, customCityName, duration, startDate, budget, people, transport, prefs, originId = null, days, hotels, tours = [], isPublic = false }) {
   if (!hasSupabase) throw new Error('no-supabase')
   const payload = {
     user_id: userId,
@@ -29,10 +36,10 @@ export async function saveItinerary({ userId, cityId, customCityName, duration, 
     prefs,
     // The embedded copy keeps the date available during the rollout window in
     // which the remote database may not have applied start_date yet.
-    days: daysWithStartDate(days.map((day) => day.map((stop) => {
+    days: daysWithTripMeta(days.map((day) => day.map((stop) => {
       const place = getPlace(stop.placeId) ?? stop.placeSnapshot
       return place?.source || place?.googlePlaceId ? { ...stop, placeSnapshot: place } : stop
-    })), startDate),
+    })), { startDate, originId }),
     hotels: hotels ?? [],
     is_public: isPublic,
   }

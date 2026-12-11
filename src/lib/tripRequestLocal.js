@@ -1,4 +1,5 @@
 import { resolveDestination } from './knowledgeBase.js'
+import { readTripOrigin } from './gettingThere.js'
 
 /**
  * Reads a Vietnamese trip request without a language model.
@@ -136,8 +137,16 @@ function readDestination(original, t) {
 }
 
 export function parseTripRequestLocally(text) {
-  const original = (text ?? '').normalize('NFC')
-  const t = fold(original)
+  let original = (text ?? '').normalize('NFC')
+  let t = fold(original)
+  // "từ Hà Nội đi Đà Lạt": the home city is not the destination, so its phrase
+  // is blanked (same length, positions stay aligned) before anything else reads.
+  const origin = readTripOrigin(original)
+  if (origin) {
+    const blank = (s) => s.slice(0, origin.start) + ' '.repeat(origin.end - origin.start) + s.slice(origin.end)
+    original = blank(original)
+    t = blank(t)
+  }
   const duration = readDuration(t)
   const people = readPeople(t)
   const budgetPerPerson = readBudget(t, duration, people)
@@ -145,7 +154,7 @@ export function parseTripRequestLocally(text) {
   const prefs = PREF_PATTERNS.filter(([, re]) => re.test(t)).map(([tag]) => tag)
   const { cityId, destinationQuery } = readDestination(original, t)
 
-  const found = [duration, people, budgetPerPerson, transport, cityId ?? destinationQuery].filter((v) => v != null).length + prefs.length
+  const found = [duration, people, budgetPerPerson, transport, cityId ?? destinationQuery, origin?.originId].filter((v) => v != null).length + prefs.length
   return {
     source: 'local',
     cityId,
@@ -156,6 +165,7 @@ export function parseTripRequestLocally(text) {
     people,
     transport,
     prefs,
+    originId: origin?.originId ?? null,
     // Nothing recognisable at all — the caller says so instead of claiming to
     // have filled a form it left untouched.
     empty: found === 0,

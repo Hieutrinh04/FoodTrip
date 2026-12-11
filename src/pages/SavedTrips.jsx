@@ -13,6 +13,7 @@ import { fetchCustomPlaces } from '../lib/customPlacesCache.js'
 import { shareOrCopyLink } from '../lib/shareLink.js'
 import { createLiveTrip } from '../lib/liveTrips.js'
 import { destinationWeatherLocation } from '../lib/tripWeather.js'
+import GettingThere from '../components/planner/GettingThere.jsx'
 import { useAuth } from '../auth/AuthContext.jsx'
 import { useLanguage } from '../i18n/LanguageContext.jsx'
 import { fadeUp, staggerContainer } from '../motion/variants.js'
@@ -118,9 +119,12 @@ function SavedTripsForAccount() {
   const [actionError, setActionError] = useState(false)
   const [busyId, setBusyId] = useState(null)
   const openTripWeatherLocation = useMemo(
-    () => openTrip ? destinationWeatherLocation(openTrip.city_id, openTrip.days?.flat() ?? []) : null,
+    () => openTrip ? destinationWeatherLocation(openTrip.city_id, (openTrip.days?.flat() ?? []).map((stop) => getPlace(stop.placeId) ?? stop.placeSnapshot ?? stop)) : null,
     [openTrip],
   )
+  // The saved home city, changeable here (an older trip has none).
+  const [originChoice, setOriginChoice] = useState(null)
+  useEffect(() => { setOriginChoice(openTrip?.origin_id ?? '') }, [openTrip])
 
   useEffect(() => {
     if (!user) {
@@ -330,6 +334,19 @@ function SavedTripsForAccount() {
           >
             <ArrowLeft size={15} /> {c.back}
           </button>
+          {openTrip.start_date && (
+            <GettingThere
+              originId={originChoice}
+              onOriginChange={setOriginChoice}
+              cityId={openTrip.city_id}
+              cityName={tripCity(openTrip)?.name?.[lang] ?? openTrip.custom_city_name}
+              location={openTripWeatherLocation}
+              startDate={openTrip.start_date}
+              duration={openTrip.duration}
+              people={openTrip.people}
+              lang={lang}
+            />
+          )}
           <ItineraryTicket
             city={tripCity(openTrip)}
             days={openTrip.days}

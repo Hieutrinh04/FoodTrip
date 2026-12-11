@@ -15,6 +15,8 @@ import { stayForTrip } from '../lib/bookingStay.js'
 import TripWeatherAdvice from '../components/planner/TripWeatherAdvice.jsx'
 import TourPicker from '../components/planner/TourPicker.jsx'
 import TourReservePanel from '../components/planner/TourReservePanel.jsx'
+import GettingThere from '../components/planner/GettingThere.jsx'
+import { ORIGINS, readTripOrigin } from '../lib/gettingThere.js'
 import AuthModal from '../components/auth/AuthModal.jsx'
 import { CITIES, TAGS, TRANSPORT, CATEGORY_LABEL, getCity, registerCustomPlaces } from '../data/destinations.js'
 import { generateItinerary } from '../lib/itineraryEngine.js'
@@ -51,6 +53,8 @@ const C = {
     stepCity: 'Bạn muốn đi đâu?',
     stepTime: 'Khi nào, đi bao lâu và với ngân sách nào?',
     startDate: 'Ngày khởi hành',
+    quickFrom: (name) => (name ? `từ ${name}` : null),
+    origin: 'Bạn đi từ đâu?', originNone: 'Không cần, tôi đã ở gần đó', originHint: 'Để gợi ý vé máy bay, xe khách, tàu cho lượt đi và về.',
     duration: 'Thời gian',
     durationMinus: 'Giảm số ngày', durationPlus: 'Tăng số ngày',
     budget: 'Ngân sách / người / chuyến',
@@ -113,6 +117,8 @@ const C = {
     stepCity: 'Where do you want to go?',
     stepTime: 'When, for how long, and what budget?',
     startDate: 'Departure date',
+    quickFrom: (name) => (name ? `from ${name}` : null),
+    origin: 'Where are you travelling from?', originNone: 'Not needed, I am already nearby', originHint: 'Used to suggest flights, buses and trains there and back.',
     duration: 'Duration',
     durationMinus: 'Decrease days', durationPlus: 'Increase days',
     budget: 'Budget / person / trip',
@@ -221,6 +227,7 @@ export default function Planner() {
   // grouped against this, not against the daily budget of one person.
   const [prefs, setPrefs] = useState(['seafood', 'coffee'])
   const [transport, setTransport] = useState('bike')
+  const [originId, setOriginId] = useState('')
   const [days, setDays] = useState(null)
   const [hotels, setHotels] = useState([])
   const [hotelStatus, setHotelStatus] = useState('idle') // idle | searching | ready | no-key | empty | error
@@ -384,6 +391,7 @@ export default function Planner() {
       parsed.people && c.quickPeople(Math.min(8, Math.max(1, parsed.people))),
       parsed.budgetPerPerson && formatVnd(Math.min(15000000, Math.max(500000, parsed.budgetPerPerson))) + c.quickPerPerson,
       parsed.transport && TRANSPORT[parsed.transport]?.[lang],
+      parsed.originId && c.quickFrom(ORIGINS.find((o) => o.id === parsed.originId)?.name[lang]),
       ...(parsed.prefs ?? []).filter((t) => PREFERENCE_TAGS.includes(t)).map((t) => TAGS[t][lang]),
     ].filter((v) => typeof v === 'string' && v)
     const missing = [!parsed.duration && 'duration', !parsed.people && 'people', !parsed.budgetPerPerson && 'budget'].filter(Boolean).map((k) => c.quickMissingNames[k])
@@ -410,6 +418,9 @@ export default function Planner() {
       if (parsed.people) setPeople(Math.min(8, Math.max(1, parsed.people)))
       if (parsed.transport && TRANSPORT[parsed.transport]) setTransport(parsed.transport)
       if (parsed.prefs?.length) setPrefs(parsed.prefs.filter((t) => PREFERENCE_TAGS.includes(t)))
+      // Cached or model readings may predate the origin field; the patterns always run.
+      parsed.originId ??= readTripOrigin(text)?.originId ?? null
+      if (parsed.originId && ORIGINS.some((o) => o.id === parsed.originId)) setOriginId(parsed.originId)
 
       setQuickStatus('idle')
       setQuickNotice(quickSummary(parsed))
@@ -584,6 +595,7 @@ export default function Planner() {
       people,
       transport,
       prefs,
+      originId,
       days,
       hotels: hotels.map((hotel) => ({ ...hotel, selected: hotel.id === selectedHotelId })),
       tours: itineraryTours,
@@ -773,6 +785,19 @@ export default function Planner() {
                   onChange={(event) => setStartDate(event.target.value)}
                   className="w-full rounded-xl border-[1.5px] border-line-strong bg-surface px-4 py-3 font-utility text-md outline-none transition-colors focus:border-chili"
                 />
+              </div>
+              <div>
+                <label htmlFor="trip-origin" className="font-utility text-xs font-bold uppercase tracking-wide text-ink-faint block mb-2">{c.origin}</label>
+                <select
+                  id="trip-origin"
+                  value={originId}
+                  onChange={(event) => setOriginId(event.target.value)}
+                  className="w-full rounded-xl border-[1.5px] border-line-strong bg-surface px-4 py-3 font-utility text-md outline-none transition-colors focus:border-chili"
+                >
+                  <option value="">{c.originNone}</option>
+                  {ORIGINS.map((origin) => <option key={origin.id} value={origin.id}>{origin.name[lang]}</option>)}
+                </select>
+                <p className="mt-1.5 text-sm text-ink-muted">{c.originHint}</p>
               </div>
               <div>
                 <label className="font-utility text-xs font-bold uppercase tracking-wide text-ink-faint block mb-2">{c.duration}</label>
@@ -975,6 +1000,17 @@ export default function Planner() {
                     ? (lang === 'vi' ? 'Chưa tải được quán đã lưu. Lịch trình lần này dùng dữ liệu mẫu và tìm kiếm hiện có; bạn có thể tạo lại để thử tải danh sách đã lưu.' : 'Saved places could not be loaded. This itinerary uses available sample and search data; regenerate to retry.')
                     : (lang === 'vi' ? `Đã xét ${itineraryCandidates.filter((p) => p.inCatalog).length} địa điểm đã lưu trong danh sách gợi ý cho điểm đến này, cùng các địa điểm có sẵn khác.` : `Considered ${itineraryCandidates.filter((p) => p.inCatalog).length} saved places for this destination alongside the other available candidates.`)}</p>}
                 </div>
+                <GettingThere
+                  originId={originId}
+                  onOriginChange={setOriginId}
+                  cityId={destMode === 'curated' ? cityId : null}
+                  cityName={city.name[lang]}
+                  location={weatherLocation}
+                  startDate={startDate}
+                  duration={duration}
+                  people={people}
+                  lang={lang}
+                />
                 <ItineraryTicket
                   city={city}
                   days={days}

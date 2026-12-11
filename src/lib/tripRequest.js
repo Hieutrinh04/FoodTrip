@@ -103,6 +103,7 @@ export function withLocalGaps(model, local) {
     if (out[key] == null && local[key] != null) out[key] = local[key]
   }
   if (!out.prefs?.length && local.prefs?.length) out.prefs = local.prefs
+  if (!out.originId && local.originId) out.originId = local.originId
   if (!out.cityId && !out.destinationQuery) {
     out.cityId = local.cityId ?? null
     out.destinationQuery = local.destinationQuery ?? null

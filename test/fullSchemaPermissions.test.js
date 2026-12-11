@@ -837,6 +837,218 @@ test('all migrations on one schema: tenants, roles and private data', async (t) 
       assert.deepEqual((await rows('select public.tour_payment_options($1) as o', [operator]))[0].o, { online: false, direct: true })
       await db.query('update public.tour_operators set terms_version=3 where id=$1', [operator])
     })
+
+    await t.test('bus tickets: seats on the map, a 15-minute hold, payment, cancellation and settlement', async () => {
+      await db.exec('reset role')
+      await as('otherOwner')
+      const [{ id: busOp }] = await rows("select public.bus_apply('Xe Sao Việt','0912 345 678','Bến xe Mỹ Đình, Hà Nội',null,'') as id")
+      await assert.rejects(db.query("select public.bus_apply('Again','0912345678','Bến xe Mỹ Đình',null,'')"), /application-pending/)
+      const layout = { decks: 1, rows: 2, cols: 3, seats: [{ code: 'A1', deck: 0, row: 0, col: 0 }, { code: 'A2', deck: 0, row: 0, col: 2 }, { code: 'A3', deck: 0, row: 1, col: 0 }] }
+      await denied('select public.bus_save_vehicle($1,null,$2,$3,$4::jsonb)', [busOp, 'Limousine', 'limousine', JSON.stringify(layout)])
+      for (const who of ['owner', 'customer']) { await as(who); await denied("select public.admin_set_bus_operator($1,'approved','',10)", [busOp]) }
+      await as('admin')
+      await rows("select public.admin_set_bus_operator($1,'approved','',8)", [busOp])
+      await as('otherOwner')
+      await assert.rejects(db.query('select public.bus_save_vehicle($1,null,$2,$3,$4::jsonb)', [busOp, 'Bad', 'seat', JSON.stringify({ ...layout, seats: [layout.seats[0], { ...layout.seats[1], code: 'A1' }] })]), /invalid-layout/)
+      const [{ id: vehicle }] = await rows('select public.bus_save_vehicle($1,null,$2,$3,$4::jsonb) as id', [busOp, 'Limousine 3', 'limousine', JSON.stringify(layout)])
+      const [{ id: route }] = await rows('select public.bus_save_route($1,null,$2::jsonb) as id', [busOp, JSON.stringify({
+        from_stop: 'hanoi', from_name: 'Hà Nội', to_stop: 'sapa', to_name: 'Sa Pa', pickup: 'Bến xe Mỹ Đình', dropoff: 'Bến xe Sa Pa',
+        duration_minutes: 330, free_cancel_hours: 24, published: true })])
+      const day = (await rows("select ((now() at time zone 'Asia/Ho_Chi_Minh')::date + 3)::text as d"))[0].d
+      assert.equal((await rows("select public.bus_schedule_trips($1,$2,$3::date,$3::date,array['07:00','22:00'],300000) as n", [route, vehicle, day]))[0].n, 2)
+      assert.equal((await rows("select public.bus_schedule_trips($1,$2,$3::date,$3::date,array['07:00'],300000) as n", [route, vehicle, day]))[0].n, 0, 'an existing departure is not doubled')
+      await as('owner')
+      await denied('select public.bus_operator_overview($1)', [busOp])
+      await denied("select public.bus_schedule_trips($1,$2,$3::date,$3::date,array['09:00'],1)", [route, vehicle, day])
+
+      await as(null)
+      const found = (await rows("select public.bus_search('hanoi','sapa',$1::date) as r", [day]))[0].r.filter((t) => t.route.id === route)
+      assert.equal(found.length, 2)
+      const trip = found[0].id
+      assert.deepEqual([found[0].seats_left, found[0].price, found[0].route.pickup], [3, 300000, 'Bến xe Mỹ Đình'])
+      await assert.rejects(db.query("select public.bus_reserve($1,array['A1'],'An','0900000000','online',gen_random_uuid(),300000)", [trip]), /permission denied|login-required/)
+
+      await as('customer')
+      await assert.rejects(db.query("select public.bus_reserve($1,array['A1','A2'],'An','0900000000','online',gen_random_uuid(),300000)", [trip]), /price-changed/)
+      await assert.rejects(db.query("select public.bus_reserve($1,array['Z9'],'An','0900000000','online',gen_random_uuid(),300000)", [trip]), /invalid-seats/)
+      const key = '11111111-1111-4111-8111-111111111111'
+      const held = (await rows("select public.bus_reserve($1,array['A2','A1'],'An','0900000000','online',$2,600000) as t", [trip, key]))[0].t
+      assert.deepEqual([held.status, held.seats, held.payment_status], ['held', ['A1', 'A2'], 'unpaid'])
+      assert.equal((await rows("select public.bus_reserve($1,array['A1','A2'],'An','0900000000','online',$2,600000) as t", [trip, key]))[0].t.id, held.id, 'a retry returns the same ticket')
+      await as('stranger')
+      await assert.rejects(db.query("select public.bus_reserve($1,array['A1'],'Bình','0900000001','direct',gen_random_uuid(),300000)", [trip]), /seat-taken/)
+      await denied('select public.bus_ticket($1)', [held.id])
+      const direct = (await rows("select public.bus_reserve($1,array['A3'],'Bình','0900000001','direct',gen_random_uuid(),300000) as t", [trip]))[0].t
+      assert.equal(direct.status, 'confirmed', 'paying the operator confirms the seat at once')
+      const detail = (await rows('select public.bus_trip_detail($1) as d', [trip]))[0].d
+      assert.deepEqual([detail.taken, detail.seats_left], [['A1', 'A2', 'A3'], 0])
+      assert.ok(!JSON.stringify(detail).includes('0900000000'), 'who holds a seat is not shown')
+
+      // The hold runs out: seats come back; a late transfer takes them again while still free.
+      await db.exec('reset role')
+      await db.query("update public.bus_tickets set hold_until = now() - interval '1 minute' where id=$1", [held.id])
+      await as(null)
+      assert.deepEqual((await rows('select public.bus_trip_detail($1) as d', [trip]))[0].d.taken, ['A3'])
+      await db.exec('reset role')
+      const transfer = (id, amount, code) => rows("select public.apply_sepay_transfer($1::jsonb,'VA-1',false) as r",
+        [JSON.stringify({ id, transferAmount: amount, transferType: 'in', content: `CK ${code}`, accountNumber: 'MAIN', subAccount: 'VA-1' })]).then((x) => x[0].r)
+      assert.equal((await transfer(9301, 200000, held.payment_code)).outcome, 'underpaid')
+      const paid = await transfer(9302, 400000, held.payment_code)
+      assert.deepEqual([paid.outcome, paid.kind], ['paid', 'bus'])
+      assert.equal((await transfer(9303, 300000, direct.payment_code)).outcome, 'pay-operator')
+      await as('customer')
+      const ticket = (await rows('select public.bus_ticket($1) as t', [held.id]))[0].t
+      assert.deepEqual([ticket.status, ticket.payment_status], ['confirmed', 'paid'])
+
+      // Staff check passengers in; the owner alone touches money and settings.
+      await db.exec('reset role')
+      await as('otherOwner')
+      await rows("select public.bus_set_staff($1,'staff@example.test',true)", [busOp])
+      await as('staff')
+      assert.equal((await rows('select public.bus_trip_manifest($1) as m', [trip]))[0].m.length, 2)
+      await denied('select public.bus_set_payment_options($1,true,false)', [busOp])
+      await denied('select public.bus_operator_statement($1)', [busOp])
+      await assert.rejects(db.query("select public.bus_mark_ticket($1,'boarded')", [direct.id]), /too-early/)
+
+      // Cancelling inside the free window refunds in full, to an account the traveller gives.
+      await as('customer')
+      assert.equal((await rows('select public.bus_refund_quote($1) as q', [held.id]))[0].q.refund, 600000)
+      await assert.rejects(db.query("select public.bus_cancel_ticket($1,'Đổi lịch','','','')", [held.id]), /refund-account-required/)
+      const cancelled = (await rows("select public.bus_cancel_ticket($1,'Đổi lịch','VCB','0123456789','NGUYEN AN') as t", [held.id]))[0].t
+      assert.deepEqual([cancelled.status, cancelled.payment_status, cancelled.refund_amount], ['cancelled', 'refund_pending', 600000])
+      await as('admin')
+      assert.equal((await rows('select public.admin_bus_refunds() as r'))[0].r.length, 1)
+      await rows("select public.admin_complete_bus_refund($1,'FT-REF-1')", [held.id])
+
+      // After the trip: the direct fare was taken at the door, so the operator owes the commission.
+      await db.exec('reset role')
+      await db.query("update public.bus_trips set departs_at = now() - interval '2 hours' where id=$1", [trip])
+      await db.query("update public.bus_tickets set snapshot = jsonb_set(snapshot,'{departs_at}',to_jsonb(now() - interval '2 hours')) where trip_id=$1", [trip])
+      await as('staff')
+      await rows("select public.bus_mark_ticket($1,'boarded')", [direct.id])
+      await as('admin')
+      const [cand] = (await rows('select public.admin_bus_settlement_candidates() as c'))[0].c
+      assert.deepEqual([cand.count, cand.gross, cand.paid, cand.commission, cand.net], [1, 300000, 0, 24000, -24000])
+      const today = (await rows("select (now() at time zone 'Asia/Ho_Chi_Minh')::date::text as d"))[0].d
+      await rows('select public.admin_create_bus_settlement($1,$2::date)', [busOp, today])
+      await assert.rejects(db.query('select public.admin_create_bus_settlement($1,$2::date)', [busOp, today]), /nothing-to-settle/)
+      await as('otherOwner')
+      const statement = (await rows('select public.bus_operator_statement($1) as s', [busOp]))[0].s
+      assert.deepEqual([statement.unsettled.count, statement.settlements[0].net], [0, -24000])
+      await as('customer')
+      assert.deepEqual((await rows('select public.account_deletion_blockers() as b'))[0].b.filter((b) => b.startsWith('bus')), ['bus-record'])
+      await db.exec('reset role')
+      for (const table of ['bus_tickets', 'bus_operators', 'bus_ticket_seats']) {
+        await as('customer'); await denied(`select * from public.${table}`)
+      }
+    })
+    await t.test('FoodTrip simulated fleet: persistent seats and tickets, isolated payments and repeatable inventory', async () => {
+      await db.exec('reset role')
+      const fleet = await rows('select id from public.bus_operators where is_simulated order by simulation_key')
+      assert.equal(fleet.length, 3)
+      assert.equal((await rows('select count(*)::int as n from public.bus_routes r join public.bus_operators o on o.id=r.operator_id where o.is_simulated'))[0].n, 16)
+      const layouts = await rows('select v.layout,v.seat_count from public.bus_vehicles v join public.bus_operators o on o.id=v.operator_id where o.is_simulated')
+      assert.equal(layouts.length, 16)
+      for (const v of layouts) assert.equal((await rows('select private.bus_layout_seats($1::jsonb) as n', [JSON.stringify(v.layout)]))[0].n, v.seat_count)
+      const day = (await rows("select ((now() at time zone 'Asia/Ho_Chi_Minh')::date+3)::text as d"))[0].d
+      await as('customer')
+      await denied('select public.admin_refresh_simulated_buses()')
+      assert.deepEqual((await rows('select public.bus_my_operators() as o'))[0].o, [])
+      const found = (await rows("select public.bus_search('hanoi','sapa',$1::date) as t", [day]))[0].t.filter((t) => t.operator.is_simulated)
+      assert.equal(found.length, 2)
+      const trip = found[0]
+      await denied('select public.bus_operator_overview($1)', [trip.operator.id])
+      const detail = (await rows('select public.bus_trip_detail($1) as t', [trip.id]))[0].t
+      const seats = detail.layout.seats.slice(0,2).map((s) => s.code)
+      const key = '33333333-3333-4333-8333-333333333333'
+      const held = (await rows("select public.bus_reserve($1,$2::text[],'Simulated guest','0900000000','online',$3,$4::bigint) as t", [trip.id,seats,key,trip.price*2]))[0].t
+      assert.equal(held.is_simulated, true)
+      assert.equal(held.trip.operator.is_simulated, true)
+      await as('stranger')
+      await denied('select public.bus_confirm_simulated_payment($1)', [held.id])
+      await as('customer')
+      const paid = (await rows('select public.bus_confirm_simulated_payment($1) as t', [held.id]))[0].t
+      assert.deepEqual([paid.status,paid.payment_status], ['confirmed','paid'])
+      assert.equal((await rows('select public.bus_confirm_simulated_payment($1) as t', [held.id]))[0].t.id, paid.id)
+      assert.ok((await rows('select public.bus_my_tickets() as t'))[0].t.some((t) => t.id===paid.id))
+      await as('admin')
+      const before = (await rows('select public.admin_refresh_simulated_buses() as r'))[0].r
+      assert.equal(before.created, 0, 'refresh never doubles departures or clears reservations')
+      assert.equal((await rows('select public.bus_trip_detail($1) as t', [trip.id]))[0].t.taken.length, 2)
+      assert.ok((await rows('select public.bus_my_operators() as o'))[0].o.some((o) => o.id===trip.operator.id && o.role==='owner'))
+      assert.ok((await rows('select public.admin_list_bus_operators(null) as o'))[0].o.some((o) => o.id===trip.operator.id && o.is_simulated))
+      await rows("select public.admin_set_bus_operator($1,'suspended','Pause simulation',null)", [trip.operator.id])
+      await rows('select public.admin_refresh_simulated_buses()')
+      assert.equal((await rows("select public.bus_search('hanoi','sapa',$1::date) as t", [day]))[0].t.filter((t) => t.operator.id===trip.operator.id).length, 0)
+      await rows("select public.admin_set_bus_operator($1,'approved','',null)", [trip.operator.id])
+      await db.exec('reset role')
+      await db.exec('set role service_role')
+      const ignored = (await rows("select public.apply_sepay_transfer($1::jsonb,'QA',false) as r", [JSON.stringify({ id: 9399,transferType:'in',transferAmount:paid.total_price,content:paid.payment_code,accountNumber:'QA' })]))[0].r
+      assert.equal(ignored.outcome, 'simulation-ticket')
+      await db.exec('reset role')
+      assert.equal((await rows('select count(*)::int as n from public.payment_transactions where bus_ticket_id=$1', [paid.id]))[0].n, 0)
+      const real = (await rows('select id from public.bus_tickets where not is_simulated and user_id=$1 limit 1', [users.customer]))[0]
+      await db.query("update public.bus_trips set departs_at=now()-interval '1 hour' where id=$1", [trip.id])
+      assert.equal((await rows('select count(*)::int as n from private.bus_settleable($1,current_date)', [trip.operator.id]))[0].n, 0, 'even a paid, unrefunded simulation is never settled')
+      await as('customer')
+      await assert.rejects(db.query('select public.bus_confirm_simulated_payment($1)', [real.id]), /not-simulated-ticket/)
+      const cancelled = (await rows("select public.bus_cancel_ticket($1,'Cancel simulation',null,null,null) as t", [paid.id]))[0].t
+      assert.deepEqual([cancelled.status,cancelled.payment_status,cancelled.refund_amount], ['cancelled','refunded',paid.total_price])
+      assert.equal((await rows('select public.bus_trip_detail($1) as t', [trip.id]))[0].t.taken.length, 0)
+      await db.exec('reset role')
+      await db.query("update public.bus_trips set departs_at=now()-interval '1 hour' where id=$1", [trip.id])
+      assert.equal((await rows('select count(*)::int as n from private.bus_settleable($1,current_date)', [trip.operator.id]))[0].n, 0)
+    })
+    await t.test('bus partnership: submit, revise, review, tenant roles and private contact separation', async () => {
+      const application = { name:'QA Bus Partnership', legal_name:'QA Transport Company', tax_code:'PRIVATE-QA-TAX', license:'QA-LICENCE', address:'QA office address', description:'QA public company profile', contact_name:'Private contact person', contact_email:'private-contact@example.test', phone:'0900000000', fleet_size:5, service_area:'Hanoi and Sapa', accepted:true, is_simulated:true }
+      await as('owner')
+      await assert.rejects(db.query('select public.bus_submit_application(null,$1::jsonb)', [JSON.stringify({ ...application, accepted:false })]), /application-consent-required/)
+      const op = (await rows('select public.bus_submit_application(null,$1::jsonb) as id', [JSON.stringify(application)]))[0].id
+      assert.equal((await rows('select public.bus_submit_application(null,$1::jsonb) as id', [JSON.stringify(application)]))[0].id, op, 'repeated submission updates the one pending application')
+      let details = (await rows('select public.bus_partner_application($1) as a', [op]))[0].a
+      assert.equal(details.profile.contact_email, application.contact_email)
+      assert.deepEqual(details.history.map((e) => e.action), ['submitted','updated'])
+      await denied("select public.bus_save_vehicle($1,null,'Coach','seat',$2::jsonb)", [op, JSON.stringify({ decks:1,rows:1,cols:1,seats:[{code:'01',deck:0,row:0,col:0}] })])
+      await as('stranger')
+      await denied('select public.bus_partner_application($1)', [op])
+      await denied('select public.bus_submit_application($1,$2::jsonb)', [op, JSON.stringify(application)])
+      await denied("select public.admin_set_bus_operator($1,'approved','',10)", [op])
+      await as(null)
+      assert.ok(!(await rows('select public.bus_operator_directory() as o'))[0].o.some((o) => o.id===op))
+      await assert.rejects(db.query('select public.bus_operator_profile($1)', [op]), /operator-unavailable/)
+      await as('admin')
+      await rows("select public.admin_set_bus_operator($1,'rejected','Please clarify the service area',null)", [op])
+      await as('owner')
+      await rows('select public.bus_submit_application($1,$2::jsonb)', [op, JSON.stringify({ ...application, service_area:'Hanoi, Sapa and Ninh Binh' })])
+      details = (await rows('select public.bus_partner_application($1) as a', [op]))[0].a
+      assert.ok(details.history.some((e) => e.action==='rejected' && e.note.includes('clarify')))
+      assert.ok(details.history.some((e) => e.action==='resubmitted'))
+      await as('admin')
+      await rows("select public.admin_set_bus_operator($1,'approved','Partnership approved',12)", [op])
+      await as('owner')
+      assert.ok((await rows('select public.bus_my_operators() as o'))[0].o.some((o) => o.id===op && o.role==='owner' && !o.is_simulated))
+      await assert.rejects(db.query('select public.bus_submit_application($1,$2::jsonb)', [op, JSON.stringify(application)]), /application-not-editable/)
+      const layout={decks:1,rows:1,cols:1,seats:[{code:'01',deck:0,row:0,col:0}]}
+      await rows("select public.bus_save_vehicle($1,null,'Partnership coach','seat',$2::jsonb)", [op,JSON.stringify(layout)])
+      await rows('select public.bus_save_route($1,null,$2::jsonb)', [op,JSON.stringify({from_stop:'hanoi',to_stop:'sapa',from_name:'Hà Nội',to_name:'Sa Pa',pickup:'QA pickup',dropoff:'QA dropoff',duration_minutes:360,free_cancel_hours:24,published:true})])
+      await rows("select public.bus_set_staff($1,'staff@example.test',true)", [op])
+      await as('staff')
+      assert.equal((await rows('select public.bus_operator_overview($1) as d', [op]))[0].d.vehicles.length, 1)
+      await denied('select public.bus_partner_application($1)', [op])
+      await denied("select public.bus_save_vehicle($1,null,'Forbidden','seat',$2::jsonb)", [op,JSON.stringify(layout)])
+      await as(null)
+      const publicProfile=(await rows('select public.bus_operator_profile($1) as o', [op]))[0].o
+      assert.equal(publicProfile.routes.length, 1)
+      assert.equal(publicProfile.vehicles.length, 1)
+      assert.equal(publicProfile.phone, application.phone)
+      for (const secret of [application.tax_code,application.contact_email,application.contact_name,application.license]) assert.ok(!JSON.stringify(publicProfile).includes(secret))
+      assert.ok((await rows('select public.bus_operator_directory() as o'))[0].o.some((o) => o.id===op))
+      await as('admin')
+      await rows("select public.admin_set_bus_operator($1,'suspended','QA partnership paused',null)", [op])
+      await as(null)
+      await assert.rejects(db.query('select public.bus_operator_profile($1)', [op]), /operator-unavailable/)
+      assert.ok(!(await rows('select public.bus_operator_directory() as o'))[0].o.some((o) => o.id===op))
+    })
   } finally {
     await db.close()
   }

@@ -9,6 +9,7 @@ import EmptyState from '../components/ui/EmptyState.jsx'
 import Spinner from '../components/ui/Spinner.jsx'
 import AuthModal from '../components/auth/AuthModal.jsx'
 import MyTourReservations from '../components/booking/MyTourReservations.jsx'
+import MyBusTickets from '../components/booking/MyBusTickets.jsx'
 import BookingRefund from '../components/booking/BookingRefund.jsx'
 import ReviewForm from '../components/reviews/ReviewForm.jsx'
 import { myReviews, stayReviewable } from '../lib/reviews.js'
@@ -243,6 +244,7 @@ function BookingsForAccount() {
       )}
 
       {user && <MyTourReservations lang={lang} reviews={reviews} onReviewed={() => setReviewTick((n) => n + 1)} />}
+      {user && <MyBusTickets lang={lang} />}
 
       {authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}
     </div>

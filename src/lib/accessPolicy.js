@@ -8,6 +8,8 @@ export const ROLES = {
   tour_owner: { vi: 'Chủ đơn vị tour', en: 'Tour operator owner' },
   tour_manager: { vi: 'Quản lý tour', en: 'Tour manager' },
   guide: { vi: 'Hướng dẫn viên', en: 'Guide' },
+  bus_owner: { vi: 'Chủ nhà xe', en: 'Bus operator owner' },
+  bus_staff: { vi: 'Nhân viên nhà xe', en: 'Bus operator staff' },
   admin: { vi: 'Quản trị viên', en: 'Administrator' },
 }
 
@@ -26,6 +28,11 @@ export function accountRoles(access) {
     if (o.role === 'manager') roles.add('tour_manager')
     if (o.role === 'guide') roles.add('guide')
   }
+  for (const o of access.buses ?? []) {
+    if (o.status !== 'approved') continue
+    if (o.role === 'owner') roles.add('bus_owner')
+    if (o.role === 'staff') roles.add('bus_staff')
+  }
   return [...roles]
 }
 
@@ -40,6 +47,7 @@ export function canAccess(access, capability, scope = {}) {
   const operators = (access.operators ?? []).filter((o) => o.status === 'approved' && (!scope.operatorId || o.id === scope.operatorId))
   const hotel = (roles, active = false) => properties.some((p) => roles.includes(p.role) && (!active || p.active === true))
   const tour = (roles) => operators.some((o) => roles.includes(o.role))
+  const buses = (access.buses ?? []).filter((o) => !scope.operatorId || o.id === scope.operatorId)
   switch (capability) {
     case 'hotel.portal': return hotel(['owner', 'staff'])
     case 'hotel.fulfillment': return hotel(['owner', 'staff'], true)
@@ -51,6 +59,10 @@ export function canAccess(access, capability, scope = {}) {
     case 'tour.profile':
     case 'tour.team': return tour(['owner'])
     case 'tour.manifest': return tour(['guide'])
+    case 'bus.portal': return buses.some((o) => ['approved', 'suspended'].includes(o.status) && ['owner', 'staff'].includes(o.role))
+    case 'bus.manage':
+    case 'bus.team': return buses.some((o) => o.status === 'approved' && o.role === 'owner')
+    case 'bus.manifest': return buses.some((o) => o.status === 'approved' && ['owner', 'staff'].includes(o.role))
     default: return false
   }
 }
@@ -82,10 +94,14 @@ export const FEATURE_GROUPS = {
   personal: { vi: 'Tài khoản & cộng đồng', en: 'Account & community' },
   hotel: { vi: 'Vận hành lưu trú', en: 'Property operations' },
   tour: { vi: 'Vận hành tour', en: 'Tour operations' },
+  bus: { vi: 'Vận hành nhà xe', en: 'Bus operations' },
   admin: { vi: 'Quản trị hệ thống', en: 'Administration' },
 }
 
 export const FEATURES = [
+  feature('busOrders', 'bus', 'Xem vé, hành khách & xác nhận lên xe', 'View tickets, passengers & boarding', grant(['bus_owner', 'bus_staff'], 'operator'), 'Chỉ nhà xe được phân công và đang hoạt động.', 'Assigned, active bus operator only.'),
+  feature('busInventory', 'bus', 'Quản lý xe, tuyến, giá & lịch chạy', 'Manage coaches, routes, fares & departures', grant(['bus_owner'], 'operator'), 'Nhân viên không được sửa kho ghế hoặc giá.', 'Staff cannot change seat inventory or fares.'),
+  feature('busMoney', 'bus', 'Đối soát, tài khoản nhận tiền & nhân viên', 'Settlements, payout account & team', grant(['bus_owner'], 'operator'), 'Chỉ chủ nhà xe. Hồ sơ chờ duyệt chưa được vận hành.', 'Owners only. Pending applications grant no operational access.'),
   feature('browse', 'discover', 'Khám phá, bản đồ, địa điểm, tour công khai', 'Explore, maps, places, published tours', grant(everyone), 'Thông tin địa điểm và tour công khai vẫn được xem. Có lời mời đăng nhập khi khám phá.', 'Public place and tour information remains accessible, with a sign-in invitation.'),
   feature('feed', 'personal', 'Xem bảng tin, video & thảo luận cộng đồng', 'Browse stories, videos & discussions', { ...grant(members), guest: 'preview' }, 'Khách xem trước 3 bài và nội dung rút gọn (tour mới công bố luôn hiện); đăng nhập để xem thêm, tìm bài, mở video/bản đồ bài viết và thảo luận.', 'Guests preview 3 shortened posts (newly published tours always show); sign in for more, search, post videos/maps and discussions.'),
   feature('contact', 'personal', 'Gửi liên hệ & đăng ký bản tin', 'Send an enquiry & subscribe to updates', grant(everyone), 'Không cho phép xem danh sách liên hệ hoặc email của người khác.', 'Does not grant access to other people’s enquiries or email addresses.'),

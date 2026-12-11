@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import {
-  List, X, SunDim, MoonStars, Translate, UserCircle, SignOut, CaretDown, MapTrifold, Bed, Sparkle, ShieldCheck, Buildings, Handshake,
+  List, X, SunDim, MoonStars, Translate, UserCircle, SignOut, CaretDown, MapTrifold, Bed, Bus, Sparkle, ShieldCheck, Buildings, Handshake,
 } from '@phosphor-icons/react'
 import { useAccess } from '../../auth/AccessContext.jsx'
 import NotificationBell from './NotificationBell.jsx'
@@ -59,11 +59,14 @@ const PARTNER_LINK = { to: '/partner', icon: Buildings, label: { vi: 'Quản lý
 const JOIN_LINK = { to: '/hop-tac', icon: Handshake, label: { vi: 'Hợp tác với FoodTrip', en: 'Partner with FoodTrip' } }
 // Shown to members of a tour operator (owner, manager or guide).
 const TOUR_PARTNER_LINK = { to: '/partner/tours', icon: Buildings, label: { vi: 'Quản lý tour', en: 'My tours (operator)' } }
+const BUS_PARTNER_LINK = { to: '/partner/bus', icon: Bus, label: { vi: 'Quản lý nhà xe', en: 'My bus company' } }
 const ACCESS_LINK = { to: '/permissions', icon: ShieldCheck, label: { vi: 'Vai trò & quyền truy cập', en: 'Roles & permissions' } }
 
 function accountLinks(access) {
   const tourLink = access.can('tour.manage') ? TOUR_PARTNER_LINK : { ...TOUR_PARTNER_LINK, to: '/partner/tours?view=guide', label: { vi: 'Đoàn hướng dẫn của tôi', en: 'My guiding groups' } }
-  return [...ACCOUNT_LINKS, ...(access.can('hotel.portal') ? [PARTNER_LINK] : []), ...(access.can('tour.portal') ? [tourLink] : []), JOIN_LINK, ...(access.can('admin') ? [ADMIN_LINK] : []), ACCESS_LINK]
+  const bus = (access.buses ?? []).find((o) => access.can('bus.portal', { operatorId: o.id }))
+  const busLinks = bus ? [{ ...BUS_PARTNER_LINK, to: `/partner/bus?operator=${encodeURIComponent(bus.id)}` }] : []
+  return [...ACCOUNT_LINKS, ...(access.can('hotel.portal') ? [PARTNER_LINK] : []), ...(access.can('tour.portal') ? [tourLink] : []), ...busLinks, JOIN_LINK, ...(access.can('admin') ? [ADMIN_LINK] : []), ACCESS_LINK]
 }
 
 const CTA = { vi: 'Tạo lịch trình', en: 'Plan a trip' }
