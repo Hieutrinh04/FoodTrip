@@ -2,6 +2,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2'
 import { handleOptions, jsonResponse } from '../_shared/cors.ts'
 import { sepayConfig } from '../_shared/sepay.ts'
 import { vnpayKeys } from '../_shared/vnpay.ts'
+import { notificationEmailConfig } from '../_shared/notificationEmail.ts'
 
 // Read-only diagnostics. Never returns keys, account numbers, email addresses
 // or cron commands. Auth identity and the administrator role are both checked.
@@ -22,15 +23,17 @@ Deno.serve(async (req) => {
   if (access.error || access.data !== true) return jsonResponse({error:'not-admin'},{status:403})
   const {data,error} = await caller.rpc('admin_runtime_status')
   if (error) return jsonResponse({error:'diagnostics-unavailable'},{status:503})
+  const emailQueue=await caller.rpc('admin_notification_email_status')
+  const emailMissing=notificationEmailConfig({key:Deno.env.get('RESEND_API_KEY')??'',from:Deno.env.get('EMAIL_FROM')??'',site:Deno.env.get('SITE_URL')??''})
   let publicSite = false
   try {
     const site = new URL(Deno.env.get('SITE_URL') ?? '')
     publicSite = site.protocol === 'https:' && !['localhost','127.0.0.1','[::1]'].includes(site.hostname)
   } catch { /* unset or malformed */ }
   const present = (name:string) => Boolean(Deno.env.get(name)?.trim())
-  return jsonResponse({ ...data, checked_at:new Date().toISOString(), configuration:{
+  return jsonResponse({ ...data, notification_emails:emailQueue.error?null:emailQueue.data,checked_at:new Date().toISOString(), configuration:{
     sepay_real:Boolean(sepayConfig(Deno.env)), vnpay_sandbox:Boolean(vnpayKeys()),
-    notification_email:present('RESEND_API_KEY') && present('EMAIL_FROM') && publicSite,
+    notification_email:emailMissing.length===0,email_missing:emailMissing,
     email_key:present('RESEND_API_KEY'), email_sender:present('EMAIL_FROM'), public_site:publicSite,
     cron_secret:present('CRON_SECRET'),
   } })

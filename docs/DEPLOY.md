@@ -65,8 +65,8 @@ Nguồn: `src/lib/supabaseClient.js`, `trackAsia.js`, `streetView.js`. Không c�
 | `SEPAY_ACCOUNT_NUMBER` | Bắt buộc cho SePay real | Tài khoản nhận tiền; webhook kiểm tra đúng tài khoản. Không ghi số tài khoản vào tài liệu này. |
 | `SEPAY_ACCOUNT_NAME` | Tùy chọn theo code; cần chủ dự án xác nhận khi vận hành | Tên người nhận hiển thị; code mặc định rỗng. Không để giao diện mơ hồ khi mở bán. |
 | `CRON_SECRET` | Bắt buộc cho `send-notifications` | Xác thực header x-cron-secret; thiếu/sai trả unauthorized. Scheduler cần đồng bộ bằng cơ chế secret riêng được bảo vệ. |
-| `RESEND_API_KEY` | Cần nếu gửi email thông báo | Không có: email đã claim bị đánh skipped; thông báo trong app không đồng nghĩa email đã gửi. |
-| `EMAIL_FROM` | Cần cấu hình sender đã xác minh trước gửi thật | Mặc định sender onboarding của Resend chỉ phù hợp thử nghiệm, không phải setup production. |
+| `RESEND_API_KEY` | Cần nếu gửi email thông báo | Thiếu cấu hình: trả not-configured trước khi claim, giữ nguyên hàng đợi. Thông báo trong app không đồng nghĩa email đã gửi. |
+| `EMAIL_FROM` | Cần cấu hình sender đã xác minh trước gửi thật | Không dùng mặc định onboarding@resend.dev trong worker production. Worker yêu cầu sender có tên miền thật; xác minh DNS/domain tại Resend trước khi bật. |
 | `SITE_URL` | Cần HTTPS public cho link email và diagnostics | Thiếu khiến email link không đầy đủ, readiness chưa đạt. Khác với Auth Site URL trong dashboard và APP_URL của VNPay; cần cùng origin đã duyệt. |
 
 Danh sách này mô tả cấu hình trong source, **không kiểm tra hay khẳng định secret nào đã có trên server**. `private.settings.payment_mode` và cấu hình lịch cron là trạng thái DB, không phải biến môi trường. Cấu hình Supabase Auth SMTP riêng, không phải RESEND_API_KEY của function gửi notification.
