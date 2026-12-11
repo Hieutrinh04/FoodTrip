@@ -101,7 +101,7 @@ export function clearTourHours(days, tours, startDate) {
 /** What the itinerary keeps of a departure — enough to show and to reserve it later. */
 export function tourForItinerary(row) {
   const { id, tour_id, title, destination, operator_name, meeting_point, starts_at, ends_at, price, cover_url } = row
-  return { id, tour_id, title, destination, operator_name, meeting_point, starts_at, ends_at, price: Number(price), cover_url: cover_url ?? null }
+  return { id, tour_id, title, destination, operator_name, meeting_point, starts_at, ends_at, price: Number(price), cover_url: cover_url ?? null, ...(row.pricing?{pricing:row.pricing}:{}), ...(row.payment?{payment:row.payment}:{}) }
 }
 
 /** "2 ngày 1 đêm", "4 giờ" — how long a departure lasts, as a tour page says it. */

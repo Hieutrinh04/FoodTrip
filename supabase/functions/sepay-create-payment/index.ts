@@ -50,7 +50,7 @@ Deno.serve(async (req) => {
   if (body.reservationId) {
     const { data: r, error: tourError } = await admin
       .from('tour_reservations')
-      .select('id, user_id, status, seats, total_price, payment_status, payment_method, payment_code, paid_at, tour_snapshot, departure_id, tour_departures(starts_at, tours(title, operator_id))')
+      .select('id, user_id, status, seats, total_price, payment_status, payment_method, payment_code, paid_at, refund_status, tour_snapshot, departure_id, tour_departures(starts_at, tours(title, operator_id))')
       .eq('id', String(body.reservationId))
       .maybeSingle()
     if (tourError || !r) return jsonResponse({ error: 'reservation-not-found' }, { status: 404 })
@@ -63,8 +63,11 @@ Deno.serve(async (req) => {
       seats: r.seats,
       paidAt: r.paid_at,
     }
+    if(r.refund_status==='pending')return jsonResponse({status:'refund-pending',tour})
+    if(r.status==='cancelled' && r.payment_status!=='refunded')return jsonResponse({status:'cancelled',tour})
     if (r.payment_status !== 'unpaid') return jsonResponse({ status: r.payment_status, tour })
     if (r.status !== 'confirmed') return jsonResponse({ status: 'not-confirmed', tour })
+    if(!dep?.starts_at || Date.parse(dep.starts_at)<=Date.now())return jsonResponse({status:'departure-started',tour})
     // The traveller chose to pay the operator directly, or the operator does
     // not take payment through FoodTrip (20261207090000_pay_at_venue.sql).
     if (r.payment_method === 'direct') return jsonResponse({ status: 'operator-collects', tour })
@@ -73,9 +76,14 @@ Deno.serve(async (req) => {
     if (!options?.online) return jsonResponse({ status: 'operator-collects', tour })
     // The simulator only knows room bookings; a tour is never shown a fake QR.
     if (mock) return jsonResponse({ status: 'mock-unsupported', tour })
-    const amount = Number(r.total_price)
+    const {data:receipts,error:receiptError}=await admin.from('payment_transactions').select('amount')
+      .eq('reservation_id',r.id).eq('provider','sepay').eq('outcome','underpaid')
+    if(receiptError)return jsonResponse({error:'payment-balance-unavailable'},{status:503})
+    const receivedAmount=(receipts??[]).reduce((sum,receipt)=>sum+Number(receipt.amount),0)
+    const amount = Math.max(0,Number(r.total_price)-receivedAmount)
+    if(amount===0)return jsonResponse({status:'payment-review',tour})
     return jsonResponse({
-      status: 'ok',
+      status: 'ok', receivedAmount, totalAmount:Number(r.total_price),
       amount,
       content: r.payment_code,
       bank: config!.bank,

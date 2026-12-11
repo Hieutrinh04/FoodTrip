@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useRef,useState } from 'react'
 import { useToast } from '../ui/Toast.jsx'
 import { Link } from 'react-router-dom'
 import { CheckCircle, Compass, QrCode, Storefront, Warning } from '@phosphor-icons/react'
-import { tourRpc, tourError, tourMoney, vnTime, tourPayOptions, tourPayMethodFor, chooseTourPayment } from '../../lib/tours.js'
+import { tourRpc, tourError, tourMoney, vnTime, tourPayOptions, tourPayMethodFor } from '../../lib/tours.js'
 import { childAgeLabel, partyPrice, pricingOf } from '../../lib/tourPricing.js'
 import { profileOf } from '../../lib/profile.js'
 
@@ -57,6 +57,7 @@ export default function TourReservePanel({ tours, people, user, onLogin, lang, t
   const [keys, setKeys] = useState(() => Object.fromEntries(tours.map((tour) => [tour.id, crypto.randomUUID()])))
   const [results, setResults] = useState({}) // id → 'done' | error text
   const [busy, setBusy] = useState(false)
+  const lock=useRef(false)
   const [payPick, setPayPick] = useState('online') // online | direct
 
   const party = (tour) => ({ adults: form.adults, children: form.children, infants: form.infants, lodging: lodging[tour.id], singleRooms: pricingOf(tour).lodgingOptions.length ? form.singles : 0 })
@@ -78,27 +79,33 @@ export default function TourReservePanel({ tours, people, user, onLogin, lang, t
 
   async function submit(event) {
     event.preventDefault()
+    if(lock.current)return
+    lock.current=true
     setBusy(true)
     for (const tour of pending) {
+      const requestKey=keys[tour.id]??crypto.randomUUID()
+      if(!keys[tour.id])setKeys(old=>({...old,[tour.id]:requestKey}))
       try {
         const q = quote(tour)
         if (q.error) throw Object.assign(new Error(q.error), { code: q.error })
         const p = party(tour)
-        const id = await tourRpc('tour_reserve_party', {
+        await tourRpc('tour_reserve_party_with_payment', {
+          p_method:tourPayMethodFor(tour,payChoice),
           p_departure: tour.id, p_adults: q.adults, p_children: q.children, p_infants: q.infants, p_lodging: p.lodging,
           p_single_rooms: q.singleRooms, p_name: form.name.trim(), p_phone: form.phone.trim(),
-          p_key: keys[tour.id] ?? crypto.randomUUID(), p_expected_price: q.total,
+          p_key: requestKey, p_expected_price: q.total,
         })
-        // How to pay is recorded right after; if that fails the reservation
-        // follows the operator, and the traveller can still pick in My bookings.
-        const method = tourPayMethodFor(tour, payChoice)
-        if (method && id) await chooseTourPayment(id, method).catch(() => {})
         setResults((old) => ({ ...old, [tour.id]: 'done' }))
         toast.success({ vi: 'Đã gửi yêu cầu đặt tour.', en: 'Tour reservation sent.' })
       } catch (e) {
+        if(!/^[0-9A-Z]{5}$/.test(e?.code??''))try {
+          const saved=await tourRpc('tour_request_for_key',{p_key:requestKey})
+          if(saved){setResults(old=>({...old,[tour.id]:'done'}));continue}
+        } catch { /* Keep the same key for a retry. */ }
         setResults((old) => ({ ...old, [tour.id]: tourError(e, lang) }))
       }
     }
+    lock.current=false
     setBusy(false)
   }
 
@@ -119,7 +126,7 @@ export default function TourReservePanel({ tours, people, user, onLogin, lang, t
             <div className="text-ink-faint">{tour.operator_name} · {tourMoney(tour.price)}{lang === 'vi' ? '/người lớn' : '/adult'}</div>
             {pricingOf(tour).lodgingOptions.length > 0 && results[tour.id] !== 'done' && (
               <label className="mt-2 block text-sm">{c.lodging}
-                <select value={lodging[tour.id] ?? 0} onChange={(e) => { setLodging((old) => ({ ...old, [tour.id]: Number(e.target.value) })); setKeys((old) => ({ ...old, [tour.id]: crypto.randomUUID() })) }} className="mt-1 block w-full rounded-lg border border-line-strong bg-paper px-3 py-2">
+                <select disabled={busy} value={lodging[tour.id] ?? 0} onChange={(e) => { setLodging((old) => ({ ...old, [tour.id]: Number(e.target.value) })); setKeys((old) => ({ ...old, [tour.id]: crypto.randomUUID() })) }} className="mt-1 block w-full rounded-lg border border-line-strong bg-paper px-3 py-2">
                   {pricingOf(tour).lodgingOptions.map((o, i) => <option key={o.name} value={i}>{o.name}{Number(o.extra) ? ` (+${tourMoney(o.extra)}/${lang === 'vi' ? 'người' : 'person'})` : ''}</option>)}
                 </select>
               </label>
@@ -143,7 +150,7 @@ export default function TourReservePanel({ tours, people, user, onLogin, lang, t
       ) : pending.length === 0 ? (
         <Link to="/bookings#tours" className="mt-4 inline-block font-utility text-sm font-semibold text-chili hover:underline">{c.view} →</Link>
       ) : (
-        <form onSubmit={submit} className="mt-4 grid gap-3 sm:grid-cols-2">
+        <form onSubmit={submit} className="mt-4 grid gap-3 sm:grid-cols-2"><fieldset disabled={busy} className="contents">
           <label className="text-sm">{c.name}
             <input required minLength={2} maxLength={150} value={form.name} onChange={(e) => update('name', e.target.value)} className="mt-1 block w-full rounded-lg border border-line-strong bg-paper px-3 py-2" />
           </label>
@@ -176,7 +183,7 @@ export default function TourReservePanel({ tours, people, user, onLogin, lang, t
               <div className="grid gap-2 sm:grid-cols-2">
                 {payMethods.map((m) => (
                   <label key={m} className={`flex cursor-pointer items-start gap-2.5 rounded-lg border-[1.5px] px-3 py-2.5 ${payChoice === m ? 'border-chili bg-chili/5' : 'border-line-strong'}`}>
-                    <input type="radio" name="tour-pay" value={m} checked={payChoice === m} onChange={() => setPayPick(m)} className="mt-1 accent-chili" />
+                    <input type="radio" name="tour-pay" value={m} checked={payChoice === m} onChange={()=>{setPayPick(m);setKeys(Object.fromEntries(tours.map(tour=>[tour.id,crypto.randomUUID()])))}} className="mt-1 accent-chili" />
                     <span className="min-w-0 text-sm"><span className="flex items-center gap-1.5 font-semibold">{m === 'online' ? <QrCode size={14} /> : <Storefront size={14} />}{c.pay[m][0]}</span><span className="block text-xs text-ink-muted">{c.pay[m][1]}</span></span>
                   </label>
                 ))}
@@ -188,7 +195,7 @@ export default function TourReservePanel({ tours, people, user, onLogin, lang, t
             <button disabled={busy || Boolean(problem)} className="rounded-full bg-chili px-5 py-2.5 font-utility text-sm font-semibold text-chili-ink disabled:opacity-60">{busy ? c.sending : c.submit}</button>
             {!problem && <span className="text-sm font-semibold tabular">{c.total(tourMoney(quotes.reduce((sum, q) => sum + q.total, 0)))}</span>}
           </div>
-        </form>
+        </fieldset></form>
       )}
     </section>
   )

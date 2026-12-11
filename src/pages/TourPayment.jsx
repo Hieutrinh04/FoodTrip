@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useBusResource } from '../hooks/useBusResource.js'
+import { useCallback, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, CheckCircle, Compass, Lock, QrCode, SpinnerGap, Warning } from '@phosphor-icons/react'
-import { getTourPayment, getTourPaymentStatus } from '../lib/sepay.js'
+import { getTourPayment } from '../lib/sepay.js'
 import { tourDate } from '../lib/tours.js'
 import CopyRow from '../components/booking/CopyRow.jsx'
 import EmptyState from '../components/ui/EmptyState.jsx'
@@ -22,6 +23,7 @@ const C = {
     waiting: 'Đang chờ tiền về tài khoản…', waitingHint: 'Trang tự cập nhật khi nhận được tiền, thường trong vòng 1 phút. Bạn có thể đóng trang và quay lại sau.',
     paidTitle: 'Đã nhận thanh toán tour!', paidBody: 'Đơn vị tour đã được báo. Hẹn gặp bạn ở điểm hẹn.',
     refundedTitle: 'Tiền tour đã được hoàn',
+    cancelled: 'Đơn tour đã huỷ', refundPending: 'Đang chờ hoàn tiền tour', departed: 'Chuyến đã khởi hành — liên hệ nhà tour để đối chiếu',
     notConfirmed: 'Đơn vị tour chưa xác nhận chỗ', notConfirmedBody: 'Bạn thanh toán sau khi đơn vị tour xác nhận, nên không phải chờ hoàn tiền nếu chuyến bị từ chối.',
     operatorCollects: 'Thanh toán trực tiếp cho đơn vị tour', operatorCollectsBody: 'Đơn này không thanh toán qua FoodTrip — bạn chọn trả trực tiếp, hoặc đơn vị chưa nhận thanh toán online. Hãy trả theo hướng dẫn của đơn vị tour.',
     mockTitle: 'Thanh toán tour chưa bật ở chế độ thử', mockBody: 'Hệ thống đang chạy chế độ thử SePay, chế độ này chỉ mô phỏng thanh toán phòng.',
@@ -41,6 +43,7 @@ const C = {
     waiting: 'Waiting for the transfer to arrive…', waitingHint: 'This page updates itself when the money arrives, usually within a minute. You can close it and come back.',
     paidTitle: 'Tour payment received!', paidBody: 'The operator has been told. See you at the meeting point.',
     refundedTitle: 'Your tour payment was refunded',
+    cancelled: 'Tour reservation cancelled', refundPending: 'Tour refund pending', departed: 'Departure started — contact the operator',
     notConfirmed: 'The operator has not confirmed your seats yet', notConfirmedBody: 'You pay once the operator confirms, so a declined request never needs a refund.',
     operatorCollects: 'Pay the operator directly', operatorCollectsBody: 'This reservation is not paid through FoodTrip — you chose to pay the operator, or it does not take online payment yet. Pay as the operator explains.',
     mockTitle: 'Tour payment is off in test mode', mockBody: 'The server runs the SePay simulator, which only covers room bookings.',
@@ -68,41 +71,14 @@ function TourPaymentForAccount({ reservationId }) {
   const { lang } = useLanguage()
   const c = C[lang]
   const { user, loading: authLoading } = useAuth()
-  const [state, setState] = useState({ status: 'loading' })
-  const [lastChecked, setLastChecked] = useState(null)
-  const [authOpen, setAuthOpen] = useState(false)
-
-  const load = useCallback(async () => {
-    setState({ status: 'loading' })
-    try {
-      const data = await getTourPayment(reservationId)
-      setState(data.status === 'ok' ? { status: 'waiting', payment: data, tour: data.tour } : { status: data.status, tour: data.tour })
-    } catch (error) {
-      setState({ status: error.message })
-    }
-  }, [reservationId])
-
-  useEffect(() => {
-    if (authLoading) return
-    if (!user) { setState({ status: 'auth-required' }); return }
-    load()
-  }, [authLoading, user, load])
-
-  useEffect(() => {
-    if (state.status !== 'waiting') return undefined
-    let stopped = false
-    const check = async () => {
-      if (stopped || document.visibilityState === 'hidden') return
-      try {
-        const row = await getTourPaymentStatus(reservationId)
-        setLastChecked(new Date())
-        if (!stopped && row && row.payment_status !== 'unpaid') setState((s) => ({ status: row.payment_status, tour: s.tour }))
-      } catch { /* retried on the next tick */ }
-    }
-    const timer = setInterval(check, POLL_MS)
-    document.addEventListener('visibilitychange', check)
-    return () => { stopped = true; clearInterval(timer); document.removeEventListener('visibilitychange', check) }
-  }, [state.status, reservationId])
+  const [authOpen,setAuthOpen]=useState(false)
+  const loader=useCallback(async()=>{
+    if(!user)return {status:'auth-required'}
+    return {...await getTourPayment(reservationId),checkedAt:Date.now()}
+  },[reservationId,user])
+  const {data,error,refresh:load}=useBusResource(loader,user?POLL_MS:0)
+  const lastChecked=data?.checkedAt?new Date(data.checkedAt):null
+  const state=error ? {status:error.message} : !data ? {status:'loading'} : data.status==='ok' ? {status:'waiting',payment:data,tour:data.tour} : data
 
   const viewBookings = <Link to="/bookings#tours" className="inline-flex items-center gap-2 rounded-full bg-chili px-6 py-[13px] font-utility text-md font-semibold text-chili-ink shadow-soft">{c.viewBookings}</Link>
 
@@ -112,6 +88,9 @@ function TourPaymentForAccount({ reservationId }) {
     body = <EmptyState icon={Lock} title={c.loginTitle} action={<button type="button" onClick={() => setAuthOpen(true)} className="rounded-full bg-chili px-6 py-[13px] font-utility text-md font-semibold text-chili-ink">{c.loginCta}</button>} />
   } else if (state.status === 'paid') body = <EmptyState icon={CheckCircle} title={c.paidTitle} body={c.paidBody} action={viewBookings} />
   else if (state.status === 'refunded') body = <EmptyState icon={CheckCircle} title={c.refundedTitle} action={viewBookings} />
+  else if (state.status === 'cancelled') body=<EmptyState icon={Compass} title={c.cancelled} action={viewBookings} />
+  else if (state.status === 'refund-pending') body=<EmptyState icon={Compass} title={c.refundPending} action={viewBookings} />
+  else if (state.status === 'departure-started') body=<EmptyState icon={Compass} title={c.departed} action={viewBookings} />
   else if (state.status === 'not-confirmed') body = <EmptyState icon={Compass} title={c.notConfirmed} body={c.notConfirmedBody} action={viewBookings} />
   else if (state.status === 'operator-collects') body = <EmptyState icon={Compass} title={c.operatorCollects} body={c.operatorCollectsBody} action={viewBookings} />
   else if (state.status === 'mock-unsupported') body = <EmptyState icon={Warning} title={c.mockTitle} body={c.mockBody} action={viewBookings} />
@@ -138,7 +117,7 @@ function TourPaymentForAccount({ reservationId }) {
             <SpinnerGap size={20} className="mt-0.5 shrink-0 animate-spin text-lantern" />
             <div>
               <div className="font-semibold">{c.waiting}</div>
-              <p className="text-sm text-ink-muted">{c.waitingHint}{lastChecked && <span className="text-ink-faint"> · {c.lastChecked(lastChecked.toLocaleTimeString(lang === 'vi' ? 'vi-VN' : 'en-GB'))}</span>}</p>
+              <p className="text-sm text-ink-muted">{payment.receivedAmount>0 && <span className="mb-1 block font-semibold">{lang==='vi'?`Đã nhận ${formatVnd(payment.receivedAmount)}. Còn cần thanh toán ${formatVnd(payment.amount)}.`:`Received ${formatVnd(payment.receivedAmount)}. Remaining ${formatVnd(payment.amount)}.`}</span>}{c.waitingHint}{lastChecked && <span className="text-ink-faint"> · {c.lastChecked(lastChecked.toLocaleTimeString(lang === 'vi' ? 'vi-VN' : 'en-GB'))}</span>}</p>
             </div>
           </div>
           <div className="rounded-2xl border border-line bg-surface px-5 py-2">

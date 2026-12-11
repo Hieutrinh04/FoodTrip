@@ -135,7 +135,7 @@ export default function TourPicker({ city, cityId, startDate, duration, people, 
             chosenId={chosenFor(detail.tour.id)?.id ?? null}
             onChoose={(departure) => {
               if (!departure) unchoose(detail.tour.id)
-              else choose({ ...departure, tour_id: detail.tour.id, title: detail.tour.title, destination: detail.tour.destination, operator_name: detail.tour.operator_name, meeting_point: detail.tour.meeting_point, cover_url: detail.tour.cover_url })
+              else choose({ ...departure, tour_id: detail.tour.id, title: detail.tour.title, destination: detail.tour.destination, operator_name: detail.tour.operator_name, meeting_point: detail.tour.meeting_point, cover_url: detail.tour.cover_url,pricing:detail.tour.pricing,payment:detail.tour.payment })
             }}
             onBack={closeDetail}
             pageLink

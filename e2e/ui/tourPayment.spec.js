@@ -15,7 +15,7 @@ test('trả tiền tour đã xác nhận: nút thanh toán, mã QR, tự chuyể
   let paid = false
   await page.route('**/rpc/tour_my_reservations', (route) => json(route, [reservation()]))
   await page.route('**/functions/v1/sepay-create-payment', (route) => json(route, {
-    status: 'ok', amount: 1000000, content: 'FT0123456789', bank: 'BIDV', accountNumber: '962471C8L9', accountName: 'FOODTRIP',
+    status: paid ? 'paid' : 'ok', amount: 1000000, content: 'FT0123456789', bank: 'BIDV', accountNumber: '962471C8L9', accountName: 'FOODTRIP',
     qrUrl: 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E',
     tour: { id: reservation().id, title: 'Food tour phố cổ', startsAt: inDays(5), seats: 2 },
   }))

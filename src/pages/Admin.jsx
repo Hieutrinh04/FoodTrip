@@ -1,5 +1,6 @@
+import { useBusResource } from '../hooks/useBusResource.js'
 import TourAutoSchedule from '../components/tours/TourAutoSchedule.jsx'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ArrowSquareOut, ArrowsClockwise, Bed, ChartBar, ChatCircleText, DownloadSimple, EnvelopeSimple,
@@ -204,6 +205,8 @@ function ListState({ list, t, empty, children }) {
 
 /** Server errors from the admin functions, in words an admin can act on. */
 const ERROR_TEXT = {
+  'refund-changed': ['Khoản hoàn hoặc tài khoản nhận vừa thay đổi. Hãy xem lại thông tin mới trước khi xác nhận.', 'The refund or account changed. Review the updated details before confirming.'],
+  'refund-account-required': ['Chưa có tài khoản nhận hoàn tiền hợp lệ.', 'A valid refund account is required.'],
   'note-required': ['Hãy ghi chú (ít nhất 3 ký tự) — ví dụ khách trả bằng cách nào.', 'Add a note (3+ characters) — how the money was paid, say.'],
   'amount-too-small': ['Số tiền giao dịch nhỏ hơn tổng tiền của đơn.', 'The transfer is less than the booking total.'],
   'booking-not-found': ['Không tìm thấy đơn với mã thanh toán này.', 'No booking has that payment code.'],
@@ -477,6 +480,7 @@ function BookingsTab({ t, lang }) {
 }
 
 const PAYMENT_OUTCOME = {
+  'refunded-partial': { vi:'Đã hoàn khoản chuyển thiếu',en:'Partial transfer refunded',style:'bg-herb/15 text-herb' },
   'paid-partial': { vi:'Đã cộng vào đơn',en:'Credited to booking',style:'bg-herb text-herb-ink' },
   'mock-booking': { vi:'Đơn thử — không khớp tiền thật',en:'Test order — real funds not matched',style:'bg-lantern/20 text-ink-muted' },
   paid: { vi: 'Đã khớp đơn', en: 'Paid a booking', style: 'bg-herb text-herb-ink' },
@@ -1288,16 +1292,23 @@ function AdminTours({ t }) {
  */
 function RefundsPanel({ t }) {
   const loadRefunds = useCallback(() => admin.listRefunds(), [])
-  const refunds = usePagedList(loadRefunds)
+  const {data,error:readError,refresh}=useBusResource(loadRefunds,10000)
+  const refunds={rows:data?.rows??[],count:data?.count??0,status:data?'ready':readError?'error':'loading',reload:refresh}
   const action = useAction(refunds, t)
   const [dialog, ask] = useInputDialog(t)
+  const confirming=useRef(false)
   async function complete(b) {
+    if(confirming.current)return
+    confirming.current=true
+    try {
     const reference = await ask({ title: t(`Đã hoàn ${formatVnd(b.refund_amount)} cho ${b.guest_name}`, `Refunded ${formatVnd(b.refund_amount)} to ${b.guest_name}`), body: t('Nhập mã giao dịch chuyển khoản hoàn tiền.', 'Enter the refund transfer reference.'), label: t('Mã giao dịch', 'Reference'), placeholder: 'VCB HT…', confirmLabel: t('Xác nhận đã hoàn', 'Confirm refund'), minLength: 3 })
-    if (reference != null) action.run(b.id, null, () => admin.completeRefund(b.id, reference, b.kind))
+    if(reference!=null)await action.run(b.id,null,async()=>{try{await admin.completeRefund(b.id,reference,b.kind,b.refund_token)}catch(e){refresh();throw e}})
+    }finally{confirming.current=false}
   }
   return (
     <Panel title={t('Cần hoàn tiền cho khách', 'Refunds owed to guests')} count={refunds.count}>
       <ActionError error={action.error} />
+      {readError && data && <p role="alert" className="mb-3 text-chili">{t('Chưa cập nhật được danh sách hoàn tiền.','Could not refresh refunds.')} <button onClick={refresh} className="underline">{t('Thử lại','Retry')}</button></p>}
       <ListState list={refunds} t={t} empty={t('Không có khoản hoàn tiền nào đang chờ.', 'No refunds waiting.')}>
         <ul className="divide-y divide-line">
           {refunds.rows.map((b) => (
@@ -1308,8 +1319,8 @@ function RefundsPanel({ t }) {
                 <div className={`text-2xs ${b.refund_account ? 'text-ink-muted' : 'text-chili'}`}>{b.refund_account ? `${b.refund_bank} · ${b.refund_account} · ${b.refund_holder}` : t(`Khách chưa nhập tài khoản — liên hệ ${b.guest_phone ?? b.guest_email ?? 'khách'}`, `No account yet — contact ${b.guest_phone ?? b.guest_email ?? 'the guest'}`)}</div>
               </div>
               <div className="flex shrink-0 items-center gap-3">
-                <span className="text-right"><span className="block font-utility text-md font-bold">{formatVnd(b.refund_amount)}</span><span className="block text-2xs text-ink-faint">{t(`/ ${formatVnd(b.total_price)} đã trả`, `of ${formatVnd(b.total_price)} paid`)}</span></span>
-                <button type="button" disabled={action.busyId === b.id || !b.refund_account} onClick={() => complete(b)} className={BUTTON}><Check size={13} />{t('Đã hoàn', 'Refunded')}</button>
+                <span className="text-right"><span className="block font-utility text-md font-bold">{formatVnd(b.refund_amount)}</span><span className="block text-2xs text-ink-faint">{b.kind==='tour'?t(`Tổng đơn ${formatVnd(b.total_price)}`,`Order total ${formatVnd(b.total_price)}`):t(`/ ${formatVnd(b.total_price)} đã trả`, `of ${formatVnd(b.total_price)} paid`)}</span></span>
+                <button type="button" disabled={Boolean(readError) || action.busyId === b.id || !b.refund_account} onClick={() => complete(b)} className={BUTTON}><Check size={13} />{t('Đã hoàn', 'Refunded')}</button>
               </div>
             </li>
           ))}

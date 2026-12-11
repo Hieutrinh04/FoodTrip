@@ -25,7 +25,7 @@ test('tour operator reviews, pauses and saves the automatic schedule on mobile a
   await page.getByRole('button',{name:'Lưu quy tắc & bổ sung lịch',exact:true}).click()
   await expect.poll(()=>calls.filter(c=>c.name==='tour_save_schedule').length).toBe(1)
   expect(calls.find(c=>c.name==='tour_save_schedule').body).toMatchObject({p_tour:id,p_enabled:false,p_time:'08:30',p_price:500000,p_capacity:12,p_window:60,p_notice:24,p_minutes:240})
-  await page.getByText('Tự động bổ sung lịch khởi hành',{exact:true}).click()
+
   await expect(page.getByLabel('Bật tự động bổ sung lịch',{exact:true})).not.toBeChecked()
   expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false)
   mock.assertNoErrors()

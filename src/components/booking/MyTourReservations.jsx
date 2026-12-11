@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useBusResource } from '../../hooks/useBusResource.js'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { ArrowSquareOut, CalendarBlank, Compass, MapPin, QrCode, Storefront, X } from '@phosphor-icons/react'
 import { tourRpc, tourError, tourMoney, tourDate, tourStatusLabel, tourCanPay, tourCancelMode, tourPaymentLabel, cancelPaidTour, setTourRefundAccount, chooseTourPayment } from '../../lib/tours.js'
@@ -52,6 +53,7 @@ const C = {
 function RefundAccountForm({ c, submitLabel, hint, onSubmit, onError }) {
   const [acc, setAcc] = useState({ bank: '', account: '', holder: '' })
   const [busy, setBusy] = useState(false)
+  const submitting=useRef(false)
   const field = (key, label, extra = {}) => (
     <label className="block text-2xs text-ink-muted">{label}
       <input value={acc[key]} onChange={(e) => setAcc((a) => ({ ...a, [key]: e.target.value }))} required className="mt-0.5 w-full rounded-lg border border-line bg-paper px-2 py-1.5 text-sm text-ink" {...extra} />
@@ -59,9 +61,10 @@ function RefundAccountForm({ c, submitLabel, hint, onSubmit, onError }) {
   )
   async function submit(e) {
     e.preventDefault()
-    if (busy) return
+    if(submitting.current)return
+    submitting.current=true
     setBusy(true)
-    try { await onSubmit(acc) } catch (err) { onError(err) } finally { setBusy(false) }
+    try { await onSubmit(acc) } catch (err) { onError(err) } finally {submitting.current=false;setBusy(false)}
   }
   return (
     <form onSubmit={submit} className="space-y-1.5 rounded-lg border border-line bg-paper-2 p-3">
@@ -78,49 +81,51 @@ function RefundAccountForm({ c, submitLabel, hint, onSubmit, onError }) {
 /** The signed-in traveller's tour requests, inside "My bookings". */
 export default function MyTourReservations({ lang, reviews = new Map(), onReviewed }) {
   const c = C[lang]
-  const [rows, setRows] = useState(null)
-  const [error, setError] = useState('')
-  const [busyId, setBusyId] = useState(null)
-  const [tick, setTick] = useState(0)
-  const [cancelling, setCancelling] = useState(null)
-  const { hash } = useLocation()
-
-  useEffect(() => {
-    let active = true
-    setError('')
-    tourRpc('tour_my_reservations')
-      .then((data) => { if (active) { setRows(data ?? []); setError('') } })
-      .catch((e) => { if (active) { setRows([]); setError(tourError(e, lang)) } })
-    return () => { active = false }
-  }, [tick, lang])
+  const loader=useCallback(()=>tourRpc('tour_my_reservations'),[])
+  const {data:rows,error:readError,refresh}=useBusResource(loader,10000)
+  const [error,setError]=useState('')
+  const [busyId,setBusyId]=useState(null)
+  const mutation=useRef(false)
+  const [cancelling,setCancelling]=useState(null)
+  const {hash}=useLocation()
+  const setTick=refresh
+  const jumped=useRef(false)
+  useEffect(()=>{jumped.current=false},[hash])
 
   // Arriving from the planner at /bookings#tours: the section only exists once
   // the list has loaded, so the browser cannot jump to it by itself.
   useEffect(() => {
-    if (rows && hash === '#tours') document.getElementById('tours')?.scrollIntoView({ behavior: 'smooth' })
+    if(rows && hash==='#tours' && !jumped.current){jumped.current=true;document.getElementById('tours')?.scrollIntoView({behavior:'smooth'})}
   }, [rows, hash])
 
   async function cancel(id) {
-    if (!window.confirm(c.confirmCancel)) return
+    if(mutation.current || !window.confirm(c.confirmCancel))return
+    mutation.current=true
+    setError('')
     setBusyId(id)
     try {
       await tourRpc('tour_set_reservation', { p_booking: id, p_status: 'cancelled', p_note: c.cancelNote })
       setTick((n) => n + 1)
     } catch (e) {
-      setError(tourError(e, lang))
+      setError(tourError(e, lang));refresh()
     } finally {
+      mutation.current=false
       setBusyId(null)
     }
   }
 
   async function switchPayment(r, method) {
+    if(mutation.current)return
+    mutation.current=true
+    setError('')
     setBusyId(r.id)
     try {
       await chooseTourPayment(r.id, method)
       setTick((n) => n + 1)
     } catch (e) {
-      setError(tourError(e, lang))
+      setError(tourError(e, lang));refresh()
     } finally {
+      mutation.current=false
       setBusyId(null)
     }
   }
@@ -129,9 +134,9 @@ export default function MyTourReservations({ lang, reviews = new Map(), onReview
     <section id="tours" className="mt-14 scroll-mt-24">
       <h2 className="flex items-center gap-2 text-2xl font-bold"><Compass size={22} className="text-herb" />{c.title}</h2>
       <p className="mt-1 mb-5 text-sm text-ink-muted">{c.hint}</p>
-      {!rows && !error && <p role="status">{c.loading}</p>}
-      {error && <div role="alert" className="mb-4 text-sm text-chili"><p>{error}</p><button className="mt-2 underline" onClick={() => setTick((n) => n + 1)}>{c.retry}</button></div>}
-      {rows && rows.length === 0 && !error && (
+      {!rows && !error && !readError && <p role="status">{c.loading}</p>}
+      {(error || readError) && <div role="alert" className="mb-4 text-sm text-chili"><p>{error || tourError(readError,lang)}</p><button className="mt-2 underline" onClick={()=>{setError('');refresh()}}>{c.retry}</button></div>}
+      {rows && rows.length === 0 && !error && !readError && (
         <p className="text-md text-ink-muted">
           {c.empty} <Link to="/plan" className="font-semibold text-chili hover:underline">{c.plan} →</Link>
         </p>
@@ -165,8 +170,9 @@ export default function MyTourReservations({ lang, reviews = new Map(), onReview
               )}
               {r.refund_status === 'pending' && !r.refund_account && (
                 <RefundAccountForm c={c} submitLabel={c.saveAccount} hint={c.needAccount}
-                  onSubmit={async (acc) => { await setTourRefundAccount(r.id, acc); setTick((n) => n + 1) }} onError={(e) => setError(tourError(e, lang))} />
+                  onSubmit={async (acc) => {setError(''); await setTourRefundAccount(r.id, acc); setTick((n) => n + 1) }} onError={(e) => {setError(tourError(e,lang));refresh()}} />
               )}
+              {r.refund_amount>0 && ['pending','completed'].includes(r.refund_status) && <p className="text-sm font-semibold">{lang==='vi'?'Tiền hoàn':'Refund amount'}: {tourMoney(r.refund_amount)}</p>}
               {r.note && <p className="text-sm text-ink-muted">{r.note}</p>}
               {r.tour_snapshot && Object.keys(r.tour_snapshot).length > 0 && (
                 <details className="rounded-lg bg-paper-2 px-3 py-2 text-sm text-ink-muted">
@@ -187,8 +193,8 @@ export default function MyTourReservations({ lang, reviews = new Map(), onReview
               {tourCancelMode(r) === 'too-late' && <p className="mt-auto text-2xs text-ink-muted">{c.tooLate}</p>}
               {tourCancelMode(r) === 'refund' && (cancelling === r.id
                 ? <RefundAccountForm c={c} submitLabel={c.sendRefund}
-                    onSubmit={async (acc) => { if (!window.confirm(c.confirmPaidCancel)) return; await cancelPaidTour(r.id, acc, c.paidCancelNote); setCancelling(null); setTick((n) => n + 1) }}
-                    onError={(e) => setError(tourError(e, lang))} />
+                    onSubmit={async (acc) => {setError(''); if (!window.confirm(c.confirmPaidCancel)) return; await cancelPaidTour(r.id, acc, c.paidCancelNote); setCancelling(null); setTick((n) => n + 1) }}
+                    onError={(e) => {setError(tourError(e,lang));refresh()}} />
                 : <button type="button" onClick={() => setCancelling(r.id)} className="mt-auto inline-flex items-center gap-1.5 self-start rounded-full border-[1.5px] border-line-strong px-4 py-2 font-utility text-sm font-semibold transition-colors hover:border-chili hover:text-chili"><X size={13} /> {c.cancel}</button>)}
               {tourCancelMode(r) === 'free' && (
                 <button

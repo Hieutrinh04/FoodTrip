@@ -1,3 +1,4 @@
+import { useBusResource } from '../hooks/useBusResource.js'
 import TourAutoSchedule from '../components/tours/TourAutoSchedule.jsx'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -38,9 +39,6 @@ export default function TourPartner() {
 function TourPartnerAccount() {
   const { user, loading } = useAuth()
   const { t, lang } = useT()
-  const [data, setData] = useState(null)
-  const [tick, setTick] = useState(0)
-  const [error, setError] = useState('')
   const [auth, setAuth] = useState(false)
   const [params, setParams] = useSearchParams()
   const operatorId = params.get('operator')
@@ -49,15 +47,14 @@ function TourPartnerAccount() {
   const setOperatorId = (id) => setParams((p) => { const next = new URLSearchParams(p); next.set('operator', id); return next })
   // Bumped when the operator profile or terms change: every tour's checklist depends on them.
   const [profileTick, setProfileTick] = useState(0)
-  const reload = () => setTick((n) => n + 1)
-  useEffect(() => {
-    let active = true; setData(null); setError('')
-    if (!user) return () => { active = false }
-    Promise.all([tourRows('tour_operators'),tourRows('tour_members'),tourRows('tours'),tourRows('tour_departures'),tourRows('tour_reservations'),tourRpc('tour_guide_manifest')])
-      .then(([operators,members,tours,departures,bookings,manifest]) => { if (active) setData({ operators,members,tours,departures,bookings,manifest }) })
-      .catch((e) => { if (active) setError(tourError(e, lang)) })
-    return () => { active = false }
-  }, [user, tick, lang])
+  const load=useCallback(async()=>{
+    if(!user)return null
+    const [operators,members,tours,departures,bookings,manifest]=await Promise.all([tourRows('tour_operators'),tourRows('tour_members'),tourRows('tours'),tourRows('tour_departures'),tourRows('tour_reservations'),tourRpc('tour_guide_manifest')])
+    return {operators,members,tours,departures,bookings,manifest}
+  },[user])
+  const {data,error:readError,refresh:reload}=useBusResource(load,user?15000:0)
+  const error=readError?tourError(readError,lang):''
+
 
   const operators = data?.operators.filter((o) => o.status === 'approved' && data.members.some((m) => m.operator_id===o.id && m.user_id===user?.id && ['owner','manager'].includes(m.role))) ?? []
   const operator = guideView || applicationView ? null : selectedBusiness(operators, operatorId)
@@ -130,7 +127,7 @@ function TourPartnerAccount() {
       sections={sections}
     >
       {(section, open) => <div key={operator.id} className="tour-page !m-0 !max-w-none !p-0 space-y-5">
-        {error && <p role="alert" className="tour-error">{error}</p>}
+        {error && <div role="alert" className="rounded-xl border border-lantern/40 p-4">{error} <button type="button" onClick={reload} className="underline">{t('Thử lại','Retry')}</button></div>}
         {operator.suspended_at && <p role="alert" className="tour-error">{t('Đơn vị đang bị FoodTrip tạm khoá: các tour đã bị ẩn và không nhận yêu cầu mới. Các đơn đã có vẫn cần được phục vụ.', 'FoodTrip has suspended this operator: its tours are hidden and take no new requests. Existing bookings must still be served.')}{operator.suspension_note ? ` ${t('Lý do', 'Reason')}: ${operator.suspension_note}` : ''}</p>}
         {section === 'overview' && <TourOverview ctx={ctx} profileTick={profileTick} onProfileSaved={() => setProfileTick((n) => n + 1)} open={open} />}
         {section === 'tours' && <>
@@ -281,6 +278,7 @@ function ReservationBoard({ ctx }) {
           <div className="flex flex-wrap items-center gap-2"><span className="font-display text-md font-bold">{b.guest_name}</span><span className="rounded-full bg-paper-2 px-2 py-0.5 font-utility text-micro font-semibold">{tourStatusLabel(b.status, lang)}</span>{b.status !== 'requested' && <span className={`rounded-full px-2 py-0.5 font-utility text-micro font-semibold ${b.payment_status === 'paid' ? 'bg-herb/15 text-herb' : 'bg-paper-2 text-ink-muted'}`}>{tourPaymentLabel(b, lang)}</span>}{b.payment_method === 'direct' && b.payment_status !== 'paid' && b.status !== 'cancelled' && <span className="rounded-full bg-herb/15 px-2 py-0.5 font-utility text-micro font-semibold text-herb">{t('Khách trả trực tiếp', 'Pays you directly')}</span>}</div>
           <div className="text-ink-muted">{tour?.title} · {d ? tourDate(d.starts_at, lang) : ''}</div>
           <div>{partyLabel(b, t)} · {tourMoney(b.total_price)} · <a href={`tel:${b.phone}`} className="text-chili hover:underline">{b.phone}</a></div>
+          {b.refund_amount>0 && ['pending','completed'].includes(b.refund_status) && <p className="text-sm font-semibold">{t('Tiền hoàn','Refund amount')}: {tourMoney(b.refund_amount)}</p>}
           {b.note && <p className="text-2xs text-ink-faint">{t('Ghi chú', 'Note')}: {b.note}</p>}
         </div>
         {['requested','confirmed'].includes(b.status) && <ActionForm label={t('Cập nhật đơn', 'Update reservation')} onDone={reload} submit={(f) => tourRpc('tour_set_reservation',{ p_booking:b.id,p_status:f.status,p_note:f.note })} fields={[

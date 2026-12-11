@@ -28,6 +28,9 @@ export const tourMoney = (n) => Number(n).toLocaleString('vi-VN') + 'đ'
 export const tourDate = (s, lang = 'vi') => new Date(s).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-GB', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'short' })
 
 const TOUR_ERRORS = {
+  'payment-in-progress': ['Đơn đã nhận một phần tiền chuyển khoản. Hãy hoàn tất hoặc liên hệ hỗ trợ đối chiếu trước khi đổi cách trả tiền.', 'A partial bank transfer was received. Complete payment or contact support before changing payment method.'],
+  'request-key-conflict': ['Yêu cầu đã được lưu với thông tin khác. Kiểm tra Đặt chỗ của tôi trước khi gửi lại.', 'This request was saved with different details. Check My bookings before retrying.'],
+  'refund-changed': ['Khoản hoàn hoặc tài khoản nhận vừa thay đổi. Vui lòng kiểm tra lại.', 'The refund or receiving account changed. Please review it again.'],
   'invalid-schedule': ['Kiểm tra giờ chạy, ngày trong tuần, thời lượng, số chỗ, giá và khoảng duy trì lịch.', 'Check the time, weekdays, duration, capacity, fare and scheduling window.'],
   'payment-method-unavailable': ['Đơn vị tour không nhận cách thanh toán này. Hãy chọn cách còn lại.', 'The operator does not take that way of paying. Choose the other one.'],
   'payment-locked': ['Đơn đã thanh toán hoặc đã kết thúc nên không đổi được cách thanh toán.', 'Paid or closed — the way of paying can no longer change.'],
