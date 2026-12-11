@@ -242,3 +242,36 @@ test('signing out removes the private ticket immediately',async({page})=>{
   await expect(page.getByRole('heading',{name:'Đăng nhập để sử dụng chức năng này',exact:true})).toBeVisible()
   mock.assertNoErrors()
 })
+
+test('a stalled QR request times out and retry loads transfer details',async({page})=>{
+  const mock=await setup(page,{awaitingOnline:true})
+  let stalled=true, release=null
+  await page.route('**/functions/v1/sepay-create-payment',async route=>{
+    if(stalled) await new Promise(resolve=>{release=resolve})
+    await route.fulfill({json:{status:'ok',qrUrl:'/favicon.svg',amount:200000,content:'FT1234567890',bank:'TEST BANK',accountNumber:'0123456789',accountName:'TEST HOLDER'}})
+  })
+  await page.clock.install()
+  await page.goto('/bus/ticket/'+ticketId)
+  try {
+    await expect.poll(()=>!!release).toBe(true)
+    await page.clock.fastForward(16000)
+    await expect(page.getByRole('heading',{name:'Chưa tải được mã thanh toán.',exact:true})).toBeVisible()
+    stalled=false
+    await page.getByRole('button',{name:'Thử lại',exact:true}).click()
+    await expect(page.getByRole('img',{name:/VietQR/})).toBeVisible()
+    await expect(page.getByText('TEST BANK',{exact:true})).toBeVisible()
+  } finally {release?.()}
+  mock.assertNoErrors()
+})
+
+test('the payment QR disappears immediately when the hold deadline passes',async({page})=>{
+  const mock=await setup(page,{awaitingOnline:true})
+  await page.route('**/functions/v1/sepay-create-payment',route=>route.fulfill({json:{status:'ok',qrUrl:'/favicon.svg',amount:200000,content:'FT1234567890',bank:'TEST BANK',accountNumber:'0123456789'}}))
+  await page.clock.install()
+  await page.goto('/bus/ticket/'+ticketId)
+  await expect(page.getByRole('img',{name:/VietQR/})).toBeVisible()
+  await page.clock.fastForward(901000)
+  await expect(page.getByRole('img',{name:/VietQR/})).toHaveCount(0)
+  await expect(page.getByText('Hết 15 phút giữ ghế nên ghế đã mở bán lại.',{exact:true})).toBeVisible()
+  mock.assertNoErrors()
+})

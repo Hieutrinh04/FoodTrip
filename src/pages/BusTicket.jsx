@@ -97,7 +97,7 @@ function TicketForAccount({ ticketId }) {
           </dl>
         </div>
         <div className="border-t border-dashed border-line px-5 py-3 text-sm">
-          {ticket.payment_method === 'direct' && ticket.status === 'confirmed' && <p>{simulated ? (lang === 'vi' ? 'Vé giả lập đã xác nhận. Không cần thanh toán hoặc đến điểm đón.' : 'Simulated ticket confirmed. No payment or travel is required.') : c.payDirect(busMoney(ticket.total_price))}</p>}
+          {ticket.payment_method === 'direct' && ticket.payment_status === 'unpaid' && ticket.status === 'confirmed' && <p>{simulated ? (lang === 'vi' ? 'Vé giả lập đã xác nhận. Không cần thanh toán hoặc đến điểm đón.' : 'Simulated ticket confirmed. No payment or travel is required.') : c.payDirect(busMoney(ticket.total_price))}</p>}
           {ticket.payment_status === 'paid' && <p className="flex items-center gap-1.5 text-herb"><CheckCircle size={16} /> {simulated ? (lang === 'vi' ? 'Đã xác nhận thanh toán giả lập · Không thu tiền thật' : 'Simulated payment confirmed · No real charge') : ticket.payment_method === 'direct' ? (lang === 'vi' ? 'Đã thanh toán trực tiếp cho nhà xe' : 'Paid directly to the operator') : c.paid}</p>}
           {ticket.payment_status === 'refund_pending' && <p>{c.refundPending(busMoney(ticket.refund_amount))}</p>}
           {ticket.payment_status === 'refunded' && <p>{simulated ? (lang === 'vi' ? `Đã hoàn ${busMoney(ticket.refund_amount)} giả lập. Không có giao dịch ngân hàng.` : `Simulated refund: ${busMoney(ticket.refund_amount)}. No bank transaction.`) : c.refunded(busMoney(ticket.refund_amount))}</p>}
@@ -143,18 +143,19 @@ function SimulatedPayment({ ticket, c, lang, onConfirmed, onExpired }) {
 }
 
 function HoldPayment({ ticket, c, onExpired }) {
-  const [payment, setPayment] = useState({ status: 'loading' })
+  const fetchPayment = useCallback(() => getBusPayment(ticket.id), [ticket.id])
+  const { data: payment, error, refresh: load } = useBusResource(fetchPayment)
   const [now, setNow] = useState(Date.now())
-  const load = useCallback(() => {
-    setPayment({ status: 'loading' })
-    getBusPayment(ticket.id).then(setPayment).catch((e) => setPayment({ status: e.message }))
-  }, [ticket.id])
-  useEffect(() => { load() }, [load])
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t) }, [])
   const left = Math.max(0, Math.floor((Date.parse(ticket.hold_until) - now) / 1000))
   useEffect(() => { if (left === 0) onExpired() }, [left, onExpired])
+  useEffect(() => {
+    if (payment && !['ok', 'no-key', 'mock-unsupported'].includes(payment.status)) onExpired()
+  }, [payment, onExpired])
 
-  if (payment.status === 'loading') return <div className="mt-6"><Spinner label="…" /></div>
+  if (left === 0) return <p role="status" className="mt-6 rounded-xl border border-line p-4">{c.expired}</p>
+  if (!payment && !error) return <div className="mt-6"><Spinner label="…" /></div>
+  if (error) return <div className="mt-6"><EmptyState icon={Warning} title={c.qrError} action={<button type="button" onClick={load} className="rounded-full border border-line px-5 py-2.5 font-utility text-sm font-semibold">{c.retry}</button>} /></div>
   if (payment.status === 'no-key') return <div className="mt-6"><EmptyState icon={Warning} title={c.noKey} /></div>
   if (payment.status !== 'ok') return <div className="mt-6"><EmptyState icon={Warning} title={c.qrError} action={<button type="button" onClick={load} className="rounded-full border border-line px-5 py-2.5 font-utility text-sm font-semibold">{c.retry}</button>} /></div>
   return (

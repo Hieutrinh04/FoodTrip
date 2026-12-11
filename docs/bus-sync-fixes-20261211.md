@@ -39,3 +39,13 @@ Hộp huỷ vé có nút thử lại khi không tải được điều kiện hu
 Luồng chọn nhà xe → chọn chuyến → quay về danh sách giữ nguyên bộ lọc nhà xe. Các ca hồi quy mới kiểm tra thời hạn đọc, phục hồi mạng, quote lỗi, thanh toán đến trong lúc huỷ, chuyển mã vé với phản hồi cũ đến muộn và đăng xuất khỏi trang vé riêng tư.
 
 Đợt kiểm tra bổ sung đạt 50 ca giao diện ở hai kích thước 375px và 1280px (46 ca luồng chính, 4 ca chuyển vé/đăng xuất), 62 ca nghiệp vụ/schema; kiểm tra oxlint và build production cũng đạt. Các ca giao diện dùng backend giả lập để chủ động tạo lỗi mạng và thay đổi trạng thái, không xác nhận giao dịch ngân hàng thật.
+
+## Đồng bộ vận hành, thanh toán và giao diện nhà xe
+
+Đối soát đọc lại mỗi 15 giây khi tab hiển thị; danh sách nhân viên mỗi 30 giây. Cả hai cập nhật khi focus/online, phân biệt lỗi với dữ liệu rỗng, có nút thử lại và giữ kết quả tốt gần nhất. Lỗi tải lại overview không tháo màn hình đang làm việc nên không làm mất bản nháp tài khoản nhận tiền. Khi vai trò chủ xe chuyển thành nhân viên, workspace được tạo lại ở màn hình lịch chạy để bỏ nội dung tài chính trước đó.
+
+Danh sách khách dùng thẻ thay cho bảng rộng, với nút thao tác cao tối thiểu 44px và số điện thoại có thể bấm gọi. Hiển thị tách biệt số tiền cần thu, đã thu trực tiếp, đã trả FoodTrip, chờ hoàn và đã hoàn. Vé huỷ/hết hạn/vắng chưa thanh toán không yêu cầu thu tiền. Nút lên xe cho vé trả trực tiếp ghi rõ xác nhận đã thu tiền, đúng với RPC đánh dấu thanh toán. Thao tác soát vé và đổi phương thức thanh toán được khoá trong khi gửi để tránh yêu cầu chồng chéo. Hộp danh sách khách giữ focus bàn phím, đóng bằng Escape, trả focus về nút mở và khoá cuộn nền.
+
+Yêu cầu QR dùng cùng cơ chế đọc có thời hạn và bảo vệ phản hồi cũ; tự tải lại khi quay về từ ứng dụng ngân hàng. QR bị ẩn ngay khi đồng hồ giữ ghế hết hạn, kể cả khi việc đọc lại trạng thái vé đang chậm. Thông báo trả tiền trực tiếp trên vé chỉ còn hiện khi chưa thanh toán.
+
+Kiểm tra cuối đợt: 66/66 ca Playwright đạt trên 375px và 1280px, gồm đặt vé trực tiếp/online, xung đột ghế, hồ sơ đối tác, bộ lọc nhà xe, khôi phục mạng, đối soát, nhân viên, soát vé, đổi quyền và QR hết hạn. 62/62 ca nghiệp vụ/schema đạt; oxlint, build production và kiểm tra diff đều đạt. Đã xem ảnh danh sách khách ở cả hai kích thước. Backend của các ca UI là fixture để điều khiển lỗi/trạng thái; đợt này không chuyển tiền thật, không thay đổi schema và chưa phát hành frontend công khai.

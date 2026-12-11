@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Bus, CalendarPlus, Check, Coins, MapTrifold, Plus, Ticket, Users, Warning, X } from '@phosphor-icons/react'
 import SeatMap from '../components/bus/SeatMap.jsx'
@@ -75,7 +75,7 @@ function PartnerForAccount() {
           {op.role !== 'staff' && <BusApplicationDetails key={`${op.id}:${op.status}`} operatorId={op.id} lang={lang} />}
         </div>
       )}
-      {!applying && !editing && op && op.status === 'approved' && op.role && <><div className="mb-5 flex flex-wrap gap-3"><Link to={`/bus/operators/${op.id}`} className={ghost}>{t('Xem trang nhà xe', 'View operator page')}</Link><Link to="/partner/bus?view=application" className={ghost}>{t('Đăng ký thêm nhà xe', 'Register another operator')}</Link></div><Workspace key={op.id} op={op} t={t} lang={lang} onOperatorChange={load} /></>}
+      {!applying && !editing && op && op.status === 'approved' && op.role && <><div className="mb-5 flex flex-wrap gap-3"><Link to={`/bus/operators/${op.id}`} className={ghost}>{t('Xem trang nhà xe', 'View operator page')}</Link><Link to="/partner/bus?view=application" className={ghost}>{t('Đăng ký thêm nhà xe', 'Register another operator')}</Link></div><Workspace key={`${op.id}:${op.role}`} op={op} t={t} lang={lang} onOperatorChange={load} /></>}
     </Shell>
   )
 }
@@ -125,7 +125,8 @@ function Workspace({ op, t, lang, onOperatorChange }) {
           </button>
         ))}
       </div>
-      {error ? <div role="alert" className={card}><p>{busError(error, lang)}</p><button type="button" onClick={reload} className={`${ghost} mt-3`}>{t('Thử lại', 'Retry')}</button></div> : !data ? <Spinner label="…" /> : (
+      {error && <div role="alert" className={`${card} mb-4`}><p>{busError(error, lang)}</p><button type="button" onClick={reload} className={`${ghost} mt-3`}>{t('Thử lại', 'Retry')}</button></div>}
+      {!data ? (!error && <Spinner label="…" />) : (
         <>
           {tab === 'trips' && <Trips data={data} owner={owner} t={t} lang={lang} reload={reload} />}
           {tab === 'vehicles' && <Vehicles op={op} data={data} t={t} lang={lang} reload={reload} />}
@@ -309,13 +310,41 @@ function Trips({ data, owner, t, lang, reload }) {
 
 function Manifest({ trip, t, lang, onClose }) {
   const toast = useToast()
+  const dialogRef = useRef(null)
   const fetchManifest = useCallback(() => busTripManifest(trip.id), [trip.id])
   const { data: rows, error, refresh: load } = useBusResource(fetchManifest, 10000)
   useEffect(() => { const k = (e) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [onClose])
-  async function mark(id, status) { try { await markBusTicket(id, status); load() } catch (err) { toast.error(busError(err, lang)) } }
+  useEffect(() => {
+    const previousFocus = document.activeElement
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    dialogRef.current?.querySelector('button')?.focus()
+    function containFocus(event) {
+      if (event.key !== 'Tab') return
+      const items = [...dialogRef.current.querySelectorAll('button:not(:disabled), a[href]')]
+      const first = items[0], last = items.at(-1)
+      if (event.shiftKey && (document.activeElement === first || !dialogRef.current.contains(document.activeElement))) { event.preventDefault(); last?.focus() }
+      else if (!event.shiftKey && (document.activeElement === last || !dialogRef.current.contains(document.activeElement))) { event.preventDefault(); first?.focus() }
+    }
+    document.addEventListener('keydown', containFocus)
+    return () => {
+      document.body.style.overflow = previousOverflow
+      document.removeEventListener('keydown', containFocus)
+      if (previousFocus?.isConnected) previousFocus.focus()
+    }
+  }, [])
+  const [marking, setMarking] = useState(null)
+  const markingRef = useRef(false)
+  async function mark(id, status) {
+    if (markingRef.current) return
+    markingRef.current = true; setMarking(id)
+    try { await markBusTicket(id, status); await load() }
+    catch (err) { toast.error(busError(err, lang)); load() }
+    finally { markingRef.current = false; setMarking(null) }
+  }
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-ink/40 p-4" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label={t('Danh sách khách', 'Passengers')} className="max-h-[85vh] w-full max-w-[720px] overflow-auto rounded-2xl bg-surface p-5 shadow-soft">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={t('Danh sách khách', 'Passengers')} className="max-h-[85vh] w-full max-w-[720px] overflow-auto rounded-2xl bg-surface p-5 shadow-soft">
         <div className="mb-3 flex items-start justify-between gap-3">
           <div><h2 className="font-bold">{t('Danh sách khách', 'Passengers')}</h2><p className="text-sm text-ink-muted">{busDate(trip.departs_at, lang)} {busTime(trip.departs_at, lang)} · {trip.route.from_name} → {trip.route.to_name}</p></div>
           <button type="button" onClick={onClose} aria-label={t('Đóng', 'Close')} className="rounded-full p-1.5 hover:bg-paper-2"><X size={18} /></button>
@@ -323,25 +352,23 @@ function Manifest({ trip, t, lang, onClose }) {
         {error && <div role="alert" className="mb-3 rounded-xl border border-lantern/40 bg-lantern/10 p-3 text-sm"><p>{t('Chưa cập nhật được danh sách khách.', 'Could not refresh the passenger list.')}</p><button type="button" onClick={load} className="mt-2 text-chili underline">{t('Thử lại', 'Retry')}</button></div>}
         {!rows && !error && <Spinner label="…" />}
         {rows && (rows.length === 0 ? <p className="text-ink-muted">{t('Chưa có khách.', 'No passengers yet.')}</p> : (
-          <table className="w-full text-sm">
-            <thead><tr className="text-left font-utility text-micro uppercase text-ink-faint"><th className="py-1">{t('Ghế', 'Seats')}</th><th>{t('Khách', 'Passenger')}</th><th>{t('Thanh toán', 'Payment')}</th><th>{t('Trạng thái', 'Status')}</th><th /></tr></thead>
-            <tbody>
-              {rows.map((k) => (
-                <tr key={k.id} className="border-t border-line align-top">
-                  <td className="py-2 font-bold">{k.seats.join(', ')}</td>
-                  <td className="py-2">{k.passenger_name}<br /><a href={`tel:${k.phone}`} className="text-chili">{k.phone}</a></td>
-                  <td className="py-2">{k.payment_method === 'direct' ? t(`Thu ${busMoney(k.total_price)}`, `Collect ${busMoney(k.total_price)}`) : k.payment_status === 'paid' ? t('Đã trả FoodTrip', 'Paid to FoodTrip') : t('Chờ chuyển khoản', 'Awaiting transfer')}<br /><span className="font-utility text-2xs text-ink-faint">{k.payment_code}</span></td>
-                  <td className="py-2">{TICKET_STATUS[k.status]?.[lang]}</td>
-                  <td className="py-2 text-right">{k.status === 'confirmed' && (
-                    <span className="inline-flex gap-1">
-                      <button type="button" onClick={() => mark(k.id, 'boarded')} className="rounded-full bg-herb/15 px-2.5 py-1 font-utility text-2xs font-bold text-herb">{t('Lên xe', 'Boarded')}</button>
-                      <button type="button" onClick={() => mark(k.id, 'no_show')} className="rounded-full bg-paper-2 px-2.5 py-1 font-utility text-2xs font-bold">{t('Vắng', 'No-show')}</button>
-                    </span>
-                  )}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <ul className="grid gap-3" aria-label={t('Vé hành khách', 'Passenger tickets')}>
+            {rows.map((k) => (
+              <li key={k.id} className="min-w-0 rounded-xl border border-line p-4 text-sm" data-testid="manifest-ticket">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <p className="font-bold">{t('Ghế', 'Seats')} {k.seats.join(', ')} · {k.passenger_name}</p>
+                  <span className="text-ink-muted">{TICKET_STATUS[k.status]?.[lang]}</span>
+                </div>
+                <a href={`tel:${k.phone}`} className="mt-2 inline-block py-2 text-chili">{k.phone}</a>
+                <p>{k.payment_status === 'refunded' ? t('Đã hoàn tiền', 'Refunded') : k.payment_status === 'refund_pending' ? t('Chờ hoàn tiền', 'Refund pending') : k.payment_status === 'paid' ? (k.payment_method === 'direct' ? t('Đã thu trực tiếp', 'Collected by operator') : t('Đã trả FoodTrip', 'Paid to FoodTrip')) : ['cancelled', 'expired', 'no_show'].includes(k.status) ? t('Chưa thanh toán · Không thu tiền', 'Unpaid · Do not collect') : k.payment_method === 'direct' ? t(`Cần thu ${busMoney(k.total_price)}`, `Collect ${busMoney(k.total_price)}`) : t('Chờ chuyển khoản', 'Awaiting transfer')}</p>
+                <p className="mt-1 break-all font-utility text-2xs text-ink-faint">{k.payment_code}</p>
+                {k.status === 'confirmed' && <div className="mt-3 flex flex-wrap gap-2">
+                  <button type="button" disabled={marking !== null} onClick={() => mark(k.id, 'boarded')} className="min-h-11 rounded-full bg-herb/15 px-4 py-2 font-utility text-sm font-bold text-herb disabled:opacity-50">{k.payment_method === 'direct' && k.payment_status !== 'paid' ? t('Đã thu tiền · Lên xe', 'Collected · Boarded') : t('Lên xe', 'Boarded')}</button>
+                  <button type="button" disabled={marking !== null} onClick={() => mark(k.id, 'no_show')} className="min-h-11 rounded-full bg-paper-2 px-4 py-2 font-utility text-sm font-bold disabled:opacity-50">{t('Vắng', 'No-show')}</button>
+                </div>}
+              </li>
+            ))}
+          </ul>
         ))}
       </div>
     </div>
@@ -352,10 +379,16 @@ function Money({ op, t, lang, onChange }) {
   const toast = useToast()
   const [pay, setPay] = useState(op.payment)
   const [payout, setPayout] = useState(op.payout ?? { bank: '', account: '', holder: '' })
-  const [statement, setStatement] = useState(null)
-  useEffect(() => { busStatement(op.id).then(setStatement).catch(() => setStatement(null)) }, [op.id])
+  const fetchStatement = useCallback(() => busStatement(op.id), [op.id])
+  const { data: statement, error, refresh } = useBusResource(fetchStatement, 15000)
+  const [saving, setSaving] = useState(false)
+  const savingPay = useRef(false)
+  useEffect(() => { setPay(op.payment) }, [op.payment])
   async function savePay(next) {
-    try { await setBusPaymentOptions(op.id, next); setPay(next); onChange() } catch (err) { toast.error(busError(err, lang)) }
+    if (savingPay.current) return
+    savingPay.current = true; setSaving(true)
+    try { await setBusPaymentOptions(op.id, next); setPay(next); onChange() } catch (err) { toast.error(busError(err, lang)); onChange() }
+    finally { savingPay.current = false; setSaving(false) }
   }
   async function savePayout(e) {
     e.preventDefault()
@@ -366,9 +399,10 @@ function Money({ op, t, lang, onChange }) {
     <div className="grid gap-4 lg:grid-cols-2">
       <section className={card}>
         <h2 className="font-bold">{t('Cách khách thanh toán', 'How travellers pay')}</h2>
-        <label className="mt-3 flex gap-2 text-sm"><input type="checkbox" checked={pay.online} onChange={(e) => savePay({ ...pay, online: e.target.checked })} /> {t('Trả trước qua FoodTrip (QR). FoodTrip giữ tiền và chuyển lại sau chuyến, trừ hoa hồng.', 'Prepay through FoodTrip (QR). FoodTrip holds it and pays you after the trip, less commission.')}</label>
-        <label className="mt-2 flex gap-2 text-sm"><input type="checkbox" checked={pay.direct} onChange={(e) => savePay({ ...pay, direct: e.target.checked })} /> {t('Trả nhà xe khi lên xe. Nhà xe thu tiền và chuyển hoa hồng cho FoodTrip khi đối soát.', 'Pay on boarding. You collect it and pay FoodTrip the commission at settlement.')}</label>
+        <label className="mt-3 flex gap-2 text-sm"><input type="checkbox" disabled={saving} checked={pay.online} onChange={(e) => savePay({ ...pay, online: e.target.checked })} /> {t('Trả trước qua FoodTrip (QR). FoodTrip giữ tiền và chuyển lại sau chuyến, trừ hoa hồng.', 'Prepay through FoodTrip (QR). FoodTrip holds it and pays you after the trip, less commission.')}</label>
+        <label className="mt-2 flex gap-2 text-sm"><input type="checkbox" disabled={saving} checked={pay.direct} onChange={(e) => savePay({ ...pay, direct: e.target.checked })} /> {t('Trả nhà xe khi lên xe. Nhà xe thu tiền và chuyển hoa hồng cho FoodTrip khi đối soát.', 'Pay on boarding. You collect it and pay FoodTrip the commission at settlement.')}</label>
         <p className="mt-3 text-sm text-ink-muted">{t('Hoa hồng', 'Commission')}: {op.commission_pct}%</p>
+        {saving && <p role="status" className="mt-2 text-sm text-ink-muted">{t('Đang lưu cách thanh toán…', 'Saving payment options…')}</p>}
       </section>
       <form onSubmit={savePayout} className={`${card} grid gap-3`}>
         <h2 className="font-bold">{t('Tài khoản nhận tiền', 'Payout account')}</h2>
@@ -379,7 +413,8 @@ function Money({ op, t, lang, onChange }) {
       </form>
       <section className={`${card} lg:col-span-2`}>
         <h2 className="font-bold">{t('Đối soát', 'Settlement')}</h2>
-        {!statement ? <Spinner label="…" /> : (
+        {error && <div role="alert" className="mt-3 text-sm"><p>{t('Chưa cập nhật được đối soát.', 'Could not refresh settlement.')}</p><button type="button" onClick={refresh} className={`${ghost} mt-2`}>{t('Thử lại', 'Retry')}</button></div>}
+        {!statement ? (!error && <Spinner label="…" />) : (
           <>
             <p className="mt-2 text-sm">{t('Chưa đối soát', 'Not yet settled')}: {u.count} {t('vé', 'tickets')} · {t('doanh thu', 'gross')} {busMoney(u.gross)} · {t('đã thu qua FoodTrip', 'paid via FoodTrip')} {busMoney(u.paid_online)} · {t('hoa hồng', 'commission')} {busMoney(u.commission)} · <b>{u.net >= 0 ? t(`FoodTrip trả bạn ${busMoney(u.net)}`, `FoodTrip owes you ${busMoney(u.net)}`) : t(`Bạn trả FoodTrip ${busMoney(-u.net)}`, `You owe FoodTrip ${busMoney(-u.net)}`)}</b></p>
             <ul className="mt-3 grid gap-1 text-sm">
@@ -399,10 +434,9 @@ function Money({ op, t, lang, onChange }) {
 
 function Team({ op, t, lang }) {
   const toast = useToast()
-  const [team, setTeam] = useState(null)
   const [email, setEmail] = useState('')
-  const load = useCallback(() => busTeam(op.id).then(setTeam).catch(() => setTeam([])), [op.id])
-  useEffect(() => { load() }, [load])
+  const fetchTeam = useCallback(() => busTeam(op.id), [op.id])
+  const { data: team, error, refresh: load } = useBusResource(fetchTeam, 30000)
   async function change(address, add) {
     try { await setBusStaff(op.id, address, add); setEmail(''); load() } catch (err) { toast.error(busError(err, lang)) }
   }
@@ -414,6 +448,9 @@ function Team({ op, t, lang }) {
         <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="email@…" className={`${field} mt-0 max-w-xs`} />
         <button type="submit" className={primary}><Plus size={14} /> {t('Thêm', 'Add')}</button>
       </form>
+      {error && <div role="alert" className="mt-3 text-sm"><p>{t('Chưa cập nhật được nhân viên.', 'Could not refresh staff.')}</p><button type="button" onClick={load} className={`${ghost} mt-2`}>{t('Thử lại', 'Retry')}</button></div>}
+      {!team && !error && <Spinner label="…" />}
+      {team?.length === 0 && <p className="mt-3 text-sm text-ink-muted">{t('Chưa có nhân viên.', 'No staff yet.')}</p>}
       <ul className="mt-3 grid gap-1 text-sm">
         {(team ?? []).map((m) => (
           <li key={m.user_id} className="flex items-center justify-between border-t border-line pt-1">
