@@ -7,6 +7,7 @@ import { busTicketCopy } from '../lib/busTicketCopy.js'
 import { BankFields, HoldPayment } from './BusTicket.jsx'
 import Spinner from '../components/ui/Spinner.jsx'
 import BusSimulationNotice from '../components/bus/BusSimulationNotice.jsx'
+import BusDemoTransferNotice from '../components/bus/BusDemoTransferNotice.jsx'
 import { TICKET_STATUS, busDate, busTime, busMoney, busError, getBusRoundtrip, getBusRoundtripPayment, confirmSimulatedRoundtrip, busRoundtripQuote, cancelBusRoundtrip, setBusRoundtripRefundAccount } from '../lib/bus.js'
 
 export default function BusRoundtripTicket() {
@@ -38,6 +39,7 @@ function Order({ id }) {
     {!g && !error && <Spinner label="…" />}
     {g && <>
       {g.is_simulated && <BusSimulationNotice lang={lang} />}
+      <BusDemoTransferNotice ticket={g} lang={lang} />
       <div data-testid="bus-roundtrip-order" className="mt-5 rounded-2xl border border-line bg-surface p-5">
         <div className="flex flex-wrap justify-between gap-2"><p className="font-semibold">{t('Mã đơn chung','Order reference')}: <span className="font-utility">{g.payment_code}</span></p><span>{TICKET_STATUS[g.status]?.[lang] ?? g.status}</span></div>
         <p className="mt-2 text-sm text-ink-muted">{t('Một lần thanh toán xác nhận cả hai lượt. Khi huỷ, tiền hoàn được tính riêng theo điều kiện từng chuyến và gộp vào một yêu cầu hoàn.','One payment confirms both legs. Cancellation refunds follow each departure’s policy and are combined into one request.')}</p>

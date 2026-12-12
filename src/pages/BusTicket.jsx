@@ -9,6 +9,7 @@ import EmptyState from '../components/ui/EmptyState.jsx'
 import { useToast } from '../components/ui/Toast.jsx'
 import { TICKET_STATUS, busDate, busError, busMoney, busRefundQuote, busTime, cancelBusTicket, confirmSimulatedBusPayment, getBusPayment, getBusTicket, setBusRefundAccount } from '../lib/bus.js'
 import BusSimulationNotice from '../components/bus/BusSimulationNotice.jsx'
+import BusDemoTransferNotice from '../components/bus/BusDemoTransferNotice.jsx'
 import { useAuth } from '../auth/AuthContext.jsx'
 import { useBusResource } from '../hooks/useBusResource.js'
 import { useLanguage } from '../i18n/LanguageContext.jsx'
@@ -52,6 +53,7 @@ function TicketForAccount({ ticketId }) {
       <span className="eyebrow eyebrow-tick">{c.eyebrow}</span>
       <h1 className="mt-3 flex flex-wrap items-center gap-3 text-3xl font-bold md:text-4xl">{r.from_name} <ArrowRight size={24} /> {r.to_name}</h1>
       {simulated && <BusSimulationNotice lang={lang} />}
+      <BusDemoTransferNotice ticket={ticket} lang={lang} />
       {error && <div role="alert" className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-lantern/40 bg-lantern/10 p-4 text-sm"><p>{c.loadError}</p>{retry}</div>}
 
       <article className="mt-6 overflow-hidden rounded-2xl border border-line-strong bg-surface shadow-soft" data-testid="bus-ticket">

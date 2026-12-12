@@ -1,6 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { jsonResponse, handleOptions } from '../_shared/cors.ts'
 import { sepayConfig, sepayQrUrl } from '../_shared/sepay.ts'
+import { busTransferBalance } from '../_shared/busTransfer.ts'
 
 /**
  * Transfer details for paying a booking through SePay.
@@ -97,18 +98,22 @@ Deno.serve(async (req) => {
   // A round-trip order is payable only as a whole, never by a child code.
   if (body.busRoundtripId) {
     const { data: order, error } = await admin.from('bus_roundtrip_orders')
-      .select('id,user_id,out_ticket,back_ticket,total_price,payment_code,is_simulated').eq('id', String(body.busRoundtripId)).maybeSingle()
+      .select('id,user_id,out_ticket,back_ticket,total_price,transfer_total,payment_code,is_simulated').eq('id', String(body.busRoundtripId)).maybeSingle()
     if (error || !order) return jsonResponse({ error: 'order-not-found' }, { status: 404 })
     if (order.user_id !== user.id) return jsonResponse({ error: 'not-your-ticket' }, { status: 403 })
     if (order.is_simulated) return jsonResponse({ status: 'simulation-only' })
     const { data: legs, error: legsError } = await admin.from('bus_tickets')
-      .select('id,status,payment_status,payment_method,hold_until,total_price').in('id', [order.out_ticket, order.back_ticket])
+      .select('id,status,payment_status,payment_method,hold_until,total_price,transfer_total').in('id', [order.out_ticket, order.back_ticket])
     if (legsError || legs?.length !== 2 || legs.reduce((sum, leg) => sum + Number(leg.total_price), 0) !== Number(order.total_price)) return jsonResponse({ error: 'order-unavailable' }, { status: 409 })
     if (legs.every(leg => leg.payment_status === 'paid')) return jsonResponse({ status: 'paid' })
     if (legs.some(leg => leg.status !== 'held' || leg.payment_status !== 'unpaid' || leg.payment_method !== 'online' || !leg.hold_until || Date.parse(leg.hold_until) <= Date.now())) return jsonResponse({ status: 'expired' })
     if (mock) return jsonResponse({ status: 'mock-unsupported' })
-    const amount = Number(order.total_price)
-    return jsonResponse({ status: 'ok', amount, content: order.payment_code, bank: config!.bank,
+    if(legs.reduce((sum,l)=>sum+Number(l.transfer_total??l.total_price),0)!==Number(order.transfer_total??order.total_price))return jsonResponse({error:'order-unavailable'},{status:409})
+    const {data:receipts,error:receiptError}=await admin.from('payment_transactions').select('amount').eq('bus_roundtrip_id',order.id).eq('provider','sepay').eq('outcome','underpaid')
+    if(receiptError)return jsonResponse({error:'payment-balance-unavailable'},{status:503})
+    const balance=busTransferBalance(Number(order.total_price),order.transfer_total,receipts??[]),{amount}=balance
+    if(amount===0)return jsonResponse({status:'payment-review'})
+    return jsonResponse({ status: 'ok', ...balance, content: order.payment_code, bank: config!.bank,
       accountNumber: config!.accountNumber, accountName: config!.accountName,
       qrUrl: sepayQrUrl({ bank: config!.bank, accountNumber: config!.accountNumber, amount, content: order.payment_code }),
       holdUntil: legs.map(leg => leg.hold_until).sort()[0] })
@@ -118,7 +123,7 @@ Deno.serve(async (req) => {
   if (body.busTicketId) {
     const { data: k, error: busError } = await admin
       .from('bus_tickets')
-      .select('id, user_id, status, payment_method, payment_status, payment_code, total_price, hold_until, seats, snapshot, is_simulated, roundtrip_id')
+      .select('id, user_id, status, payment_method, payment_status, payment_code, total_price, transfer_total, hold_until, seats, snapshot, is_simulated, roundtrip_id')
       .eq('id', String(body.busTicketId))
       .maybeSingle()
     if (busError || !k) return jsonResponse({ error: 'ticket-not-found' }, { status: 404 })
@@ -130,10 +135,13 @@ Deno.serve(async (req) => {
     if (k.status !== 'held' || (k.hold_until && Date.parse(k.hold_until) < Date.now())) return jsonResponse({ status: 'expired' })
     // The simulator only knows room bookings; a ticket is never shown a fake QR.
     if (mock) return jsonResponse({ status: 'mock-unsupported' })
-    const amount = Number(k.total_price)
+    const {data:receipts,error:receiptError}=await admin.from('payment_transactions').select('amount').eq('bus_ticket_id',k.id).eq('provider','sepay').eq('outcome','underpaid')
+    if(receiptError)return jsonResponse({error:'payment-balance-unavailable'},{status:503})
+    const balance=busTransferBalance(Number(k.total_price),k.transfer_total,receipts??[]),{amount}=balance
+    if(amount===0)return jsonResponse({status:'payment-review'})
     return jsonResponse({
       status: 'ok',
-      amount,
+      ...balance,
       content: k.payment_code,
       bank: config!.bank,
       accountNumber: config!.accountNumber,

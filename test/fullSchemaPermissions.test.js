@@ -1636,6 +1636,48 @@ test('all migrations on one schema: tenants, roles and private data', async (t) 
       await rows("update auth.users set email='customer@example.test',email_confirmed_at=null,raw_user_meta_data='{}' where id=$1",[users.customer])
       assert.ok((await rows("select count(*)::int as n from public.notifications where kind like 'flight_demo.%' and email_error='demo-in-app-only'"))[0].n>0,'old suppressed events are not replayed')
     })
+    await t.test('Demo bus small transfers preserve fares and confirm/refund only the actual 1/1000 payment',async()=>{
+      await db.exec('reset role')
+      await rows("update auth.users set email='bus-demo-98@foodtrip.example.test',raw_user_meta_data='{\"foodtrip_bus_demo\":\"98\"}' where id=$1",[users.stranger])
+      const op=(await rows("insert into public.bus_operators(applicant_id,name,phone,address,status) values($1,'Demo small transfers','0900000000','QA Demo office','approved') returning id",[users.stranger]))[0].id
+      await rows("insert into public.bus_members(operator_id,user_id,role) values($1,$2,'owner')",[op,users.stranger])
+      const layout={decks:1,rows:1,cols:2,seats:[{code:'A1',deck:0,row:0,col:0},{code:'A2',deck:0,row:0,col:1}]}
+      const vehicle=(await rows("insert into public.bus_vehicles(operator_id,name,kind,layout,seat_count) values($1,'Demo coach','seat',$2,2) returning id",[op,layout]))[0].id
+      const makeRoute=async(from,to)=>(await rows("insert into public.bus_routes(operator_id,from_stop,to_stop,from_name,to_name,pickup,dropoff,duration_minutes,published) values($1,$2,$3,$2,$3,'QA pickup','QA dropoff',120,true) returning id",[op,from,to]))[0].id
+      const makeTrip=async(route,days)=>(await rows("insert into public.bus_trips(route_id,vehicle_id,departs_at,price,layout,seat_count) values($1,$2,now()+make_interval(days=>$3),960000,$4,2) returning id",[route,vehicle,days,layout]))[0].id
+      const out=await makeTrip(await makeRoute('hanoi','sapa'),5),back=await makeTrip(await makeRoute('sapa','hanoi'),7)
+      const pay=async(code,amount,tx)=>{
+        await db.exec('reset role')
+        return (await rows("select public.apply_sepay_transfer($1,'QA-SMALL',false) as p",[{id:tx,transferAmount:amount,transferType:'in',content:code,accountNumber:'QA-SMALL'}]))[0].p
+      }
+      await as('customer')
+      const g=(await rows("select public.bus_reserve_roundtrip($1,$2,array['A1'],array['A1'],'Demo payment guest','0900000000',$3,960000,960000) as g",[out,back,crypto.randomUUID()]))[0].g
+      assert.equal(g.total_price,1920000);assert.equal(g.transfer_total,1920)
+      assert.ok(g.tickets.every(k=>k.transfer_total===960&&k.total_price===960000))
+      assert.equal((await pay(g.payment_code,1000,998001)).outcome,'underpaid')
+      await as('customer');assert.equal((await rows('select public.bus_roundtrip_refund_quote($1) as q',[g.id]))[0].q.reason,'payment-in-progress')
+      assert.equal((await pay(g.payment_code,920,998002)).outcome,'paid')
+      assert.equal((await pay(g.payment_code,920,998002)).duplicate,true)
+      await rows("update public.bus_trips set departs_at=now()-interval '1 hour' where id=any($1)",[[out,back]])
+      assert.equal((await rows('select sum(amount)::int as amount from private.bus_settleable($1,current_date)',[op]))[0].amount,1920,'settlement uses actual collected funds')
+      await rows("update public.bus_trips set departs_at=now()+case when id=$1 then interval '5 days' else interval '7 days' end where id=any($2)",[out,[out,back]])
+      await as('customer')
+      const q=(await rows('select public.bus_roundtrip_refund_quote($1) as q',[g.id]))[0].q
+      assert.equal(q.refund,1920)
+      const cancelled=(await rows("select public.bus_cancel_roundtrip_checked($1,'Demo small refund','QA BANK','0123456789','DEMO GUEST',$2) as g",[g.id,q.quote_token]))[0].g
+      assert.equal(cancelled.refund_amount,1920)
+      await as('admin')
+      const refund=(await rows('select public.admin_bus_roundtrip_refunds() as r'))[0].r.find(r=>r.id===g.id)
+      assert.equal(refund.refund_amount,1920)
+      await rows("select public.admin_complete_bus_roundtrip_refund_checked($1,'QA-1920',$2)",[g.id,refund.refund_token])
+      await as('customer')
+      const k=(await rows("select public.bus_reserve($1,array['A1'],'Demo single guest','0900000000','online',$2,960000) as k",[out,crypto.randomUUID()]))[0].k
+      assert.equal(k.transfer_total,960)
+      assert.equal((await pay(k.payment_code,960,998003)).outcome,'paid')
+      await as('customer');assert.equal((await rows('select public.bus_refund_quote($1) as q',[k.id]))[0].q.refund,960)
+      await as('stranger');await rows("select public.bus_set_trip($1,'cancelled')",[out])
+      await as('customer');assert.equal((await rows('select public.bus_ticket($1) as k',[k.id]))[0].k.refund_amount,960,'operator cancellation also uses the real small amount')
+    })
     await t.test('email queue leases, frozen retries, stale tour events and admin diagnostics',async()=>{
       await as('customer')
       await denied('select * from public.claim_notification_emails_v2(10)')
