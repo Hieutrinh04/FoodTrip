@@ -93,6 +93,12 @@ test('flight emails clearly label Demo, current state, refund and both ordered s
   assert.match(p.html,/Xem vé Demo trên FoodTrip/)
 })
 
+test('bank-paid flight email distinguishes actual transfers and pending refunds from virtual funds',()=>{
+  const p=notificationEmailPayload({...flightNotice,kind:'flight_demo.refund_pending'},'guest@foodtrip.vn',config,{...flightContext,payment_mode:'bank_demo',transfer_total:6000,refund_amount:6000,payment_status:'paid',refund_status:'pending'})
+  assert.match(p.text,/chuyển khoản tiền thật/);assert.match(p.text,/Mức thanh toán thử: 6.000đ/);assert.match(p.text,/Chờ hoàn: 6.000đ/)
+  assert.doesNotMatch(p.text,/Không chuyển khoản hoặc quét QR|Đã hoàn:|6.000đ Demo/)
+})
+
 test('missing or unavailable flight context retries without provider access',async()=>{
   for(const lookup of [undefined,async()=>{throw Error('private db detail')},async()=>({})]){
     const {queue,writes}=fixture();queue.claim=async()=>[flightNotice];queue.flightContext=lookup

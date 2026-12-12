@@ -1,5 +1,7 @@
 # Email vé máy bay Demo — 11/12/2026
 
+Cập nhật 12/12/2026: đơn mới có thể dùng QR tiền thật mức 1/1.000; email phân biệt vé ngân hàng với vé giả lập cũ. Xem [thanh toán thử khách sạn và máy bay](hotel-flight-small-transfers-20261212.md).
+
 ## Đã triển khai
 
 Migration `20261212008000_flight_demo_email_notifications.sql` và Edge Function `send-notifications` đã triển khai lên dự án Supabase liên kết.

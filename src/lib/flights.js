@@ -27,6 +27,9 @@ export const confirmDemoFlight = id => flightMutation('flight_demo_confirm', { p
 export const cancelDemoFlight = id => flightMutation('flight_demo_cancel', { p_ticket: id })
 export const cancelDemoFlightChecked=(id,token)=>flightMutation('flight_demo_cancel_checked',{p_ticket:id,p_token:token})
 export const demoFlightNotifications=id=>rpc('flight_demo_notifications',{p_ticket:id})
+export const cancelBankFlight=(id,token,form)=>flightMutation('flight_demo_cancel_bank',{p_ticket:id,p_token:token,p_bank:form.bank||null,p_account:form.account||null,p_holder:form.holder||null})
+export const saveFlightRefundAccount=(id,form)=>flightMutation('flight_demo_refund_account',{p_ticket:id,p_bank:form.bank,p_account:form.account,p_holder:form.holder})
+export async function getFlightBankPayment(id){const r=await supabase.functions.invoke('sepay-create-payment',{body:{flightDemoId:id}});if(r.error)throw r.error;return r.data}
 export const stampFlightRead=ticket=>({...ticket,client_received_at:Date.now()})
 export function flightServerNow(ticket,now=Date.now()){
   const server=Date.parse(ticket?.server_now),received=ticket?.client_received_at
@@ -38,6 +41,10 @@ export const flightTime = (date, lang = 'vi') => new Date(date).toLocaleTimeStri
 export const flightMoney = amount => `${Number(amount).toLocaleString('vi-VN')}₫`
 export function flightError(error, lang = 'vi') {
   const messages = {
+    'bank-cancel-required':['Vé này dùng chuyển khoản thật. Hãy huỷ qua biểu mẫu nhận hoàn trên vé.','Use the bank refund form to cancel this ticket.'],
+    'bank-payment-required':['Chờ ngân hàng ghi nhận tiền chuyển khoản.','Waiting for the bank transfer.'],
+    'refund-account-required':['Nhập ngân hàng, số tài khoản và chủ tài khoản nhận hoàn.','Enter the receiving bank, account and holder.'],
+    'refund-changed':['Khoản hoàn hoặc tài khoản nhận vừa thay đổi. Hãy tải lại.','Refund details changed. Reload and review.'],
     'invalid-airports': ['Chọn hai sân bay khác nhau.', 'Choose two different airports.'],
     'invalid-flight-date': ['Chọn ngày bay từ hôm nay đến 365 ngày tới.', 'Choose a date within the next 365 days.'],
     'flight-unavailable': ['Chuyến bay Demo không còn phù hợp. Hãy tìm lại.', 'This Demo flight is unavailable. Search again.'],

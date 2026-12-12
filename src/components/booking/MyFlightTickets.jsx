@@ -22,7 +22,9 @@ function Tickets() {
       <p className="font-bold">{k.legs[0].origin} → {k.legs[0].destination}{k.legs.length > 1 ? ' ↔' : ''} · Demo</p>
       <p className="mt-1 text-sm">{flightDate(k.legs[0].departs_at, lang)} · {t('Trạng thái', 'Status')}: {({ held: t('Đang giữ chỗ', 'Held'), confirmed: t('Đã xác nhận Demo', 'Demo confirmed'), cancelled: t('Đã huỷ', 'Cancelled'), expired: t('Hết hạn', 'Expired') })[k.status]} · {flightMoney(k.total_price)}</p>
       {k.legs.map((leg,i)=><p key={leg.id} className="mt-1 break-words text-sm text-ink-muted">{i===0?t('Lượt đi','Outbound'):t('Lượt về','Return')}: {leg.origin} → {leg.destination} · {flightDate(leg.departs_at,lang)} · {t('Ghế','Seats')} {leg.seats.join(', ')}</p>)}
-      {k.payment_status === 'refunded' && <p className="text-sm text-herb">{t('Đã hoàn tiền Demo', 'Demo funds refunded')}: {flightMoney(k.refund_amount)}</p>}
+      {k.refund_status==='pending'&&<p className="text-sm">{t('Chờ hoàn tiền thật','Real-money refund pending')}: {flightMoney(k.refund_amount)}</p>}
+      {k.transfer_total!=null&&<p className="text-sm">{t('Mức thanh toán thử','Test payment')}: {flightMoney(k.transfer_total)}</p>}
+      {k.payment_status === 'refunded' && <p className="text-sm text-herb">{k.payment_mode==='bank_demo'?t('Đã ghi nhận hoàn tiền','Refund recorded'):t('Đã hoàn tiền Demo', 'Demo funds refunded')}: {flightMoney(k.refund_amount)}</p>}
     </Link></li>)}</ul>
   </section>
 }

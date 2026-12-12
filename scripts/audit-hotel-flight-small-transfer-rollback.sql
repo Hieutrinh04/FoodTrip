@@ -1,0 +1,65 @@
+-- No network/bank call. Synthetic receipts, rooms, seats and refunds ROLLBACK.
+begin;
+set local lock_timeout='5s';
+set local statement_timeout='60s';
+create temporary table small_payment_checks(name text,passed boolean) on commit drop;
+create function pg_temp.verify(ok boolean,name text) returns void language plpgsql as $$
+begin if ok is distinct from true then raise exception 'Small payment audit failed: %',name; end if; insert into small_payment_checks values(name,true); end $$;
+do $audit$
+declare customer uuid; owner_id uuid; admin_id uuid; property uuid; room uuid; b public.bookings; q jsonb; p jsonb; k jsonb; paid jsonb; token text;
+  out_f uuid; back_f uuid; at timestamptz:=now()+interval '271 days'+random()*interval '1 hour';
+  tx bigint:=9400000000000000+floor(random()*1000000)::bigint;
+begin
+  select id into strict customer from auth.users where email='bus-demo-02@foodtrip.example.test';
+  select id into strict owner_id from auth.users where email='bus-demo-01@foodtrip.example.test';
+  select user_id into strict admin_id from public.admin_users limit 1;
+  insert into public.properties(hotel_place_id,name,inventory_enabled,pay_online,pay_at_property) values('qa-small-'||gen_random_uuid(),'QA small hotel',true,true,true) returning id into property;
+  insert into public.property_managers(property_id,user_id,role) values(property,owner_id,'owner');
+  insert into public.room_inventory(property_id,name,capacity,quantity,nightly_price) values(property,'QA small room',2,10,1920000) returning id into room;
+  perform set_config('request.jwt.claim.sub',customer::text,true);
+  select * into b from public.reserve_partner_room(room,current_date+10,current_date+11,1,'Demo hotel guest','0900000000','',1920000,gen_random_uuid(),'online');
+  perform pg_temp.verify(b.total_price=1920000 and b.transfer_total=1920,'hotel fare stays 1920000 and payment is 1920');
+  p:=public.apply_sepay_transfer(jsonb_build_object('id',tx,'transferAmount',1000,'transferType','in','accountNumber','QA-SMALL','content',b.payment_code),'QA-SMALL',false);
+  perform pg_temp.verify(p->>'outcome'='underpaid','hotel partial transfer waits for balance');
+  tx:=tx+1;p:=public.apply_sepay_transfer(jsonb_build_object('id',tx,'transferAmount',920,'transferType','in','accountNumber','QA-SMALL','content',b.payment_code),'QA-SMALL',false);
+  perform pg_temp.verify(p->>'outcome'='paid','hotel 920 top-up confirms payment');
+  q:=public.booking_refund_quote(b.id);perform pg_temp.verify((q->>'refund_amount')::bigint=1920,'hotel refund policy applies to actual paid amount');
+  perform public.guest_cancel_booking(b.id,'QA rollback','QA BANK','0123456789','DEMO QA');
+  perform pg_temp.verify((select refund_amount=1920 and refund_status='pending' from public.bookings where id=b.id),'hotel refund is pending at actual amount');
+  perform set_config('request.jwt.claim.sub',admin_id::text,true);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',admin_id,'aal','aal2')::text,true);
+  perform public.admin_complete_refund(b.id,'QA-NO-TRANSFER');
+  perform pg_temp.verify((select refund_status='completed' and refund_amount=1920 from public.bookings where id=b.id),'hotel refund completion records actual amount');
+
+  insert into public.flight_demo_departures(origin,destination,departs_at,arrives_at,price) values('SGN','HPH',at,at+interval '2 hours',960000) returning id into out_f;
+  insert into public.flight_demo_departures(origin,destination,departs_at,arrives_at,price) values('HPH','SGN',at+interval '2 days',at+interval '2 days 2 hours',960000) returning id into back_f;
+  perform set_config('request.jwt.claim.sub',customer::text,true);
+  k:=public.flight_demo_reserve_seats(out_f,back_f,array['Demo bank flight'],'0900000000',gen_random_uuid(),1920000,array[72],array[71]);
+  perform pg_temp.verify(k->>'payment_mode'='bank_demo' and (k->>'transfer_total')::bigint=1920,'flight roundtrip uses real small bank payment');
+  begin perform public.flight_demo_confirm((k->>'id')::uuid);raise exception 'Virtual confirmation accepted';
+  exception when invalid_parameter_value then perform pg_temp.verify(true,'virtual confirm cannot bypass bank receipt'); end;
+  tx:=tx+1;p:=public.apply_sepay_transfer(jsonb_build_object('id',tx,'transferAmount',1000,'transferType','in','accountNumber','QA-SMALL','content',k->>'payment_code'),'QA-SMALL',false);
+  perform pg_temp.verify(p->>'outcome'='underpaid','flight partial transfer waits');
+  tx:=tx+1;p:=public.apply_sepay_transfer(jsonb_build_object('id',tx,'transferAmount',920,'transferType','in','accountNumber','QA-SMALL','content',k->>'payment_code'),'QA-SMALL',false);
+  perform pg_temp.verify(p->>'outcome'='paid','flight top-up confirms both legs');
+  p:=public.apply_sepay_transfer(jsonb_build_object('id',tx,'transferAmount',920,'transferType','in','accountNumber','QA-SMALL','content',k->>'payment_code'),'QA-SMALL',false);
+  perform pg_temp.verify((p->>'duplicate')::boolean,'duplicate flight receipt is not counted twice');
+  paid:=public.flight_demo_ticket((k->>'id')::uuid);
+  k:=public.flight_demo_cancel_bank((k->>'id')::uuid,paid->>'state_token','QA BANK','0123456789','DEMO QA');
+  perform pg_temp.verify(k->>'refund_status'='pending' and k->>'payment_status'='paid' and (k->>'refund_amount')::bigint=1920,'flight cancellation waits for real refund processing');
+  perform set_config('request.jwt.claim.sub',admin_id::text,true);
+  select r->>'refund_token' into strict token from jsonb_array_elements(public.admin_flight_demo_refunds()) r where r->>'id'=k->>'id';
+  perform set_config('request.jwt.claim.sub',customer::text,true);perform public.flight_demo_refund_account((k->>'id')::uuid,'QA BANK','9988776655','DEMO QA');
+  perform set_config('request.jwt.claim.sub',admin_id::text,true);
+  begin perform public.admin_complete_flight_demo_refund((k->>'id')::uuid,'QA-NO-TRANSFER',token);raise exception 'Stale account accepted';
+  exception when invalid_parameter_value then perform pg_temp.verify(true,'changed receiving account blocks stale admin acknowledgement'); end;
+  select r->>'refund_token' into strict token from jsonb_array_elements(public.admin_flight_demo_refunds()) r where r->>'id'=k->>'id';
+  perform public.admin_complete_flight_demo_refund((k->>'id')::uuid,'QA-NO-TRANSFER',token);
+  perform public.admin_complete_flight_demo_refund((k->>'id')::uuid,'QA-NO-TRANSFER',token);
+  perform set_config('request.jwt.claim.sub',customer::text,true);
+  perform pg_temp.verify(public.flight_demo_ticket((k->>'id')::uuid)->>'payment_status'='refunded','flight refund completion syncs customer status');
+  perform pg_temp.verify((select sum(amount)=1920 from public.payment_transactions where flight_demo_booking_id=(k->>'id')::uuid),'flight ledger contains actual funds, not the illustrative fare');
+  perform pg_temp.verify(jsonb_array_length(public.flight_demo_notifications((k->>'id')::uuid))=4,'flight held, paid, refund pending and refund completed each notify once');
+end $audit$;
+select * from small_payment_checks;
+rollback;

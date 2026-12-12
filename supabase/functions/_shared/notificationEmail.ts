@@ -1,7 +1,7 @@
 type Notice = {id:string;user_id:string;kind:string;title:string;body:string;link:string|null;created_at:string;email_claim_token:string}
 type Payload = {from:string;to:string;subject:string;html:string;text:string}
 type Config = {key:string;from:string;site:string}
-type FlightContext={reference:string;passenger_count:number;status:string;payment_status:string;total_price:number;refund_amount:number;hold_until?:string;legs:{origin:string;destination:string;departs_at:string;arrives_at:string;number:string;seats:string[]}[]}
+type FlightContext={reference:string;passenger_count:number;status:string;payment_status:string;total_price:number;refund_amount:number;hold_until?:string;payment_mode?:string;transfer_total?:number;refund_status?:string;legs:{origin:string;destination:string;departs_at:string;arrives_at:string;number:string;seats:string[]}[]}
 type Queue = {
   claim:()=>Promise<Notice[]>;
   recipient:(id:string)=>Promise<{email?:string;verified:boolean}>;
@@ -33,13 +33,15 @@ export function notificationEmailPayload(n:Notice,to:string,config:Config,flight
   const at=new Date(n.created_at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour12:false})
   const isFlight=n.kind.startsWith('flight_demo.')
   const title=isFlight&&!n.title.startsWith('[DEMO]')?'[DEMO] '+n.title:n.title
-  const disclaimer=isFlight?'VÉ MÁY BAY DEMO · Email thử nghiệm, không phải vé hàng không thật. Không chuyển khoản hoặc quét QR để thanh toán vé này.':''
-  const money=(v:number)=>Number(v).toLocaleString('vi-VN')+'đ Demo'
+  const bank=flight?.payment_mode==='bank_demo'
+  const disclaimer=isFlight?bank?'VÉ MÁY BAY DEMO · Không phải vé hàng không thật. Mức thanh toán thử 1/1.000 vẫn là chuyển khoản tiền thật. Chỉ dùng QR và số tiền trên vé còn hạn.':'VÉ MÁY BAY DEMO · Email thử nghiệm, không phải vé hàng không thật. Không chuyển khoản hoặc quét QR để thanh toán vé này.':''
+  const money=(v:number)=>Number(v).toLocaleString('vi-VN')+(bank?'đ':'đ Demo')
   const date=(v:string)=>new Date(v).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour12:false})
-  const state=flight?({held:'Đang giữ chỗ',confirmed:'Đã xác nhận Demo',cancelled:flight.payment_status==='refunded'?'Đã huỷ và hoàn tiền Demo':'Đã huỷ',expired:'Hết hạn giữ chỗ'}[flight.status]??'Mở vé để xem'):''
+  const state=flight?flight.refund_status==='pending'?'Đang chờ hoàn tiền':({held:'Đang giữ chỗ',confirmed:'Đã xác nhận Demo',cancelled:flight.payment_status==='refunded'?bank?'Đã huỷ và ghi nhận hoàn tiền':'Đã huỷ và hoàn tiền Demo':'Đã huỷ',expired:'Hết hạn giữ chỗ'}[flight.status]??'Mở vé để xem'):''
   const details=flight?[`Mã vé: ${flight.reference}`,`Trạng thái khi chuẩn bị email: ${state}`,`${flight.passenger_count} hành khách · Tổng ${money(flight.total_price)}`,
     ...flight.legs.map((leg,i)=>`${i===0?'Lượt đi':'Lượt về'}: ${leg.origin} → ${leg.destination}\n${leg.number} · ${date(leg.departs_at)} → ${date(leg.arrives_at)} (giờ Việt Nam)\nGhế theo thứ tự hành khách: ${leg.seats.join(', ')}`),
-    ...(flight.refund_amount>0?[`Đã hoàn: ${money(flight.refund_amount)}`]:[])].join('\n\n'):''
+    ...(bank?[`Mức thanh toán thử: ${money(flight.transfer_total??0)}`]:[]),
+    ...(flight.refund_amount>0?[`${flight.refund_status==='pending'?'Chờ hoàn':'Đã hoàn'}: ${money(flight.refund_amount)}`]:[])].join('\n\n'):''
   const note=`Sự kiện lúc ${at} (giờ Việt Nam). ${isFlight?'Mở vé Demo để xem trạng thái hiện tại.':'Mở đơn trên FoodTrip để xem trạng thái hiện tại trước khi thanh toán hoặc xử lý hoàn tiền.'}`
   const action=isFlight?'Xem vé Demo trên FoodTrip':'Xem đơn trên FoodTrip'
   const flightHtml=(disclaimer?`<p style="border:1px solid #d9ac60;background:#fff5de;padding:12px;border-radius:10px;font-size:14px;line-height:1.5"><strong>${escapeHtml(disclaimer)}</strong></p>`:'')+(details?`<p style="font-size:14px;line-height:1.6;white-space:pre-line;background:#f4ede1;padding:12px;border-radius:10px">${escapeHtml(details)}</p>`:'')

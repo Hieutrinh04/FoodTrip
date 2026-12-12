@@ -8,6 +8,7 @@ import { cancelBooking, getBooking } from '../lib/bookings.js'
 import EmptyState from '../components/ui/EmptyState.jsx'
 import Spinner from '../components/ui/Spinner.jsx'
 import AuthModal from '../components/auth/AuthModal.jsx'
+import SmallTransferNotice from '../components/booking/SmallTransferNotice.jsx'
 import { useAuth } from '../auth/AuthContext.jsx'
 import { useLanguage } from '../i18n/LanguageContext.jsx'
 
@@ -117,6 +118,9 @@ function BookingPaymentForAccount() {
         if (!stopped && row && row.payment_status !== 'pending') {
           if (row.payment_status === 'paid') toast.success({ vi: 'Đã nhận thanh toán. Đơn đặt phòng đã được xác nhận!', en: 'Payment received. Your booking is confirmed!' })
           setState((s) => ({ status: row.payment_status, booking: { ...s.payment?.booking, mock:row.payment_txn_ref==='DEMO' } }))
+        } else if(!stopped&&row){
+          const payment=await getSepayPayment(bookingId)
+          if(!stopped&&payment.status==='ok')setState(s=>({...s,payment}))
         }
       } catch { /* a missed poll is retried on the next tick */ }
     }
@@ -221,6 +225,7 @@ function BookingPaymentForAccount() {
       {backLink}
       <span className="eyebrow eyebrow-tick">{c.eyebrow}</span>
       <h1 className="mb-6 mt-3 text-3xl font-bold leading-[1.15] md:text-4xl">{state.payment?.mock ? (lang === 'vi' ? 'Thử thanh toán SePay' : 'Test SePay payment') : c.title}</h1>
+      <SmallTransferNotice fare={state.payment?.catalogueAmount??state.booking?.catalogueAmount} amount={state.payment?.demoTransfer?state.payment.totalAmount:state.booking?.transferTotal} lang={lang}/>
       {body}
       {authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}
     </div>
@@ -290,7 +295,7 @@ function PaidVoucher({ bookingId, lang }) {
         <dt className="text-ink-faint">{t('Phòng', 'Room')}</dt><dd>{b.room_name}</dd>
         <dt className="text-ink-faint">{t('Lưu trú', 'Stay')}</dt><dd>{b.check_in} → {b.check_out} · {b.nights} {t('đêm', 'night(s)')} · {b.guests} {t('khách', 'guest(s)')}</dd>
         <dt className="text-ink-faint">{t('Người đặt', 'Guest')}</dt><dd>{b.guest_name}{b.guest_phone ? ` · ${b.guest_phone}` : ''}</dd>
-        <dt className="text-ink-faint">{t('Đã trả', 'Paid')}</dt><dd className="font-bold text-chili">{formatVnd(b.total_price)}</dd>
+        <dt className="text-ink-faint">{t('Đã trả', 'Paid')}</dt><dd className="font-bold text-chili">{formatVnd(b.transfer_total??b.total_price)}</dd>
       </dl>
       <ol className="mt-4 list-decimal space-y-1 pl-5 text-sm text-ink-muted">
         {steps.map((step) => <li key={step}>{step}</li>)}

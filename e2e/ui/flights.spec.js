@@ -66,7 +66,7 @@ async function setup(page, { role = 'customer', broken = false, lost = false, lo
 test('round-trip Demo flight: choose, hold, confirm, reload, history and refund stay on FoodTrip', async ({ page }) => {
   const mock = await setup(page)
   await page.goto('/flights?from=SGN&to=DAD&date=2027-02-09&back=2027-02-11&people=2')
-  await expect(page.getByTestId('flight-demo-notice')).toContainText('không thu tiền ngân hàng')
+  await expect(page.getByTestId('flight-demo-notice')).toContainText('không xuất vé hãng')
   await page.getByRole('region', { name: 'Chọn lượt đi' }).getByRole('button', { name: 'Chọn chuyến', exact: true }).click()
   await page.getByRole('region', { name: 'Chọn lượt về' }).getByRole('button', { name: 'Chọn chuyến', exact: true }).click()
   for(const [leg,seats] of [['Ghế lượt đi',['1F','1A']],['Ghế lượt về',['3A','3B']]])for(const seat of seats)await page.getByRole('region',{name:leg,exact:true}).getByRole('button',{name:`Ghế ${seat}`,exact:true}).click()

@@ -151,12 +151,25 @@ Deno.serve(async (req) => {
     })
   }
 
+  if(body.flightDemoId){
+    const {data:k,error}=await admin.from('flight_demo_bookings').select('id,user_id,payment_mode,status,payment_status,payment_code,total_price,transfer_total,bank_received,refund_status,hold_until').eq('id',String(body.flightDemoId)).maybeSingle()
+    if(error||!k)return jsonResponse({error:'ticket-not-found'},{status:404})
+    if(k.user_id!==user.id)return jsonResponse({error:'not-your-ticket'},{status:403})
+    if(k.payment_mode!=='bank_demo')return jsonResponse({status:'simulation-only'})
+    if(k.payment_status==='paid')return jsonResponse({status:'paid'})
+    if(k.status!=='held'||!k.hold_until||Date.parse(k.hold_until)<=Date.now())return jsonResponse({status:'expired'})
+    if(mock)return jsonResponse({status:'mock-unsupported'})
+    const balance=busTransferBalance(Number(k.total_price),k.transfer_total,Number(k.bank_received))
+    if(balance.amount===0)return jsonResponse({status:'payment-review'})
+    return jsonResponse({status:'ok',...balance,content:k.payment_code,bank:config!.bank,accountNumber:config!.accountNumber,accountName:config!.accountName,
+      qrUrl:sepayQrUrl({bank:config!.bank,accountNumber:config!.accountNumber,amount:balance.amount,content:k.payment_code})})
+  }
   const bookingId = String(body.bookingId ?? '')
   if (!bookingId) return jsonResponse({ error: 'missing-booking' }, { status: 400 })
 
   const { data: booking, error } = await admin
     .from('bookings')
-    .select('id, user_id, total_price, payment_status, payment_method, payment_code, payment_txn_ref, paid_at, hotel_name, room_name, check_in, check_out, nights, guests, created_at, cancel_reason')
+    .select('id, user_id, total_price, transfer_total, payment_status, payment_method, payment_code, payment_txn_ref, paid_at, hotel_name, room_name, check_in, check_out, nights, guests, created_at, cancel_reason')
     .eq('id', bookingId)
     .maybeSingle()
   if (error || !booking) return jsonResponse({ error: 'booking-not-found' }, { status: 404 })
@@ -164,6 +177,7 @@ Deno.serve(async (req) => {
 
   const summary = {
     id: booking.id,
+    catalogueAmount:Number(booking.total_price),transferTotal:booking.transfer_total,
     hotelName: booking.hotel_name,
     roomName: booking.room_name,
     checkIn: booking.check_in,
@@ -181,12 +195,15 @@ Deno.serve(async (req) => {
   if (booking.payment_method === 'at_property') return jsonResponse({ status: booking.payment_status === 'pending' ? 'pay-at-property' : booking.payment_status, booking: summary })
   if (booking.payment_status !== 'pending') return jsonResponse({ status: booking.payment_status, booking: summary })
 
-  const amount = Number(booking.total_price)
+  const {data:receipts,error:receiptError}=await admin.from('payment_transactions').select('amount').eq('booking_id',booking.id).eq('provider','sepay').eq('outcome','underpaid')
+  if(receiptError)return jsonResponse({error:'payment-balance-unavailable'},{status:503})
+  const balance=busTransferBalance(Number(booking.total_price),booking.transfer_total,receipts??[]),{amount}=balance
+  if(amount===0)return jsonResponse({status:'payment-review',booking:summary})
   // Explicit mock mode never returns real bank details or a scannable QR.
-  if (mock) return jsonResponse({status:'ok',mock:true,amount,content:booking.payment_code,booking:summary})
+  if (mock) return jsonResponse({status:'ok',mock:true,...balance,content:booking.payment_code,booking:summary})
   return jsonResponse({
     status: 'ok',
-    amount,
+    ...balance,
     content: booking.payment_code,
     bank: config!.bank,
     accountNumber: config!.accountNumber,

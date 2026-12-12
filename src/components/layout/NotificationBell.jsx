@@ -12,7 +12,7 @@ const TOUR_STAGE={
   refund_pending:['Chờ hoàn tiền','Refund pending'],refund_account:['Đã lưu tài khoản hoàn','Refund account saved'],
   refunded:['Đã hoàn tiền','Refunded'],completed:['Đã hoàn thành','Completed'],
 }
-const FLIGHT_STAGE={held:['Đang giữ ghế','Seats held'],paid:['Đã thanh toán Demo','Demo paid'],cancelled:['Đã huỷ','Cancelled'],refunded:['Đã hoàn tiền Demo','Demo refunded'],expired:['Hết hạn giữ ghế','Hold expired']}
+const FLIGHT_STAGE={refund_pending:['Chờ hoàn tiền','Refund pending'],held:['Đang giữ ghế','Seats held'],paid:['Đã thanh toán Demo','Demo paid'],cancelled:['Đã huỷ','Cancelled'],refunded:['Đã hoàn tiền Demo','Demo refunded'],expired:['Hết hạn giữ ghế','Hold expired']}
 
 /**
  * The signed-in user's notifications: bookings paid, confirmed or cancelled,

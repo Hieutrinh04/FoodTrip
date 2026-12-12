@@ -51,6 +51,9 @@ test('all migrations on one schema: tenants, roles and private data', async (t) 
       await assert.doesNotReject(db.exec(sql.replace(/create extension[^;]*;/gi, '')), file)
     }
     for (const [name, id] of Object.entries(users)) await db.query('insert into auth.users(id,email) values($1,$2)', [id, `${name}@example.test`])
+    // Legacy/full-fare fixtures still exercise the original contract. New Demo
+    // payment tests enable the deployment policies explicitly in their scope.
+    await db.exec("update private.settings set value='1' where key='demo_hotel_transfer_divisor'; update private.settings set value='false' where key='demo_flight_bank'")
     await db.query('insert into public.admin_users(user_id) values($1)', [users.admin])
     const [{ id: property }] = await rows("insert into public.properties(hotel_place_id,name) values('hotel-a','Hotel A') returning id")
     const [{ id: otherProperty }] = await rows("insert into public.properties(hotel_place_id,name) values('hotel-b','Hotel B') returning id")
@@ -1677,6 +1680,66 @@ test('all migrations on one schema: tenants, roles and private data', async (t) 
       await as('customer');assert.equal((await rows('select public.bus_refund_quote($1) as q',[k.id]))[0].q.refund,960)
       await as('stranger');await rows("select public.bus_set_trip($1,'cancelled')",[out])
       await as('customer');assert.equal((await rows('select public.bus_ticket($1) as k',[k.id]))[0].k.refund_amount,960,'operator cancellation also uses the real small amount')
+    })
+    await t.test('hotel Demo transfers retain fares, secure the amount and refund actual money',async()=>{
+      await db.exec('reset role');await rows("update private.settings set value='1000' where key='demo_hotel_transfer_divisor'")
+      const room=(await rows("insert into public.room_inventory(property_id,name,capacity,nightly_price,quantity) values($1,'Demo small payment room',2,1000000,10) returning id",[property]))[0].id
+      const make=async()=>(await rows("insert into public.bookings(user_id,hotel_place_id,hotel_name,room_key,room_name,price_per_night,check_in,check_out,nights,guests,total_price,guest_name,payment_status) values($1,'hotel-a','Hotel small payment',$2,'Demo room',1000000,current_date+10,current_date+11,1,1,1000000,'Demo hotel guest','pending') returning *",[users.customer,room]))[0]
+      const b=await make();assert.equal(b.transfer_total,1000)
+      await as('customer');await assert.rejects(rows('update public.bookings set transfer_total=1 where id=$1',[b.id]),/cannot be changed/)
+      const pay=async(amount,tx)=>{await db.exec('reset role');return (await rows("select public.apply_sepay_transfer($1,'QA-HOTEL',false) as p",[{id:tx,transferAmount:amount,content:b.payment_code,transferType:'in',accountNumber:'QA-HOTEL'}]))[0].p}
+      assert.equal((await pay(400,999101)).outcome,'underpaid')
+      await as('customer');await assert.rejects(rows("update public.bookings set payment_status='cancelled' where id=$1",[b.id]),/payment-in-progress/)
+      assert.equal((await pay(600,999102)).outcome,'paid')
+      assert.equal((await pay(600,999102)).duplicate,true)
+      await as('customer');const q=(await rows('select public.booking_refund_quote($1) as q',[b.id]))[0].q
+      assert.equal(q.refund_amount,1000)
+      await rows("select public.guest_cancel_booking($1,'QA cancel','QA BANK','0123456789','DEMO QA')",[b.id])
+      await db.exec('reset role');assert.equal((await rows('select refund_amount::int from public.bookings where id=$1',[b.id]))[0].refund_amount,1000)
+      const expiring=await make()
+      await rows("select public.apply_sepay_transfer($1,'QA-HOTEL',false)",[{id:999103,transferAmount:400,content:expiring.payment_code,transferType:'in',accountNumber:'QA-HOTEL'}])
+      await rows("update public.bookings set created_at=clock_timestamp()-interval '31 minutes' where id=$1",[expiring.id])
+      await rows('select public.expire_unpaid_bookings()')
+      assert.deepEqual((await rows('select payment_status,refund_status,refund_amount::int from public.bookings where id=$1',[expiring.id]))[0],{payment_status:'cancelled',refund_status:'pending',refund_amount:400})
+      await rows("update private.settings set value='1' where key='demo_hotel_transfer_divisor'")
+    })
+    await t.test('bank-paid flight Demo requires bank receipts and real refund acknowledgement',async()=>{
+      await db.exec('reset role');await rows("update private.settings set value='true' where key='demo_flight_bank'")
+      await as('customer')
+      const date=(await rows("select ((now() at time zone 'Asia/Ho_Chi_Minh')::date+310)::text as d"))[0].d
+      const out=(await rows("select public.flight_demo_search('SGN','HPH',$1) as f",[date]))[0].f[0]
+      const back=(await rows("select public.flight_demo_search('HPH','SGN',$1::date+2) as f",[date]))[0].f[0]
+      const k=(await rows("select public.flight_demo_reserve_seats($1,$2,array['Bank flight guest'],'0900000000',$3,$4,array[72],array[71]) as k",[out.id,back.id,crypto.randomUUID(),out.price+back.price]))[0].k
+      assert.equal(k.payment_mode,'bank_demo');assert.equal(k.transfer_total,Math.ceil(k.total_price/1000));assert.match(k.payment_code,/^FT[A-F0-9]{10}$/)
+      await assert.rejects(rows('select public.flight_demo_confirm($1)',[k.id]),/bank-payment-required/)
+      await assert.rejects(rows('select public.flight_demo_cancel_checked($1,$2)',[k.id,k.state_token]),/bank-cancel-required/)
+      const pay=async(amount,tx,code=k.payment_code)=>{await db.exec('reset role');return (await rows("select public.apply_sepay_transfer($1,'QA-FLIGHT',false) as p",[{id:tx,transferAmount:amount,content:code,transferType:'in',accountNumber:'QA-FLIGHT'}]))[0].p}
+      const first=Math.floor(k.transfer_total/2)
+      assert.equal((await pay(first,999201)).outcome,'underpaid')
+      await as('customer');await assert.rejects(rows("select public.flight_demo_cancel_bank($1,$2,'QA BANK','0123456789','DEMO QA')",[k.id,k.state_token]),/flight-booking-changed/)
+      assert.equal((await pay(k.transfer_total-first,999202)).outcome,'paid')
+      assert.equal((await pay(k.transfer_total-first,999202)).duplicate,true)
+      await as('customer');const paid=(await rows('select public.flight_demo_ticket($1) as k',[k.id]))[0].k
+      assert.equal(paid.bank_received,k.transfer_total);assert.equal(paid.payment_status,'paid')
+      const cancelled=(await rows("select public.flight_demo_cancel_bank($1,$2,'QA BANK','0123456789','DEMO QA') as k",[k.id,paid.state_token]))[0].k
+      assert.equal(cancelled.refund_status,'pending');assert.equal(cancelled.payment_status,'paid');assert.equal(cancelled.refund_amount,k.transfer_total)
+      await denied('select public.admin_flight_demo_refunds()')
+      await as('admin');let refund=(await rows('select public.admin_flight_demo_refunds() as r'))[0].r.find(r=>r.id===k.id)
+      await as('customer');await rows("select public.flight_demo_refund_account($1,'QA BANK','9988776655','DEMO QA')",[k.id])
+      await as('admin');await assert.rejects(rows("select public.admin_complete_flight_demo_refund($1,'QA-REAL-REFUND',$2)",[k.id,refund.refund_token]),/refund-changed/)
+      refund=(await rows('select public.admin_flight_demo_refunds() as r'))[0].r.find(r=>r.id===k.id)
+      await rows("select public.admin_complete_flight_demo_refund($1,'QA-REAL-REFUND',$2)",[k.id,refund.refund_token])
+      await rows("select public.admin_complete_flight_demo_refund($1,'QA-REAL-REFUND',$2)",[k.id,refund.refund_token])
+      await as('customer');assert.equal((await rows('select public.flight_demo_ticket($1) as k',[k.id]))[0].k.payment_status,'refunded')
+      assert.deepEqual((await rows('select public.flight_demo_notifications($1) as n',[k.id]))[0].n.map(n=>n.kind),['flight_demo.held','flight_demo.paid','flight_demo.refund_pending','flight_demo.refunded'])
+      const expiring=(await rows("select public.flight_demo_reserve_seats($1,null,array['Expired bank guest'],'0900000000',$2,$3,array[72],null) as k",[out.id,crypto.randomUUID(),out.price]))[0].k
+      assert.equal((await pay(100,999203,expiring.payment_code)).outcome,'underpaid')
+      await rows("update public.flight_demo_bookings set hold_until=clock_timestamp()-interval '1 second' where id=$1",[expiring.id]);await rows('select private.flight_demo_expire()')
+      await as('customer');const expired=(await rows('select public.flight_demo_ticket($1) as k',[expiring.id]))[0].k
+      assert.equal(expired.status,'expired');assert.equal(expired.refund_amount,100);assert.equal(expired.refund_status,'pending')
+      assert.equal((await pay(10,999204,expiring.payment_code)).outcome,'seats-gone')
+      await as('customer');assert.equal((await rows('select public.flight_demo_ticket($1) as k',[expiring.id]))[0].k.refund_amount,110)
+      await db.exec('reset role');await rows("update private.settings set value='false' where key='demo_flight_bank'")
     })
     await t.test('email queue leases, frozen retries, stale tour events and admin diagnostics',async()=>{
       await as('customer')

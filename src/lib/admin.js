@@ -321,23 +321,28 @@ export async function hideTour(id, note) {
 /** Bookings owed a refund (guest cancelled under the policy, or hotel rejected), oldest first. */
 export async function listRefunds() {
   const { data, error } = await supabase.from('bookings')
-    .select('id, hotel_name, guest_name, guest_phone, guest_email, total_price, refund_amount, refund_bank, refund_account, refund_holder, fulfillment_status, cancel_reason, hotel_note, cancelled_at, payment_code')
+    .select('id, hotel_name, guest_name, guest_phone, guest_email, total_price, transfer_total, refund_amount, refund_bank, refund_account, refund_holder, fulfillment_status, cancel_reason, hotel_note, cancelled_at, payment_code')
     .eq('refund_status', 'pending').order('cancelled_at', { ascending: true }).limit(200)
   if (error) throw error
   // Tour refund rows include a token for the amount and bank account reviewed by the admin.
   const tours=await supabase.rpc('admin_tour_refunds')
   if(tours.error)throw tours.error
+  const flights=await supabase.rpc('admin_flight_demo_refunds')
+  if(flights.error)throw flights.error
   const tourRows=(tours.data??[]).map(r=>({...r,kind:'tour',hotel_name:r.tour_snapshot?.title??'Tour',guest_phone:r.phone,fulfillment_status:'tour_cancelled',cancel_reason:r.note,cancelled_at:r.created_at}))
-  const rows = [...data.map((b) => ({ ...b, kind: 'stay' })), ...tourRows]
+  const flightRows=(flights.data??[]).map(r=>({...r,kind:'flight',hotel_name:'Máy bay Demo',guest_phone:r.phone,fulfillment_status:'flight_cancelled',cancelled_at:r.created_at}))
+  const rows = [...data.map((b) => ({ ...b,total_price:b.transfer_total??b.total_price, kind: 'stay' })), ...tourRows,...flightRows]
   return { rows, count: rows.length }
 }
 
 export async function completeRefund(id, reference, kind = 'stay', token) {
-  const { error } = kind === 'tour'
+  const { error } = kind === 'flight'
+    ? await supabase.rpc('admin_complete_flight_demo_refund',{p_ticket:id,p_reference:reference,p_token:token})
+    : kind === 'tour'
     ? await supabase.rpc('admin_complete_tour_refund_checked', { p_reservation: id, p_reference: reference, p_token:token })
     : await supabase.rpc('admin_complete_refund', { p_booking: id, p_reference: reference })
   if (error) throw error
-  if(kind==='tour')announceBookingChange()
+  if(kind==='tour'||kind==='flight')announceBookingChange()
 }
 
 /** What people asked the assistant: `show` — 'wrong' (👎), 'unsure' (out of scope or low confidence), 'unreviewed', 'all'. */
