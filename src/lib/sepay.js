@@ -33,6 +33,23 @@ export async function getBookingPaymentStatus(bookingId) {
   return data
 }
 
+/** The transfer details for one of the traveller's confirmed tour reservations, or its status. */
+export async function getTourPayment(reservationId) {
+  const { data, error } = await supabase.functions.invoke('sepay-create-payment', { body: { reservationId } })
+  if (error) {
+    const status = error.context?.status
+    throw new Error(status === 401 ? 'auth-required' : status === 403 ? 'not-your-booking' : status === 404 ? 'not-found' : 'failed')
+  }
+  return data
+}
+
+/** A tour reservation's payment status as the database has it. */
+export async function getTourPaymentStatus(reservationId) {
+  const { data, error } = await supabase.from('tour_reservations').select('payment_status, paid_at, status').eq('id', reservationId).maybeSingle()
+  if (error) throw error
+  return data
+}
+
 export async function mockSepayTransfer(bookingId, key, scenario) {
   const { data,error } = await supabase.rpc('mock_sepay_transfer',{p_booking:bookingId,p_key:key,p_scenario:scenario})
   if (error) throw error

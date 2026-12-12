@@ -10,16 +10,16 @@
   "purpose": "grounded answer style; not a source of live facts",
   "splits": {
     "train": {
-      "rows": 345,
-      "sha256": "3a72292bf6dc3ef8422fbfde61cf903058f54b86780e6a7a56ddc1d3deb931a1"
+      "rows": 471,
+      "sha256": "d8740e27df36d457960f3598f19719dbaa234fb360c775369a256da752959efc"
     },
     "validation": {
-      "rows": 70,
-      "sha256": "c165d929b2a65c95b9e1cbe27185dce1b39df437c196db9cf58b364f7ffd4009"
+      "rows": 88,
+      "sha256": "d3bdc085a33e1bb913910e194fdd2bdedcac5f537d907c86ddbac0cccb30594c"
     },
     "test": {
-      "rows": 106,
-      "sha256": "6905d0ab87a91a30d84790d75a164f08988bf429c2cf07887b1ae8deebcbb024"
+      "rows": 124,
+      "sha256": "a04f833a3d6568f5621796bd7b7fb13fb8f9d6c0359c2406fb8d6a209ac37806"
     }
   }
 }

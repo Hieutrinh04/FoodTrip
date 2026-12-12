@@ -3,9 +3,10 @@
 // POST { message, lang?, history? }  → { id, intent, confidence, source, slots, reply: { text, links }, faq, related, action, answeredBy }
 // POST { feedback: { id, helpful } } → { ok }
 //
-// The message is read by the trained model (ml/assistant, on a Hugging Face
-// Space at ASSISTANT_MODEL_URL) when it is configured, answers in time and is
-// sure enough; otherwise by the rules (_shared/assistant/rules.js). The answer
+// The message is read by the rules (_shared/assistant/rules.js); where they are
+// unsure, the trained model (ml/assistant, on a Hugging Face Space at
+// ASSISTANT_MODEL_URL) decides when it is configured, answers in time and is
+// sure (_shared/assistant/combine.js). The answer
 // is FoodTrip's own text: the closest FAQ entry when the trained retriever (the
 // Space's /answer) or word matching is sure enough (_shared/assistant/reply.js),
 // else the intent's answer; a trip request is handed to the planner.
@@ -17,14 +18,13 @@
 import { jsonResponse, handleOptions } from '../_shared/cors.ts'
 import { INTENT_IDS, SLOTS } from '../_shared/assistant/intents.js'
 import { ruleIntent } from '../_shared/assistant/rules.js'
+import { combineReadings } from '../_shared/assistant/combine.js'
 import { composeReply, FAQ_IDS } from '../_shared/assistant/reply.js'
 import { contextualQuestion, conversationHistory, redact } from '../_shared/assistant/conversation.js'
 import { generateReply } from '../_shared/assistant/generate.js'
 import { assessPlaceData, generatePlaceAssessment, placeEvidence } from '../_shared/assistant/placeAssessment.js'
 
 const MODEL_TIMEOUT_MS = 6000
-// Below this the model's guess is not trusted over the rules'.
-const MIN_MODEL_CONFIDENCE = 0.6
 
 type Slot = { type: string; text: string }
 type Reading = { intent: string; confidence: number; source: 'model' | 'rules'; slots: Slot[] }
@@ -34,7 +34,16 @@ function db() {
   return url && key ? { url: `${url}/rest/v1/assistant_messages`, headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json' } } : null
 }
 
-/** The trained model's reading, or null (not configured, asleep, slow, failing or unsure). */
+/** Hosted backups for prose when the Colab-trained generator is not available: Gemini, DeepSeek, then Anthropic. */
+function hostedModels() {
+  return {
+    geminiKey: Deno.env.get('GEMINI_API_KEY'), geminiModel: Deno.env.get('GEMINI_MODEL'),
+    deepseekKey: Deno.env.get('DEEPSEEK_API_KEY'), deepseekModel: Deno.env.get('DEEPSEEK_MODEL'),
+    apiKey: Deno.env.get('ANTHROPIC_API_KEY'), model: Deno.env.get('ASSISTANT_CHAT_MODEL'),
+  }
+}
+
+/** The trained model's reading, or null (not configured, asleep, slow or failing). */
 async function modelReading(message: string): Promise<Reading | null> {
   const url = Deno.env.get('ASSISTANT_MODEL_URL'), token = Deno.env.get('ASSISTANT_MODEL_TOKEN')
   if (!url || !token) return null
@@ -45,7 +54,7 @@ async function modelReading(message: string): Promise<Reading | null> {
     })
     if (!res.ok) return null
     const out = await res.json()
-    if (!INTENT_IDS.includes(out?.intent) || typeof out.confidence !== 'number' || out.confidence < MIN_MODEL_CONFIDENCE) return null
+    if (!INTENT_IDS.includes(out?.intent) || typeof out.confidence !== 'number') return null
     const slots = (Array.isArray(out.slots) ? out.slots : [])
       .filter((s: Slot) => SLOTS.includes(s?.type) && typeof s.text === 'string' && s.text.length <= 120)
       .map((s: Slot) => ({ type: s.type, text: s.text }))
@@ -82,9 +91,7 @@ Deno.serve(async (request) => {
     if (!evidence) return jsonResponse({ error: 'invalid-place' }, { status: 400 })
     const lang = body.lang === 'en' ? 'en' : 'vi'
     const assessment = assessPlaceData(evidence, lang)
-    const generated = await generatePlaceAssessment(evidence, lang, {
-      apiKey: Deno.env.get('ANTHROPIC_API_KEY'), model: Deno.env.get('ASSISTANT_CHAT_MODEL'),
-    })
+    const generated = await generatePlaceAssessment(evidence, lang, hostedModels())
     return jsonResponse({ assessment: { ...assessment, ...(generated ? { text: generated, source: 'model' } : {}) } })
   }
 
@@ -104,16 +111,12 @@ Deno.serve(async (request) => {
   const history = conversationHistory(body.history)
   const question = contextualQuestion(message, history)
   const [modelRead, retrieved] = await Promise.all([modelReading(question), retrieverHits(question)])
-  const reading: Reading = modelRead ?? { ...ruleIntent(question), slots: [] } as Reading
-  // Clear food requests must not be sent back to a generic website FAQ by an
-  // older trained intent classifier. The browser uses the same precedence.
-  const local = ruleIntent(question)
-  if (local.intent === 'find_food') { reading.intent = local.intent; reading.confidence = local.confidence; reading.source = 'rules' }
+  const reading = combineReadings(ruleIntent(question), modelRead) as Reading
   const composed = composeReply(question, reading, lang, retrieved ? { hits: retrieved.hits, threshold: retrieved.threshold } : {})
   const [id, generated] = await Promise.all([
     remember(message, lang, { ...reading, intent: composed.intent }),
-    generateReply({ message, lang, history, composed }, {
-      apiKey: Deno.env.get('ANTHROPIC_API_KEY'), model: Deno.env.get('ASSISTANT_CHAT_MODEL'),
+    generateReply({ message, question, lang, history, composed, hits: retrieved?.hits }, {
+      ...hostedModels(),
       localUrl: Deno.env.get('ASSISTANT_GENERATOR_URL'), localToken: Deno.env.get('ASSISTANT_GENERATOR_TOKEN'),
     }),
   ])

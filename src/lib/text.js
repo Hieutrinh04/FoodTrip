@@ -26,6 +26,8 @@ export const STOPWORDS = new Set([
   'an', 'uong', 'choi', 'tham', 'quan', 'review', 'quay', 'vong',
   'plan', 'trip', 'days', 'day', 'night', 'nights', 'people', 'person', 'budget', 'for', 'the', 'and',
   'with', 'want', 'like', 'about', 'from', 'per', 'week', 'group',
+  // Greetings: "xin chào" must not read as a trip to the city of "cháo ấu tẩu".
+  'xin', 'chao', 'hello', 'hi',
 ])
 
 /** Query/document tokens: normalised, split, stopwords and bare numbers removed. */

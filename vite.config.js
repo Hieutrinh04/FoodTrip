@@ -2,6 +2,14 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { requireLocalSupabase } from './scripts/e2e-safety.mjs'
+import { SECURITY_HEADERS } from './scripts/securityHeaders.mjs'
+
+// `vite preview` serves the production build with the production security
+// headers, so the CSP can be checked locally. Plain-HTTP localhost drops the
+// two HTTPS-only parts.
+const PREVIEW_HEADERS = Object.fromEntries(Object.entries(SECURITY_HEADERS)
+  .filter(([key]) => key !== 'Strict-Transport-Security')
+  .map(([key, value]) => [key, key === 'Content-Security-Policy' ? value.replace(/;\s*upgrade-insecure-requests/, '') : value]))
 
 export default defineConfig(({ mode }) => ({
   ...(mode === 'e2e' ? {
@@ -18,6 +26,7 @@ export default defineConfig(({ mode }) => ({
     },
   } : {}),
   plugins: [react(), tailwindcss()],
+  preview: { headers: PREVIEW_HEADERS },
   // MapLibre's worker is an ES module and the library spawns it with
   // `{ type: 'module' }`, so Vite must emit it as ESM rather than the default
   // IIFE — see src/lib/maplibreSetup.js.

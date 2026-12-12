@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react'
+import { useToast } from '../components/ui/Toast.jsx'
 import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { Bed, MapPin, X, UserCircle, QrCode } from '@phosphor-icons/react'
+import { Bed, MapPin, X, UserCircle, QrCode, Storefront } from '@phosphor-icons/react'
 import { getMyBookings, cancelBooking } from '../lib/bookings.js'
 import { FULFILLMENT } from '../lib/partner.js'
 import EmptyState from '../components/ui/EmptyState.jsx'
 import Spinner from '../components/ui/Spinner.jsx'
 import AuthModal from '../components/auth/AuthModal.jsx'
 import MyTourReservations from '../components/booking/MyTourReservations.jsx'
+import MyBusTickets from '../components/booking/MyBusTickets.jsx'
+import MyFlightTickets from '../components/booking/MyFlightTickets.jsx'
 import BookingRefund from '../components/booking/BookingRefund.jsx'
 import ReviewForm from '../components/reviews/ReviewForm.jsx'
 import { myReviews, stayReviewable } from '../lib/reviews.js'
@@ -17,7 +20,7 @@ import { fadeUp, staggerContainer } from '../motion/variants.js'
 
 const C = {
   vi: {
-    eyebrow: 'Đặt chỗ của tôi', title: 'Phòng và tour bạn đã đặt.',
+    eyebrow: 'Đặt chỗ của tôi', title: 'Phòng, tour và vé của bạn.',
     loginTitle: 'Đăng nhập để xem đặt phòng',
     loginHint: 'Lịch sử đặt phòng của bạn sẽ xuất hiện ở đây.',
     loginCta: 'Đăng nhập',
@@ -26,13 +29,17 @@ const C = {
     emptyCta: 'Tạo lịch trình',
     loading: 'Đang tải đặt phòng…', cancel: 'Huỷ đặt phòng', pay: 'Thanh toán',
     hotelSays: 'Khách sạn:', rejectedNote: 'Khách sạn đã từ chối đơn này — FoodTrip hoàn lại toàn bộ tiền cho bạn.',
+    rejectedAtHotel: 'Khách sạn đã từ chối đơn này. Bạn chưa trả tiền nên không có gì cần hoàn.',
+    payAtHotel: 'Trả tại khách sạn',
+    payAtHotelNote: (amount) => `Thanh toán ${amount} trực tiếp cho khách sạn khi nhận phòng. Đọc mã đặt phòng ở quầy lễ tân.`,
+    paidAtHotel: 'Đã thanh toán trực tiếp tại khách sạn.',
     loadError: 'Chưa tải được đặt phòng. Kiểm tra kết nối rồi thử lại.', retry: 'Thử lại', cancelError: 'Chưa hủy được đơn; đơn có thể vừa đổi trạng thái. Hãy kiểm tra lại trước khi thử tiếp.',
     confirmCancel: 'Huỷ đặt phòng này?',
     status: { pending: 'Chờ thanh toán', paid: 'Đã thanh toán', failed: 'Thanh toán thất bại', cancelled: 'Đã huỷ', refunded: 'Đã hoàn tiền' },
     nights: (n) => (n === 1 ? '1 đêm' : `${n} đêm`),
   },
   en: {
-    eyebrow: 'My bookings', title: 'Rooms and tours you’ve booked.',
+    eyebrow: 'My bookings', title: 'Your rooms, tours and tickets.',
     loginTitle: 'Log in to see your bookings',
     loginHint: 'Your booking history will show up here.',
     loginCta: 'Log in',
@@ -41,6 +48,10 @@ const C = {
     emptyCta: 'Plan a trip',
     loading: 'Loading your bookings…', cancel: 'Cancel booking', pay: 'Pay now',
     hotelSays: 'Hotel:', rejectedNote: 'The hotel declined this booking — FoodTrip refunds you in full.',
+    rejectedAtHotel: 'The hotel declined this booking. You had not paid, so there is nothing to refund.',
+    payAtHotel: 'Pay at hotel',
+    payAtHotelNote: (amount) => `Pay ${amount} to the hotel when you check in. Give the booking code at the front desk.`,
+    paidAtHotel: 'Paid at the hotel.',
     loadError: 'Could not load bookings. Check your connection and retry.', retry: 'Retry', cancelError: 'Could not cancel; the booking may have changed. Check its latest status before retrying.',
     confirmCancel: 'Cancel this booking?',
     status: { pending: 'Payment pending', paid: 'Paid', failed: 'Payment failed', cancelled: 'Cancelled', refunded: 'Refunded' },
@@ -66,6 +77,7 @@ export default function MyBookings() {
 }
 
 function BookingsForAccount() {
+  const toast = useToast()
   const { lang } = useLanguage()
   const c = C[lang]
   const { user, hasAuth } = useAuth()
@@ -108,6 +120,7 @@ function BookingsForAccount() {
     setCancelling(id); setCancelError(false)
     try {
       await cancelBooking(id)
+      toast.success({ vi: 'Đã huỷ đơn đặt phòng.', en: 'Booking cancelled.' })
       setBookings((prev) => prev.map((b) => (b.id === id ? { ...b, payment_status: 'cancelled' } : b)))
     } catch {
       // Already paid or cancelled elsewhere: show what the database has.
@@ -170,21 +183,34 @@ function BookingsForAccount() {
                     </div>
                   </div>
                   <span className={`shrink-0 font-utility text-2xs font-bold uppercase tracking-wide px-2.5 py-1 rounded-full ${STATUS_STYLE[b.payment_status]}`}>
-                    {c.status[b.payment_status]}
+                    {b.payment_method === 'at_property' && b.payment_status === 'pending' ? c.payAtHotel : c.status[b.payment_status]}
                   </span>
                 </div>
                 {/* The hotel's answer, once the booking is paid: confirmed, in house… */}
                 {b.payment_txn_ref === 'DEMO' && <p className="rounded-lg bg-lantern/10 px-3 py-2 text-xs text-ink-muted">{lang === 'vi' ? 'SePay mocktest · Không có tiền thật. Đơn thử không được đối soát hoặc hoàn tiền thật.' : 'SePay mock test · No real funds. Test orders cannot receive real payouts or refunds.'}</p>}
-                {b.payment_status === 'paid' && FULFILLMENT[b.fulfillment_status] && (
+                {b.payment_method === 'at_property' && ['pending', 'paid'].includes(b.payment_status) && (
+                  <p className="flex items-start gap-1.5 rounded-lg bg-herb/10 px-3 py-2 text-xs text-ink-muted">
+                    <Storefront size={13} className="mt-0.5 shrink-0 text-herb" />
+                    {b.payment_status === 'paid' ? c.paidAtHotel : c.payAtHotelNote(formatVnd(b.total_price))}
+                  </p>
+                )}
+                {(b.payment_status === 'paid' || (b.payment_method === 'at_property' && (b.payment_status === 'pending' || b.fulfillment_status === 'rejected'))) && FULFILLMENT[b.fulfillment_status] && (
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span className="text-ink-faint">{c.hotelSays}</span>
                     <span className={`rounded-full px-2 py-0.5 font-utility text-micro font-semibold ${FULFILLMENT[b.fulfillment_status].style}`}>{FULFILLMENT[b.fulfillment_status][lang]}</span>
-                    {b.fulfillment_status === 'rejected' && <span className="w-full text-chili">{c.rejectedNote}{b.hotel_note ? ` — ${b.hotel_note}` : ''}</span>}
+                    {b.fulfillment_status === 'rejected' && <span className="w-full text-chili">{b.payment_method === 'at_property' ? c.rejectedAtHotel : c.rejectedNote}{b.hotel_note ? ` — ${b.hotel_note}` : ''}</span>}
                   </div>
                 )}
                 <div className="flex items-center gap-1.5 text-md">
                   <Bed size={14} className="text-herb shrink-0" /> {b.room_name}
                 </div>
+                {/* The code the front desk asks for, and whose name the room is under. */}
+                {b.payment_code && (
+                  <div className="font-utility text-xs text-ink-muted">
+                    {lang === 'vi' ? 'Mã đặt phòng' : 'Booking code'}: <span className="font-bold tracking-wide text-ink">{b.payment_code}</span>
+                    {b.guest_name ? ` · ${b.guest_name}` : ''}
+                  </div>
+                )}
                 <div className="font-utility text-sm text-ink-faint">
                   {b.check_in} → {b.check_out} · {c.nights(b.nights)}
                 </div>
@@ -195,7 +221,7 @@ function BookingsForAccount() {
                 {(reviews.has(b.id) || stayReviewable(b)) && (
                   <ReviewForm kind="stay" refId={b.id} review={reviews.get(b.id)} lang={lang} onSaved={() => setReviewTick((n) => n + 1)} />
                 )}
-                {b.payment_status === 'pending' && (
+                {b.payment_status === 'pending' && b.payment_method !== 'at_property' && (
                   <div className="mt-auto flex flex-wrap gap-2">
                     <Link
                       to={`/pay/${b.id}`}
@@ -219,6 +245,8 @@ function BookingsForAccount() {
       )}
 
       {user && <MyTourReservations lang={lang} reviews={reviews} onReviewed={() => setReviewTick((n) => n + 1)} />}
+      {user && <MyBusTickets lang={lang} />}
+      {user && <MyFlightTickets />}
 
       {authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}
     </div>

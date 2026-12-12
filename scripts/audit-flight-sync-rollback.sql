@@ -1,0 +1,40 @@
+begin;
+set local lock_timeout='5s';
+set local statement_timeout='60s';
+create temporary table sync_checks(name text,passed boolean) on commit drop;
+create function pg_temp.check_sync(ok boolean,name text) returns void language plpgsql as $$
+begin if ok is distinct from true then raise exception 'Flight sync audit failed: %',name; end if;
+insert into sync_checks values(name,true); end $$;
+do $audit$
+declare customer uuid; outbound uuid; inbound uuid; held jsonb; paid jsonb; cancelled jsonb; expired jsonb; rejected boolean;
+  at timestamptz:=now()+interval '280 days'+random()*interval '1 hour';
+begin
+  select id into strict customer from auth.users where email='bus-demo-02@foodtrip.example.test';
+  insert into public.flight_demo_departures(origin,destination,departs_at,arrives_at,price) values('CAH','HPH',at,at+interval '2 hours',700000) returning id into outbound;
+  insert into public.flight_demo_departures(origin,destination,departs_at,arrives_at,price) values('HPH','CAH',at+interval '2 days',at+interval '2 days 2 hours',700000) returning id into inbound;
+  perform set_config('request.jwt.claim.sub',customer::text,true);
+  held:=public.flight_demo_reserve_seats(outbound,inbound,array['Demo sync An','Demo sync Binh'],'0900000000',gen_random_uuid(),2800000,array[1,6],array[13,18]);
+  perform pg_temp.check_sync(held->>'state_token' is not null and held->>'server_now' is not null,'booking returns server clock and state token');
+  paid:=public.flight_demo_confirm((held->>'id')::uuid);
+  perform pg_temp.check_sync(paid->>'payment_status'='paid','payment updates canonical booking');
+  perform pg_temp.check_sync(public.flight_demo_confirm((held->>'id')::uuid)->>'paid_at'=paid->>'paid_at','payment retry preserves original confirmation');
+  rejected:=false;
+  begin perform public.flight_demo_cancel_checked((held->>'id')::uuid,held->>'state_token');
+  exception when sqlstate '22023' then rejected:=sqlerrm='flight-booking-changed'; end;
+  perform pg_temp.check_sync(rejected,'stale unpaid cancellation cannot cancel a newly paid booking');
+  perform pg_temp.check_sync(public.flight_demo_ticket((held->>'id')::uuid)->>'status'='confirmed','rejected cancellation leaves paid booking intact');
+  cancelled:=public.flight_demo_cancel_checked((held->>'id')::uuid,paid->>'state_token');
+  perform pg_temp.check_sync(cancelled->>'payment_status'='refunded' and (cancelled->>'refund_amount')::bigint=2800000,'reviewed cancellation refunds full Demo total');
+  perform pg_temp.check_sync(public.flight_demo_cancel_checked((held->>'id')::uuid,paid->>'state_token')->>'cancelled_at'=cancelled->>'cancelled_at','cancel retry preserves original refund timestamp');
+  perform pg_temp.check_sync(public.flight_demo_confirm((held->>'id')::uuid)->>'status'='cancelled','delayed payment returns cancellation without revival');
+  perform pg_temp.check_sync(public.flight_demo_seatmap(outbound)->'taken'='[]'::jsonb and public.flight_demo_seatmap(inbound)->'taken'='[]'::jsonb,'both seat sets released');
+  perform pg_temp.check_sync(exists(select 1 from jsonb_array_elements(public.flight_demo_my_tickets()) k where k->>'id'=held->>'id' and k->>'payment_status'='refunded' and k->'legs'->1->'seats'='["3A","3F"]'::jsonb),'history reflects refund and exact return seats');
+  expired:=public.flight_demo_reserve_seats(outbound,null,array['Demo sync expiry'],'0900000000',gen_random_uuid(),700000,array[72],null);
+  update public.flight_demo_bookings set hold_until=clock_timestamp()+interval '20 milliseconds' where id=(expired->>'id')::uuid;
+  perform pg_sleep(0.05);
+  expired:=public.flight_demo_confirm((expired->>'id')::uuid);
+  perform pg_temp.check_sync(expired->>'status'='expired' and expired->>'payment_status'='unpaid','expiry uses live clock even inside older SQL transaction');
+  perform pg_temp.check_sync(public.flight_demo_seatmap(outbound)->'taken'='[]'::jsonb,'expired seat released without payment');
+end $audit$;
+select * from sync_checks;
+rollback;

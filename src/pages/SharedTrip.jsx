@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { MapTrifold, LinkBreak } from '@phosphor-icons/react'
@@ -6,6 +6,8 @@ import ItineraryTicket from '../components/ticket/ItineraryTicket.jsx'
 import { getCity, getPlace, registerCustomPlaces } from '../data/destinations.js'
 import { usePageMeta } from '../hooks/usePageMeta.js'
 import { getPublicItinerary } from '../lib/itineraries.js'
+import { destinationWeatherLocation } from '../lib/tripWeather.js'
+import GettingThere from '../components/planner/GettingThere.jsx'
 import { fetchCustomPlaces } from '../lib/customPlacesCache.js'
 import EmptyState from '../components/ui/EmptyState.jsx'
 import Spinner from '../components/ui/Spinner.jsx'
@@ -52,6 +54,12 @@ export default function SharedTrip() {
   const c = C[lang]
   const [status, setStatus] = useState('loading') // loading | ready | not-found
   const [trip, setTrip] = useState(null)
+  // A viewer may set off from somewhere else than the person who shared it.
+  const [originChoice, setOriginChoice] = useState('')
+  const tripLocation = useMemo(
+    () => trip ? destinationWeatherLocation(trip.city_id, (trip.days?.flat() ?? []).map((stop) => getPlace(stop.placeId) ?? stop.placeSnapshot ?? stop)) : null,
+    [trip],
+  )
   const tripName = trip ? tripCity(trip)?.name?.[lang] : null
   usePageMeta({ title: tripName ? (lang === 'vi' ? `Lịch trình ${tripName}, ${trip.duration} ngày` : `${trip.duration}-day trip in ${tripName}`) : null })
 
@@ -67,6 +75,7 @@ export default function SharedTrip() {
       await hydrateCustomPlaces(data.days)
       if (cancelled) return
       setTrip(data)
+      setOriginChoice(data.origin_id ?? '')
       setStatus('ready')
     }).catch(() => { if (!cancelled) setStatus('not-found') })
     return () => {
@@ -99,6 +108,19 @@ export default function SharedTrip() {
 
       {status === 'ready' && trip && (
         <>
+          {trip.start_date && (
+            <GettingThere
+              originId={originChoice}
+              onOriginChange={setOriginChoice}
+              cityId={trip.city_id}
+              cityName={tripCity(trip)?.name?.[lang] ?? trip.custom_city_name}
+              location={tripLocation}
+              startDate={trip.start_date}
+              duration={trip.duration}
+              people={trip.people}
+              lang={lang}
+            />
+          )}
           <ItineraryTicket
             city={tripCity(trip)}
             days={trip.days}

@@ -26,7 +26,7 @@
 .explore-result-stats { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 7px; font: 600 11px/1.5 var(--font-utility); }
 .explore-result-category { margin-top: 5px; font-size: 12px; color: var(--ink-muted); }
 .explore-result-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-left: 100px; margin-top: 9px; }
-.explore-result-actions :is(button,a) { border: 1px solid var(--line-strong); border-radius: 8px; padding: 6px 10px; font: 500 11px/1.4 var(--font-utility); }
+.explore-result-actions :is(button,a) { border: 1px solid var(--line-strong); border-radius: 8px; padding: 7px 12px; background: var(--surface); font: 600 13px/1.4 var(--font-utility); }
 .explore-result-actions :is(button,a):hover { border-color: var(--chili); color: var(--chili); }
 .explore-map-pane { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--paper-2); }
 .explore-map-hint { position: absolute; top: 14px; left: 14px; right: 58px; z-index: 10; pointer-events: none; }
@@ -76,4 +76,34 @@
   .explore-filter-chips::-webkit-scrollbar { display: none; }
   .explore-filter-chips > select { flex: 0 0 auto; }
   .explore-result-actions { padding-left: 6px; }
+}
+
+/* The heading's right side: the view tabs, then the view's own controls. */
+.explore-heading-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; flex-shrink: 0; }
+.explore-tabs { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--paper-2); border: 1px solid var(--line); }
+
+/* The 3D view: the same framed panel as the food map, the scene filling it. */
+.explore-3d-stage { position: relative; overflow: hidden; height: 72dvh; min-height: 520px; background: var(--paper-2); border: 1px solid var(--line); border-radius: 16px; }
+.explore-3d-controls { position: absolute; top: 12px; right: 12px; display: flex; flex-direction: column; padding: 4px; gap: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); box-shadow: 0 4px 16px rgba(var(--shadow-color), .12); }
+.explore-3d-controls button { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; }
+.explore-3d-controls button:hover { color: var(--chili); background: var(--paper-2); }
+.explore-3d-controls.is-selected { flex-direction: row; top: 56px; right: auto; left: 12px; }
+.explore-3d-fallback { position: absolute; inset: 20px 20px 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; max-width: 460px; margin: auto; }
+.explore-3d-fallback.is-selected { bottom: 66%; gap: 8px; }
+.explore-3d-fallback.is-selected p { display: none; }
+@media (max-width: 767px) {
+  .explore-3d-panel-actions { flex-wrap: nowrap; overflow-x: auto; }
+  .explore-3d-panel-actions > * { flex-shrink: 0; white-space: nowrap; }
+}
+@media (min-width: 768px) {
+  .explore-3d-controls.is-selected { flex-direction: column; right: auto; left: 20px; top: 76px; }
+  .explore-3d-fallback.is-selected { right: 420px; bottom: 120px; max-width: 340px; }
+  .explore-3d-fallback.is-selected p { display: block; }
+}
+@media (min-width: 1024px) {
+  .explore-3d-stage { flex: 1; height: auto; min-height: 0; }
+}
+@media (max-width: 1023px) {
+  .explore-heading-controls { width: 100%; }
+  .explore-tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 }

@@ -21,6 +21,8 @@ import { searchExplorePlaces } from '../lib/explorePlaceSearch.js'
 import { fetchPlaceCatalog, matchesCatalogQuery, mergePlaceCatalog } from '../lib/placeCatalog.js'
 import { useLanguage } from '../i18n/LanguageContext.jsx'
 import './Explore.css'
+import ExploreHeading from '../components/explore/ExploreHeading.jsx'
+import TourSearchResults from '../components/tours/TourSearchResults.jsx'
 
 const COPY = {
   vi: {
@@ -503,18 +505,12 @@ export default function Explore() {
 
   return (
     <div className="explore-page">
-      <header className="explore-heading">
-          <div className="explore-heading-inner">
-            <div>
-              <h1 className="text-xl font-bold leading-tight md:text-2xl">{copy.title}</h1>
-              <p className="mt-0.5 max-w-[70ch] text-sm text-ink-muted">{copy.sub}</p>
-            </div>
-            <div className="explore-mobile-toggle">
-              <ViewButton active={mobileView === 'list'} onClick={() => setMobileView('list')} icon={ListBullets} label={copy.list} />
-              <ViewButton active={mobileView === 'map'} onClick={() => setMobileView('map')} icon={MapTrifold} label={copy.map} />
-            </div>
-          </div>
-      </header>
+      <ExploreHeading title={copy.title} sub={copy.sub}>
+        <div className="explore-mobile-toggle">
+          <ViewButton active={mobileView === 'list'} onClick={() => setMobileView('list')} icon={ListBullets} label={copy.list} />
+          <ViewButton active={mobileView === 'map'} onClick={() => setMobileView('map')} icon={MapTrifold} label={copy.map} />
+        </div>
+      </ExploreHeading>
       <div className="explore-shell">
       <div className="explore-filters">
         <div className="explore-filters-inner">
@@ -552,10 +548,13 @@ export default function Explore() {
 
       <div className="explore-panels" data-view={mobileView}>
         <section className="explore-results" aria-label={copy.list}>
-          <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2 text-xs text-ink-muted">
-            <span>{catalogStatus === 'loading' ? (lang === 'vi' ? 'Đang tải quán đã lưu…' : 'Loading saved places…') : catalogStatus === 'error' ? (lang === 'vi' ? 'Chưa tải được danh sách quán đã lưu.' : 'Could not load the saved catalogue.') : (lang === 'vi' ? `${storedPlaces.length} địa điểm đã lưu · ${PLACES.length} địa điểm mẫu` : `${storedPlaces.length} saved places · ${PLACES.length} sample places`)}</span>
-            <button type="button" disabled={catalogStatus === 'loading'} onClick={() => setCatalogRevision((n) => n + 1)} aria-label={lang === 'vi' ? 'Tải lại quán đã lưu' : 'Reload saved places'} className="shrink-0 rounded-full border border-line p-1.5 disabled:opacity-40"><ArrowClockwise size={14} /></button>
-          </div>
+          {(catalogStatus === 'loading' || catalogStatus === 'error') && (
+            <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2 text-xs text-ink-muted">
+              <span role="status">{catalogStatus === 'loading' ? (lang === 'vi' ? 'Đang tải quán đã lưu…' : 'Loading saved places…') : (lang === 'vi' ? 'Chưa tải được danh sách quán đã lưu.' : 'Could not load the saved catalogue.')}</span>
+              {catalogStatus === 'error' && <button type="button" onClick={() => setCatalogRevision((n) => n + 1)} aria-label={lang === 'vi' ? 'Tải lại quán đã lưu' : 'Reload saved places'} className="shrink-0 rounded-full border border-line p-1.5"><ArrowClockwise size={14} /></button>}
+            </div>
+          )}
+          <TourSearchResults query={query} cityId={cityFilter} lang={lang} />
           <div className="explore-results-toolbar"><span role="status" className="font-utility text-xs font-semibold text-ink-muted">{liveStatus === 'loading' ? (lang === 'vi' ? 'Đang tìm địa điểm…' : 'Finding places…') : copy.results(filtered.length)}</span><select value={sort} onChange={(event) => setSort(event.target.value)} aria-label={copy.sort} className="shrink-0 rounded-full border border-line-strong bg-surface px-3 py-2 font-utility text-xs text-ink-muted"><option value="relevant">{copy.relevant}</option><option value="highest">{copy.highest}</option><option value="low-price">{copy.lowPrice}</option></select></div>
           {/* Google's map data (photos, ratings) comes through Serper; without it
               the basemap provider stands in, and says so rather than looking broken. */}
@@ -603,7 +602,7 @@ function FilterSelect({ value, onChange, label, children }) {
 }
 
 function ViewButton({ active, onClick, icon: Icon, label }) {
-  return <button aria-pressed={active} onClick={onClick} className={`inline-flex items-center gap-1.5 rounded-full px-3 py-2 font-utility text-xs font-semibold ${active ? 'bg-surface text-chili shadow-soft' : 'text-ink-muted'}`}><Icon size={15} />{label}</button>
+  return <button aria-pressed={active} onClick={onClick} className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 font-utility text-sm font-semibold ${active ? 'bg-surface text-chili shadow-soft' : 'text-ink-muted'}`}><Icon size={15} />{label}</button>
 }
 
 function ExplorePlaceCard({ place, criterion, selected, roadMeters = null, onSelect, onDetails, lang, copy }) {

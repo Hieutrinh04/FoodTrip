@@ -3,8 +3,8 @@ import { ArrowsClockwise, DownloadSimple, ThumbsDown, ThumbsUp, Trash } from '@p
 import * as admin from '../../lib/admin.js'
 import { INTENTS } from '../../../supabase/functions/_shared/assistant/intents.js'
 import Spinner from '../ui/Spinner.jsx'
+import { BUTTON } from '../ui/buttonStyles.js'
 
-const BUTTON = 'inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 font-utility text-2xs font-semibold transition-colors hover:border-chili hover:text-chili disabled:opacity-50'
 const pct = (n, of) => (of ? `${Math.round((n / of) * 100)}%` : '—')
 
 /**

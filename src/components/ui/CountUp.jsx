@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { useInView, animate, useReducedMotion } from 'framer-motion'
+import { useInView, animate, useReducedMotionConfig } from 'framer-motion'
 
 export default function CountUp({ to, prefix = '', suffix = '', duration = 1.4 }) {
   const ref = useRef(null)
   const inView = useInView(ref, { once: true, amount: 0.6 })
-  const reduced = useReducedMotion()
+  const reduced = useReducedMotionConfig()
   const [value, setValue] = useState(reduced ? to : 0)
 
   useEffect(() => {

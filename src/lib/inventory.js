@@ -44,6 +44,9 @@ export function inventoryError(error) {
     'room-sold-out': 'Phòng vừa hết chỗ. Hãy tải lại giá và chọn phòng khác.',
     'room-unavailable': 'Loại phòng này hiện không nhận đặt chỗ.',
     'price-changed': 'Giá vừa thay đổi. Hãy tải lại giá trước khi đặt.',
+    'payment-method-unavailable': 'Cơ sở vừa đổi cách nhận thanh toán. Hãy tải lại và chọn lại cách thanh toán.',
+    'payment-option-required': 'Cần bật ít nhất một cách thanh toán cho khách.',
+    'invalid-guest': 'Kiểm tra họ tên và số điện thoại; trả tại khách sạn cần số điện thoại để khách sạn liên hệ.',
   }
   return Object.entries(messages).find(([key]) => error?.message?.includes(key))?.[1]
     ?? 'Chưa thực hiện được. Kiểm tra kết nối và việc cài đặt migration kho phòng rồi thử lại.'

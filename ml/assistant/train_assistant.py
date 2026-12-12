@@ -189,7 +189,10 @@ def export_onnx(model, tokenizer, example, output, config, torch, np):
             return out['intent_logits'], out['slot_logits']
 
     model = model.float().cpu().eval()
-    wrapper = Wrapper(model)
+    # eval() on the wrapper too: torch.onnx.export restores the wrapper's own mode
+    # afterwards, recursively, so a fresh (training-mode) wrapper switched dropout
+    # back on and the PyTorch side of the check below stopped being deterministic.
+    wrapper = Wrapper(model).eval()
     target = output / 'onnx'
     target.mkdir(exist_ok=True)
     tensors = (torch.tensor([example['input_ids']]), torch.tensor([example['attention_mask']]))

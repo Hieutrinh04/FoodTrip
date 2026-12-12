@@ -1,8 +1,11 @@
 // What the assistant offers to ask on each page: the questions people on that
 // page are most likely to have. Each one is read correctly by the rules alone
-// (test/assistant.test.js), so they work before the trained model is online.
+// (test/assistant.test.js), or — events — by the chat itself (assistantEvents.js),
+// so they work before the trained model is online.
 
 const PAGES = [
+  { match: /^\/(su-kien|uu-dai|thanh-pho)/, vi: ['Có lễ hội ẩm thực gì ở Hà Nội?', 'Chợ đêm ở Đà Lạt có gì?', 'Quán phở ngon ở Hà Nội'],
+    en: ['Any food festivals in Hanoi?', 'What is on at the Da Lat night market?', 'Good phở in Hanoi'] },
   { match: /^\/(bookings|pay|booking)/, vi: ['Đơn đặt phòng của tôi thế nào rồi?', 'Huỷ phòng bây giờ được hoàn bao nhiêu?', 'Mình cần thanh toán đơn nào?', 'Chuyển khoản rồi mà chưa thấy xác nhận?'],
     en: ['What is the status of my booking?', 'How much is refunded if I cancel now?', 'Which booking do I need to pay?', 'I transferred but it is not confirmed'] },
   { match: /^\/share/, vi: ['Chia sẻ quán từ video TikTok thế nào?', 'Video có nhiều quán thì sao?', 'Link Facebook có dùng được không?'],

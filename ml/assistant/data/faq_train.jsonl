@@ -25,15 +25,18 @@
 {"question":"ngân sách phòng mỗi đêm tính sao","id":"book-hotel-budget"}
 {"question":"ngan sach phong moi dem tinh sao","id":"book-hotel-budget"}
 {"question":"bạn ơi ngân sách phòng mỗi đêm tính sao","id":"book-hotel-budget"}
+{"question":"thanh toán thế nào","id":"pay-methods"}
+{"question":"thanh toan the nao","id":"pay-methods"}
+{"question":"cho mình hỏi thanh toán thế nào","id":"pay-methods"}
 {"question":"thanh toán bằng cách nào","id":"pay-methods"}
 {"question":"thanh toan bang cach nao","id":"pay-methods"}
-{"question":"cho mình hỏi thanh toán bằng cách nào","id":"pay-methods"}
+{"question":"ad ơi thanh toán bằng cách nào?","id":"pay-methods"}
 {"question":"có những cách trả tiền nào","id":"pay-methods"}
 {"question":"co nhung cach tra tien nao","id":"pay-methods"}
-{"question":"ad ơi có những cách trả tiền nào?","id":"pay-methods"}
+{"question":"bạn ơi có những cách trả tiền nào","id":"pay-methods"}
 {"question":"trả bằng vnpay được không","id":"pay-methods"}
 {"question":"tra bang vnpay duoc khong","id":"pay-methods"}
-{"question":"bạn ơi trả bằng vnpay được không","id":"pay-methods"}
+{"question":"cho em hỏi là trả bằng vnpay được không?","id":"pay-methods"}
 {"question":"giữ phòng bao lâu","id":"pay-hold-30"}
 {"question":"giu phong bao lau","id":"pay-hold-30"}
 {"question":"cho mình hỏi giữ phòng bao lâu","id":"pay-hold-30"}
@@ -202,45 +205,75 @@
 {"question":"mất lịch trình vừa tạo","id":"trips-save"}
 {"question":"mat lich trinh vua tao","id":"trips-save"}
 {"question":"bạn ơi mất lịch trình vừa tạo","id":"trips-save"}
+{"question":"thu hồi link chia sẻ","id":"trips-share"}
+{"question":"thu hoi link chia se","id":"trips-share"}
+{"question":"cho mình hỏi thu hồi link chia sẻ","id":"trips-share"}
+{"question":"tắt chia sẻ lịch trình","id":"trips-share"}
+{"question":"tat chia se lich trinh","id":"trips-share"}
+{"question":"ad ơi tắt chia sẻ lịch trình?","id":"trips-share"}
 {"question":"chia sẻ lịch trình cho bạn bè","id":"trips-share"}
 {"question":"chia se lich trinh cho ban be","id":"trips-share"}
-{"question":"cho mình hỏi chia sẻ lịch trình cho bạn bè","id":"trips-share"}
+{"question":"bạn ơi chia sẻ lịch trình cho bạn bè","id":"trips-share"}
 {"question":"gửi link lịch trình","id":"trips-share"}
 {"question":"gui link lich trinh","id":"trips-share"}
-{"question":"ad ơi gửi link lịch trình?","id":"trips-share"}
+{"question":"cho em hỏi là gửi link lịch trình?","id":"trips-share"}
+{"question":"xuất pdf được không","id":"trips-export"}
+{"question":"xuat pdf duoc khong","id":"trips-export"}
+{"question":"cho mình hỏi xuất pdf được không","id":"trips-export"}
 {"question":"xuất lịch trình ra excel","id":"trips-export"}
 {"question":"xuat lich trinh ra excel","id":"trips-export"}
-{"question":"cho mình hỏi xuất lịch trình ra excel","id":"trips-export"}
+{"question":"ad ơi xuất lịch trình ra excel?","id":"trips-export"}
 {"question":"in lịch trình","id":"trips-export"}
 {"question":"in lich trinh","id":"trips-export"}
-{"question":"ad ơi in lịch trình?","id":"trips-export"}
+{"question":"bạn ơi in lịch trình","id":"trips-export"}
 {"question":"tải lịch trình về máy","id":"trips-export"}
 {"question":"tai lich trinh ve may","id":"trips-export"}
-{"question":"bạn ơi tải lịch trình về máy","id":"trips-export"}
+{"question":"cho em hỏi là tải lịch trình về máy?","id":"trips-export"}
+{"question":"chia sẻ vị trí cho nhóm","id":"trips-live"}
+{"question":"chia se vi tri cho nhom","id":"trips-live"}
+{"question":"cho mình hỏi chia sẻ vị trí cho nhóm","id":"trips-live"}
+{"question":"dẫn đường đến quán","id":"trips-live"}
+{"question":"dan duong den quan","id":"trips-live"}
+{"question":"ad ơi dẫn đường đến quán?","id":"trips-live"}
+{"question":"share my location with friends","id":"trips-live"}
+{"question":"share my location with friends","id":"trips-live"}
+{"question":"bạn ơi share my location with friends","id":"trips-live"}
 {"question":"bắt đầu chuyến đi là gì","id":"trips-live"}
 {"question":"bat dau chuyen di la gi","id":"trips-live"}
-{"question":"cho mình hỏi bắt đầu chuyến đi là gì","id":"trips-live"}
+{"question":"cho em hỏi là bắt đầu chuyến đi là gì?","id":"trips-live"}
 {"question":"đi nhóm theo dõi nhau được không","id":"trips-live"}
 {"question":"di nhom theo doi nhau duoc khong","id":"trips-live"}
-{"question":"ad ơi đi nhóm theo dõi nhau được không?","id":"trips-live"}
+{"question":"hỏi chút, đi nhóm theo dõi nhau được không","id":"trips-live"}
 {"question":"dẫn đường trong chuyến đi","id":"trips-live"}
 {"question":"dan duong trong chuyen di","id":"trips-live"}
-{"question":"bạn ơi dẫn đường trong chuyến đi","id":"trips-live"}
+{"question":"cho mình hỏi dẫn đường trong chuyến đi?","id":"trips-live"}
+{"question":"điểm phù hợp tính thế nào","id":"explore-score"}
+{"question":"diem phu hop tinh the nao","id":"explore-score"}
+{"question":"cho mình hỏi điểm phù hợp tính thế nào","id":"explore-score"}
+{"question":"điểm phù hợp là gì","id":"explore-score"}
+{"question":"diem phu hop la gi","id":"explore-score"}
+{"question":"ad ơi điểm phù hợp là gì?","id":"explore-score"}
 {"question":"điểm foodtrip là gì","id":"explore-score"}
 {"question":"diem foodtrip la gi","id":"explore-score"}
-{"question":"cho mình hỏi điểm foodtrip là gì","id":"explore-score"}
+{"question":"bạn ơi điểm foodtrip là gì","id":"explore-score"}
 {"question":"điểm foodtrip khác đánh giá google thế nào","id":"explore-score"}
 {"question":"diem foodtrip khac danh gia google the nao","id":"explore-score"}
-{"question":"ad ơi điểm foodtrip khác đánh giá google thế nào?","id":"explore-score"}
+{"question":"cho em hỏi là điểm foodtrip khác đánh giá google thế nào?","id":"explore-score"}
+{"question":"quay món ăn","id":"explore-nearby"}
+{"question":"quay mon an","id":"explore-nearby"}
+{"question":"cho mình hỏi quay món ăn","id":"explore-nearby"}
+{"question":"quay chọn món","id":"explore-nearby"}
+{"question":"quay chon mon","id":"explore-nearby"}
+{"question":"ad ơi quay chọn món?","id":"explore-nearby"}
 {"question":"tìm quán gần mình","id":"explore-nearby"}
 {"question":"tim quan gan minh","id":"explore-nearby"}
-{"question":"cho mình hỏi tìm quán gần mình","id":"explore-nearby"}
+{"question":"bạn ơi tìm quán gần mình","id":"explore-nearby"}
 {"question":"ăn gì gần đây","id":"explore-nearby"}
 {"question":"an gi gan day","id":"explore-nearby"}
-{"question":"ad ơi ăn gì gần đây?","id":"explore-nearby"}
+{"question":"cho em hỏi là ăn gì gần đây?","id":"explore-nearby"}
 {"question":"vòng quay chọn món là gì","id":"explore-nearby"}
 {"question":"vong quay chon mon la gi","id":"explore-nearby"}
-{"question":"bạn ơi vòng quay chọn món là gì","id":"explore-nearby"}
+{"question":"hỏi chút, vòng quay chọn món là gì","id":"explore-nearby"}
 {"question":"lưu quán yêu thích","id":"saved-places"}
 {"question":"luu quan yeu thich","id":"saved-places"}
 {"question":"cho mình hỏi lưu quán yêu thích","id":"saved-places"}
@@ -301,15 +334,21 @@
 {"question":"đánh giá bị ẩn","id":"review-name-hidden"}
 {"question":"danh gia bi an","id":"review-name-hidden"}
 {"question":"ad ơi đánh giá bị ẩn?","id":"review-name-hidden"}
+{"question":"forgot password","id":"account-signin"}
+{"question":"forgot password","id":"account-signin"}
+{"question":"cho mình hỏi forgot password","id":"account-signin"}
+{"question":"reset my password","id":"account-signin"}
+{"question":"reset my password","id":"account-signin"}
+{"question":"ad ơi reset my password?","id":"account-signin"}
 {"question":"đăng ký tài khoản thế nào","id":"account-signin"}
 {"question":"dang ky tai khoan the nao","id":"account-signin"}
-{"question":"cho mình hỏi đăng ký tài khoản thế nào","id":"account-signin"}
+{"question":"bạn ơi đăng ký tài khoản thế nào","id":"account-signin"}
 {"question":"không đăng nhập được","id":"account-signin"}
 {"question":"khong dang nhap duoc","id":"account-signin"}
-{"question":"ad ơi không đăng nhập được?","id":"account-signin"}
+{"question":"cho em hỏi là không đăng nhập được?","id":"account-signin"}
 {"question":"quên mật khẩu","id":"account-signin"}
 {"question":"quen mat khau","id":"account-signin"}
-{"question":"bạn ơi quên mật khẩu","id":"account-signin"}
+{"question":"hỏi chút, quên mật khẩu","id":"account-signin"}
 {"question":"có cần tài khoản để lên lịch không","id":"account-needed"}
 {"question":"co can tai khoan de len lich khong","id":"account-needed"}
 {"question":"cho mình hỏi có cần tài khoản để lên lịch không","id":"account-needed"}
@@ -343,12 +382,15 @@
 {"question":"đối tác nhận tiền thế nào","id":"partner-commission"}
 {"question":"doi tac nhan tien the nao","id":"partner-commission"}
 {"question":"ad ơi đối tác nhận tiền thế nào?","id":"partner-commission"}
+{"question":"đăng ký đơn vị tour","id":"partner-tour-signup"}
+{"question":"dang ky don vi tour","id":"partner-tour-signup"}
+{"question":"cho mình hỏi đăng ký đơn vị tour","id":"partner-tour-signup"}
 {"question":"công ty tour muốn đăng tour lên web","id":"partner-tour-signup"}
 {"question":"cong ty tour muon dang tour len web","id":"partner-tour-signup"}
-{"question":"cho mình hỏi công ty tour muốn đăng tour lên web","id":"partner-tour-signup"}
+{"question":"ad ơi công ty tour muốn đăng tour lên web?","id":"partner-tour-signup"}
 {"question":"đăng ký đối tác tour","id":"partner-tour-signup"}
 {"question":"dang ky doi tac tour","id":"partner-tour-signup"}
-{"question":"ad ơi đăng ký đối tác tour?","id":"partner-tour-signup"}
+{"question":"bạn ơi đăng ký đối tác tour","id":"partner-tour-signup"}
 {"question":"liên hệ hỗ trợ ở đâu","id":"contact"}
 {"question":"lien he ho tro o dau","id":"contact"}
 {"question":"cho mình hỏi liên hệ hỗ trợ ở đâu","id":"contact"}
@@ -364,3 +406,192 @@
 {"question":"bạn là ai","id":"assistant-privacy"}
 {"question":"ban la ai","id":"assistant-privacy"}
 {"question":"ad ơi bạn là ai?","id":"assistant-privacy"}
+{"question":"lịch trình có tối ưu đường đi không","id":"plan-route-order"}
+{"question":"lich trinh co toi uu duong di khong","id":"plan-route-order"}
+{"question":"cho mình hỏi lịch trình có tối ưu đường đi không","id":"plan-route-order"}
+{"question":"thứ tự điểm đến được sắp thế nào","id":"plan-route-order"}
+{"question":"thu tu diem den duoc sap the nao","id":"plan-route-order"}
+{"question":"ad ơi thứ tự điểm đến được sắp thế nào?","id":"plan-route-order"}
+{"question":"mời bạn vào phòng hành trình","id":"trips-live-invite"}
+{"question":"moi ban vao phong hanh trinh","id":"trips-live-invite"}
+{"question":"cho mình hỏi mời bạn vào phòng hành trình","id":"trips-live-invite"}
+{"question":"thêm bạn vào chuyến đi","id":"trips-live-invite"}
+{"question":"them ban vao chuyen di","id":"trips-live-invite"}
+{"question":"ad ơi thêm bạn vào chuyến đi?","id":"trips-live-invite"}
+{"question":"đổi link mời chuyến đi","id":"trips-live-invite"}
+{"question":"doi link moi chuyen di","id":"trips-live-invite"}
+{"question":"bạn ơi đổi link mời chuyến đi","id":"trips-live-invite"}
+{"question":"gps không chạy","id":"trips-live-trouble"}
+{"question":"gps khong chay","id":"trips-live-trouble"}
+{"question":"cho mình hỏi gps không chạy","id":"trips-live-trouble"}
+{"question":"không thấy vị trí của bạn","id":"trips-live-trouble"}
+{"question":"khong thay vi tri cua ban","id":"trips-live-trouble"}
+{"question":"ad ơi không thấy vị trí của bạn?","id":"trips-live-trouble"}
+{"question":"vị trí không cập nhật","id":"trips-live-trouble"}
+{"question":"vi tri khong cap nhat","id":"trips-live-trouble"}
+{"question":"bạn ơi vị trí không cập nhật","id":"trips-live-trouble"}
+{"question":"xem 360 street view","id":"explore-360"}
+{"question":"xem 360 street view","id":"explore-360"}
+{"question":"cho mình hỏi xem 360 street view","id":"explore-360"}
+{"question":"xem ảnh 360 của quán","id":"explore-360"}
+{"question":"xem anh 360 cua quan","id":"explore-360"}
+{"question":"ad ơi xem ảnh 360 của quán?","id":"explore-360"}
+{"question":"dữ liệu mẫu là gì","id":"explore-sample"}
+{"question":"du lieu mau la gi","id":"explore-sample"}
+{"question":"cho mình hỏi dữ liệu mẫu là gì","id":"explore-sample"}
+{"question":"nhãn dữ liệu mẫu nghĩa là gì","id":"explore-sample"}
+{"question":"nhan du lieu mau nghia la gi","id":"explore-sample"}
+{"question":"ad ơi nhãn dữ liệu mẫu nghĩa là gì?","id":"explore-sample"}
+{"question":"điểm tham quan ở đâu","id":"explore-attractions"}
+{"question":"diem tham quan o dau","id":"explore-attractions"}
+{"question":"cho mình hỏi điểm tham quan ở đâu","id":"explore-attractions"}
+{"question":"điểm tham quan","id":"explore-attractions"}
+{"question":"diem tham quan","id":"explore-attractions"}
+{"question":"ad ơi điểm tham quan?","id":"explore-attractions"}
+{"question":"chỗ chơi","id":"explore-attractions"}
+{"question":"cho choi","id":"explore-attractions"}
+{"question":"bạn ơi chỗ chơi","id":"explore-attractions"}
+{"question":"tìm khách sạn","id":"book-find-hotel"}
+{"question":"tim khach san","id":"book-find-hotel"}
+{"question":"cho mình hỏi tìm khách sạn","id":"book-find-hotel"}
+{"question":"khách sạn ở đâu","id":"book-find-hotel"}
+{"question":"khach san o dau","id":"book-find-hotel"}
+{"question":"ad ơi khách sạn ở đâu?","id":"book-find-hotel"}
+{"question":"khách sạn nào rẻ","id":"book-find-hotel"}
+{"question":"khach san nao re","id":"book-find-hotel"}
+{"question":"bạn ơi khách sạn nào rẻ","id":"book-find-hotel"}
+{"question":"khách sạn ở","id":"book-find-hotel"}
+{"question":"khach san o","id":"book-find-hotel"}
+{"question":"cho em hỏi là khách sạn ở?","id":"book-find-hotel"}
+{"question":"đăng bài cộng đồng thế nào","id":"community-post"}
+{"question":"dang bai cong dong the nao","id":"community-post"}
+{"question":"cho mình hỏi đăng bài cộng đồng thế nào","id":"community-post"}
+{"question":"viết bài cộng đồng","id":"community-post"}
+{"question":"viet bai cong dong","id":"community-post"}
+{"question":"ad ơi viết bài cộng đồng?","id":"community-post"}
+{"question":"bình luận bài viết","id":"community-post"}
+{"question":"binh luan bai viet","id":"community-post"}
+{"question":"bạn ơi bình luận bài viết","id":"community-post"}
+{"question":"xoá bài viết của tôi","id":"community-manage"}
+{"question":"xoa bai viet cua toi","id":"community-manage"}
+{"question":"cho mình hỏi xoá bài viết của tôi","id":"community-manage"}
+{"question":"sửa bài viết cộng đồng","id":"community-manage"}
+{"question":"sua bai viet cong dong","id":"community-manage"}
+{"question":"ad ơi sửa bài viết cộng đồng?","id":"community-manage"}
+{"question":"xoá bình luận","id":"community-manage"}
+{"question":"xoa binh luan","id":"community-manage"}
+{"question":"bạn ơi xoá bình luận","id":"community-manage"}
+{"question":"xoá tài khoản của tôi","id":"account-delete"}
+{"question":"xoa tai khoan cua toi","id":"account-delete"}
+{"question":"cho mình hỏi xoá tài khoản của tôi","id":"account-delete"}
+{"question":"xóa tài khoản","id":"account-delete"}
+{"question":"xoa tai khoan","id":"account-delete"}
+{"question":"ad ơi xóa tài khoản?","id":"account-delete"}
+{"question":"delete my account","id":"account-delete"}
+{"question":"delete my account","id":"account-delete"}
+{"question":"bạn ơi delete my account","id":"account-delete"}
+{"question":"trang tài khoản ở đâu","id":"account-page"}
+{"question":"trang tai khoan o dau","id":"account-page"}
+{"question":"cho mình hỏi trang tài khoản ở đâu","id":"account-page"}
+{"question":"tài khoản của tôi","id":"account-page"}
+{"question":"tai khoan cua toi","id":"account-page"}
+{"question":"ad ơi tài khoản của tôi?","id":"account-page"}
+{"question":"đổi ảnh đại diện","id":"account-avatar"}
+{"question":"doi anh dai dien","id":"account-avatar"}
+{"question":"cho mình hỏi đổi ảnh đại diện","id":"account-avatar"}
+{"question":"thay avatar","id":"account-avatar"}
+{"question":"thay avatar","id":"account-avatar"}
+{"question":"ad ơi thay avatar?","id":"account-avatar"}
+{"question":"cập nhật ảnh hồ sơ","id":"account-avatar"}
+{"question":"cap nhat anh ho so","id":"account-avatar"}
+{"question":"bạn ơi cập nhật ảnh hồ sơ","id":"account-avatar"}
+{"question":"xoá ảnh đại diện","id":"account-avatar"}
+{"question":"xoa anh dai dien","id":"account-avatar"}
+{"question":"cho em hỏi là xoá ảnh đại diện?","id":"account-avatar"}
+{"question":"sửa thông tin cá nhân","id":"account-profile"}
+{"question":"sua thong tin ca nhan","id":"account-profile"}
+{"question":"cho mình hỏi sửa thông tin cá nhân","id":"account-profile"}
+{"question":"đổi họ tên","id":"account-profile"}
+{"question":"doi ho ten","id":"account-profile"}
+{"question":"ad ơi đổi họ tên?","id":"account-profile"}
+{"question":"cập nhật số điện thoại của tôi","id":"account-profile"}
+{"question":"cap nhat so dien thoai cua toi","id":"account-profile"}
+{"question":"bạn ơi cập nhật số điện thoại của tôi","id":"account-profile"}
+{"question":"đổi email đăng nhập","id":"account-profile"}
+{"question":"doi email dang nhap","id":"account-profile"}
+{"question":"cho em hỏi là đổi email đăng nhập?","id":"account-profile"}
+{"question":"đổi mật khẩu","id":"account-password"}
+{"question":"doi mat khau","id":"account-password"}
+{"question":"cho mình hỏi đổi mật khẩu","id":"account-password"}
+{"question":"thay mật khẩu mới","id":"account-password"}
+{"question":"thay mat khau moi","id":"account-password"}
+{"question":"ad ơi thay mật khẩu mới?","id":"account-password"}
+{"question":"change my password","id":"account-password"}
+{"question":"change my password","id":"account-password"}
+{"question":"bạn ơi change my password","id":"account-password"}
+{"question":"web này dùng thế nào","id":"site-how"}
+{"question":"web nay dung the nao","id":"site-how"}
+{"question":"cho mình hỏi web này dùng thế nào","id":"site-how"}
+{"question":"foodtrip làm được gì","id":"site-how"}
+{"question":"foodtrip lam duoc gi","id":"site-how"}
+{"question":"ad ơi foodtrip làm được gì?","id":"site-how"}
+{"question":"hướng dẫn sử dụng trang web","id":"site-how"}
+{"question":"huong dan su dung trang web","id":"site-how"}
+{"question":"bạn ơi hướng dẫn sử dụng trang web","id":"site-how"}
+{"question":"đổi ngôn ngữ","id":"site-settings"}
+{"question":"doi ngon ngu","id":"site-settings"}
+{"question":"cho mình hỏi đổi ngôn ngữ","id":"site-settings"}
+{"question":"chuyển sang tiếng anh","id":"site-settings"}
+{"question":"chuyen sang tieng anh","id":"site-settings"}
+{"question":"ad ơi chuyển sang tiếng anh?","id":"site-settings"}
+{"question":"bật giao diện tối","id":"site-settings"}
+{"question":"bat giao dien toi","id":"site-settings"}
+{"question":"bạn ơi bật giao diện tối","id":"site-settings"}
+{"question":"quyền riêng tư","id":"site-privacy"}
+{"question":"quyen rieng tu","id":"site-privacy"}
+{"question":"cho mình hỏi quyền riêng tư","id":"site-privacy"}
+{"question":"dữ liệu của tôi được dùng thế nào","id":"site-privacy"}
+{"question":"du lieu cua toi duoc dung the nao","id":"site-privacy"}
+{"question":"ad ơi dữ liệu của tôi được dùng thế nào?","id":"site-privacy"}
+{"question":"chính sách bảo mật","id":"site-privacy"}
+{"question":"chinh sach bao mat","id":"site-privacy"}
+{"question":"bạn ơi chính sách bảo mật","id":"site-privacy"}
+{"question":"thêm phòng thế nào","id":"partner-rooms"}
+{"question":"them phong the nao","id":"partner-rooms"}
+{"question":"cho mình hỏi thêm phòng thế nào","id":"partner-rooms"}
+{"question":"đổi giá phòng","id":"partner-rooms"}
+{"question":"doi gia phong","id":"partner-rooms"}
+{"question":"ad ơi đổi giá phòng?","id":"partner-rooms"}
+{"question":"đóng bán phòng","id":"partner-rooms"}
+{"question":"dong ban phong","id":"partner-rooms"}
+{"question":"bạn ơi đóng bán phòng","id":"partner-rooms"}
+{"question":"xem doanh thu cơ sở","id":"partner-revenue"}
+{"question":"xem doanh thu co so","id":"partner-revenue"}
+{"question":"cho mình hỏi xem doanh thu cơ sở","id":"partner-revenue"}
+{"question":"đối soát khi nào","id":"partner-revenue"}
+{"question":"doi soat khi nao","id":"partner-revenue"}
+{"question":"ad ơi đối soát khi nào?","id":"partner-revenue"}
+{"question":"xem doanh thu tour","id":"partner-revenue"}
+{"question":"xem doanh thu tour","id":"partner-revenue"}
+{"question":"bạn ơi xem doanh thu tour","id":"partner-revenue"}
+{"question":"thêm nhân viên","id":"partner-team"}
+{"question":"them nhan vien","id":"partner-team"}
+{"question":"cho mình hỏi thêm nhân viên","id":"partner-team"}
+{"question":"thêm nhân viên khách sạn","id":"partner-team"}
+{"question":"them nhan vien khach san","id":"partner-team"}
+{"question":"ad ơi thêm nhân viên khách sạn?","id":"partner-team"}
+{"question":"thêm hướng dẫn viên","id":"partner-team"}
+{"question":"them huong dan vien","id":"partner-team"}
+{"question":"bạn ơi thêm hướng dẫn viên","id":"partner-team"}
+{"question":"hướng dẫn viên xem đoàn ở đâu","id":"partner-guide"}
+{"question":"huong dan vien xem doan o dau","id":"partner-guide"}
+{"question":"cho mình hỏi hướng dẫn viên xem đoàn ở đâu","id":"partner-guide"}
+{"question":"xem danh sách khách của đoàn","id":"partner-guide"}
+{"question":"xem danh sach khach cua doan","id":"partner-guide"}
+{"question":"ad ơi xem danh sách khách của đoàn?","id":"partner-guide"}
+{"question":"duyệt đối tác ở đâu","id":"partner-approval"}
+{"question":"duyet doi tac o dau","id":"partner-approval"}
+{"question":"cho mình hỏi duyệt đối tác ở đâu","id":"partner-approval"}
+{"question":"hồ sơ đối tác được duyệt chưa","id":"partner-approval"}
+{"question":"ho so doi tac duoc duyet chua","id":"partner-approval"}
+{"question":"ad ơi hồ sơ đối tác được duyệt chưa?","id":"partner-approval"}

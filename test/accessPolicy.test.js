@@ -4,6 +4,21 @@ import { accountRoles, canAccess, FEATURES } from '../src/lib/accessPolicy.js'
 
 const member = { userId: 'alice', status: 'ready', admin: false, properties: [], operators: [] }
 
+test('bus operator permissions are isolated from tours and from other bus companies', () => {
+  const access = { ...member, buses: [{ id: 'bus-a', role: 'owner', status: 'approved' }, { id: 'bus-b', role: 'staff', status: 'approved' }, { id: 'bus-c', role: 'owner', status: 'pending' }] }
+  assert.deepEqual(accountRoles(access), ['member', 'bus_owner', 'bus_staff'])
+  assert.equal(canAccess(access, 'bus.manage', { operatorId: 'bus-a' }), true)
+  assert.equal(canAccess(access, 'bus.manage', { operatorId: 'bus-b' }), false)
+  assert.equal(canAccess(access, 'bus.manifest', { operatorId: 'bus-b' }), true)
+  assert.equal(canAccess(access, 'bus.manage', { operatorId: 'bus-c' }), false)
+  assert.equal(canAccess(access, 'bus.manifest', { operatorId: 'unassigned' }), false)
+  assert.equal(canAccess(access, 'tour.manage'), false)
+  assert.equal(canAccess({ ...member, admin: true }, 'bus.manage'), false)
+  const suspended = { ...member, buses: [{ id: 'paused', role: 'owner', status: 'suspended' }] }
+  assert.equal(canAccess(suspended, 'bus.portal', { operatorId: 'paused' }), true)
+  assert.equal(canAccess(suspended, 'bus.manage', { operatorId: 'paused' }), false)
+})
+
 test('guest can browse but cannot open personal or privileged pages', () => {
   const guest = { ...member, userId: null }
   assert.deepEqual(accountRoles(guest), ['guest'])

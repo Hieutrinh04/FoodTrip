@@ -10,7 +10,7 @@ export default function WorkspaceBar() {
   const location = useLocation()
   const navigate = useNavigate()
   const t = (vi, en) => lang === 'vi' ? vi : en
-  const visible = ['/account', '/admin', '/partner', '/partner/tours', '/trips', '/saved', '/bookings', '/permissions'].includes(location.pathname)
+  const visible = ['/account', '/admin', '/partner', '/partner/tours', '/partner/bus', '/trips', '/saved', '/bookings', '/permissions'].includes(location.pathname)
   if (!access.userId || !visible) return null
   const entries = accountWorkspaces(access)
   const current = currentWorkspace(entries, location.pathname, location.search)

@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { motion, useMotionTemplate, useReducedMotion, useScroll, useTransform } from 'framer-motion'
+import { motion, useMotionTemplate, useReducedMotionConfig, useScroll, useTransform } from 'framer-motion'
 
 /**
  * Background layer for SmoothScrollHero: a sticky, clip-path-masked panel
@@ -21,7 +21,7 @@ function SmoothScrollHeroBackground({
 }) {
   const { scrollY } = useScroll()
   const videoRef = React.useRef(null)
-  const reduced = useReducedMotion()
+  const reduced = useReducedMotionConfig()
 
   const clipStart = useTransform(scrollY, [0, scrollHeight], [initialClipPercentage, 0])
   const clipEnd = useTransform(scrollY, [0, scrollHeight], [finalClipPercentage, 100])
@@ -88,7 +88,7 @@ const SmoothScrollHero = ({
   finalClipPercentage = 100,
   children,
 }) => {
-  const reduced = useReducedMotion()
+  const reduced = useReducedMotionConfig()
 
   return (
     <div style={{ height: `calc(${reduced ? 0 : scrollHeight}px + 100svh - 72px)` }} className="relative w-full">

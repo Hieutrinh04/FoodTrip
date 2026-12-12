@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { ChatCircleDots, X, PaperPlaneRight, ThumbsUp, ThumbsDown, MapTrifold, SpinnerGap, Info, ArrowCounterClockwise, Headset, Star } from '@phosphor-icons/react'
+import { ChatCircleDots, X, PaperPlaneRight, ThumbsUp, ThumbsDown, MapTrifold, SpinnerGap, Info, ArrowCounterClockwise, Headset, Star, ClockCounterClockwise, Trash, ArrowLeft } from '@phosphor-icons/react'
 import { useLanguage } from '../../i18n/LanguageContext.jsx'
 import { useAuth } from '../../auth/AuthContext.jsx'
 import { useGuestBarVisible } from '../auth/GuestLoginBar.jsx'
@@ -10,6 +10,7 @@ import { getSepayMode } from '../../lib/sepay.js'
 import { getPaymentMode } from '../../lib/vnpay.js'
 import { askedPlace, estimateCost, findFoodAnswer, paymentAvailabilityNote, placeInfoAnswer, requestFromTrip, tripInContext, weatherAnswer } from '../../lib/assistantAnswers.js'
 import { ACCOUNT_INTENTS, accountAnswer } from '../../lib/assistantAccount.js'
+import { asksEvents, eventsAnswer } from '../../lib/assistantEvents.js'
 import { suggestionsFor } from '../../lib/assistantSuggestions.js'
 import { planTurn, resolveChatTurn, startsNewTrip } from '../../lib/assistantConversation.js'
 import { repairReply } from '../../../supabase/functions/_shared/assistant/conversation.js'
@@ -18,6 +19,7 @@ import { getCity, TAGS, TRANSPORT } from '../../data/destinations.js'
 import { comparePlaces, placeFollowUp, nextQuestions } from '../../lib/assistantPlaceContext.js'
 import { assessPlace } from '../../lib/placeAssessment.js'
 import { foodPreferencePatch } from '../../lib/assistantFoodPreferences.js'
+import { deleteConversation, listConversations, loadConversation, saveConversation, worthSaving } from '../../lib/assistantHistory.js'
 
 const PlaceDetailsDrawer = lazy(() => import('../map/PlaceDetailsDrawer.jsx'))
 
@@ -40,6 +42,10 @@ const C = {
     tooShort: 'Viết rõ hơn một chút (ít nhất 10 ký tự).', badEmail: 'Email chưa đúng.', sendError: 'Chưa gửi được. Thử lại, hoặc dùng trang Liên hệ.',
     sent: (email) => `Đã gửi cho đội FoodTrip. Nhân viên sẽ trả lời qua ${email}.`, sentLabel: 'Đã chuyển nhân viên', contactPage: 'Trang Liên hệ',
     chatError: 'Mình chưa trả lời được tin nhắn này. Bạn thử gửi lại nhé.', retry: 'Thử lại',
+    history: 'Lịch sử trò chuyện', back: 'Quay lại cuộc trò chuyện', historyEmpty: 'Chưa có cuộc trò chuyện nào được lưu.',
+    historyHint: 'Các cuộc trò chuyện được lưu trong tài khoản của bạn (30 cuộc gần nhất) và mở lại được trên máy khác.',
+    historyError: 'Chưa tải được lịch sử. Thử lại sau.', remove: 'Xoá cuộc trò chuyện', confirmRemove: 'Xoá cuộc trò chuyện này?', current: 'Đang mở',
+    guestHistory: 'Đăng nhập để lưu lịch sử trò chuyện và mở lại trên máy khác. Khi chưa đăng nhập, cuộc trò chuyện chỉ giữ trong tab này.',
   },
   en: {
     open: 'FoodTrip assistant', title: 'FoodTrip assistant', close: 'Close the assistant', restart: 'New conversation',
@@ -59,6 +65,10 @@ const C = {
     tooShort: 'Say a little more (at least 10 characters).', badEmail: 'That email does not look right.', sendError: 'Could not send. Try again, or use the Contact page.',
     sent: (email) => `Sent to FoodTrip’s team. They will reply to ${email}.`, sentLabel: 'Sent to the team', contactPage: 'Contact page',
     chatError: 'I could not answer this message. Please try again.', retry: 'Try again',
+    history: 'Chat history', back: 'Back to the conversation', historyEmpty: 'No saved conversations yet.',
+    historyHint: 'Conversations are kept in your account (the latest 30) and open on any device.',
+    historyError: 'Could not load your history. Try again later.', remove: 'Delete conversation', confirmRemove: 'Delete this conversation?', current: 'Open',
+    guestHistory: 'Sign in to keep your chat history and open it on other devices. Signed out, a conversation stays only in this tab.',
   },
 }
 
@@ -113,6 +123,26 @@ function PlaceList({ places, c, onOpen }) {
       <div className="flex items-center gap-1 text-2xs text-ink-faint"><Star size={11} weight="fill" className="text-lantern" />{p.googleRating} · {(p.googleRatingCount ?? 0).toLocaleString('vi-VN')}{p.address.vi ? ` · ${p.address.vi}` : ''}</div></div>
     <button type="button" onClick={() => onOpen(p)} className="shrink-0 rounded-full border border-line-strong px-2.5 py-1 text-2xs font-semibold hover:border-chili"><Info size={12} className="mr-1 inline" />{c.details}</button>
   </li>)}</ul>
+}
+
+/** The signed-in person's saved conversations, newest first. */
+function HistoryList({ history, current, lang, c, onOpen, onRemove, onNew }) {
+  const when = (iso) => new Date(iso).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+  return <div className="flex-1 overflow-y-auto px-4 py-3">
+    <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-bold">{c.history}</h3>
+      <button type="button" onClick={onNew} className="rounded-full border border-line-strong px-3 py-1 text-xs font-semibold text-chili hover:border-chili">+ {c.restart}</button></div>
+    <p className="mt-1 text-2xs text-ink-faint">{history.status === 'guest' ? c.guestHistory : c.historyHint}</p>
+    {history.status === 'loading' && <p role="status" className="mt-3 flex items-center gap-2 text-sm text-ink-muted"><SpinnerGap size={14} className="animate-spin" />…</p>}
+    {history.status === 'error' && <p role="alert" className="mt-3 text-sm text-chili">{c.historyError}</p>}
+    {history.status === 'ready' && !history.items.length && <p className="mt-3 text-sm text-ink-muted">{c.historyEmpty}</p>}
+    {history.items.length > 0 && <ul className="mt-3 space-y-1.5">{history.items.map((h) => <li key={h.id} className={`flex items-center gap-2 rounded-xl border bg-surface px-3 py-2 ${h.id === current ? 'border-chili' : 'border-line'}`}>
+      <button type="button" onClick={() => onOpen(h.id)} className="min-w-0 flex-1 text-left">
+        <div className="truncate text-sm font-semibold hover:text-chili">{h.title}</div>
+        <div className="text-2xs text-ink-faint">{when(h.updated_at)}{h.id === current ? ` · ${c.current}` : ''}</div>
+      </button>
+      <button type="button" onClick={() => onRemove(h.id)} aria-label={`${c.remove}: ${h.title}`} title={c.remove} className="shrink-0 rounded-full p-1.5 text-ink-faint hover:text-chili"><Trash size={14} /></button>
+    </li>)}</ul>}
+  </div>
 }
 
 /** The question, with the conversation, sent to a person at FoodTrip. */
@@ -171,6 +201,9 @@ export default function AssistantChat({ initiallyOpen = false }) {
   const [handing, setHanding] = useState(false)
   const [authOpen, setAuthOpen] = useState(false)
   const [detail, setDetail] = useState(null)
+  // Which saved conversation this is; a new one gets a new id.
+  const [conversationId, setConversationId] = useState(() => saved?.conversationId ?? crypto.randomUUID())
+  const [history, setHistory] = useState(null) // null = closed; else { status, items }
   const closeDetail = useCallback(() => setDetail(null), [])
   const listRef = useRef(null)
   const inputRef = useRef(null)
@@ -185,6 +218,7 @@ export default function AssistantChat({ initiallyOpen = false }) {
       requestRef.current++
       sendingRef.current = false
       setBusy(false); setMessages([]); setTrip(null); setPending(null); setHanding(false)
+      setConversationId(crypto.randomUUID()); setHistory(null)
       ownerRef.current = owner
     }
   }, [user?.id, authLoading])
@@ -202,8 +236,14 @@ export default function AssistantChat({ initiallyOpen = false }) {
   }, [open, authOpen, detail])
   useEffect(() => {
     if (authLoading) return
-    try { sessionStorage.setItem(STORE, JSON.stringify({ owner: ownerRef.current, messages: messages.filter((m) => !m.account && !m.handedOff).slice(-KEEP), trip, pending })) } catch { /* private mode: the chat still works */ }
-  }, [messages, trip, pending, authLoading])
+    try { sessionStorage.setItem(STORE, JSON.stringify({ owner: ownerRef.current, conversationId, messages: messages.filter((m) => !m.account && !m.handedOff).slice(-KEEP), trip, pending })) } catch { /* private mode: the chat still works */ }
+  }, [messages, trip, pending, authLoading, conversationId])
+  // A signed-in person's conversation is saved to their account after each turn.
+  useEffect(() => {
+    if (authLoading || !user || busy || !worthSaving(messages) || ownerRef.current !== user.id) return undefined
+    const timer = setTimeout(() => { saveConversation(conversationId, { messages, trip, pending }).catch(() => { /* still kept in this tab */ }) }, 600)
+    return () => clearTimeout(timer)
+  }, [messages, trip, pending, busy, user, authLoading, conversationId])
 
   async function send(text, retry = false) {
     const message = text.replace(/\s+/g, ' ').trim().slice(0, 600)
@@ -274,6 +314,16 @@ export default function AssistantChat({ initiallyOpen = false }) {
       if (turn.need) setPending({ intent: 'plan_trip', need: turn.need, trip: turn.trip })
       return { ...answer, intent: 'plan_trip', faq: null, related: [], reply: turn.reply, plan: turn.trip }
     }
+    // Festivals, night markets, food streets: answered from published events,
+    // before planning — "cuối tuần này có lễ hội gì" is a question, not a trip.
+    if (asksEvents(message) || (follow && pending?.intent === 'find_event')) {
+      const reply = await eventsAnswer(current, lang)
+      if (request === requestRef.current) {
+        if (reply.need) setPending({ intent: 'find_event', need: reply.need, message, slots, trip: current })
+        else if (current.cityId) setTrip(current)
+      }
+      return { ...answer, intent: 'find_event', label: vi ? 'Sự kiện ẩm thực' : 'Food events', faq: null, related: [], reply }
+    }
     if (shouldPlan) return updatePlan()
     const ask = (reply, extra = {}) => {
       if (request !== requestRef.current) return { ...answer, reply }
@@ -336,7 +386,36 @@ export default function AssistantChat({ initiallyOpen = false }) {
 
   function restart() {
     if (sendingRef.current) return
-    setMessages([]); setTrip(null); setPending(null); setHanding(false)
+    setMessages([]); setTrip(null); setPending(null); setHanding(false); setHistory(null)
+    setConversationId(crypto.randomUUID())
+  }
+
+  async function openHistory() {
+    if (!user) { setHistory({ status: 'guest', items: [] }); return }
+    setHistory({ status: 'loading', items: [] })
+    try { setHistory({ status: 'ready', items: await listConversations() }) } catch { setHistory({ status: 'error', items: [] }) }
+  }
+
+  async function resume(id) {
+    if (sendingRef.current) return
+    if (id === conversationId) { setHistory(null); return }
+    setHistory((h) => ({ ...h, status: 'loading' }))
+    try {
+      const found = await loadConversation(id)
+      if (!found) { setHistory({ status: 'ready', items: await listConversations() }); return }
+      requestRef.current++
+      setMessages(found.messages); setTrip(found.trip); setPending(found.pending); setHanding(false)
+      setConversationId(found.id); setHistory(null)
+    } catch { setHistory((h) => ({ ...h, status: 'error' })) }
+  }
+
+  async function remove(id) {
+    if (!window.confirm(c.confirmRemove)) return
+    try {
+      await deleteConversation(id)
+      setHistory((h) => ({ ...h, status: 'ready', items: h.items.filter((x) => x.id !== id) }))
+      if (id === conversationId) { setMessages([]); setTrip(null); setPending(null); setConversationId(crypto.randomUUID()) }
+    } catch { setHistory((h) => ({ ...h, status: 'error' })) }
   }
 
   function plan(fields) {
@@ -357,11 +436,13 @@ export default function AssistantChat({ initiallyOpen = false }) {
       <header className="flex items-start justify-between gap-3 border-b border-line bg-surface px-4 py-3">
         <div><h2 className="font-bold">{c.title}</h2><p className="mt-0.5 text-xs text-ink-faint">{c.subtitle}</p></div>
         <div className="flex shrink-0 gap-1.5">
+          <button type="button" onClick={() => (history ? setHistory(null) : openHistory())} disabled={busy} aria-label={history ? c.back : c.history} title={history ? c.back : c.history} className={`rounded-full border p-1.5 hover:border-chili hover:text-chili disabled:opacity-40 ${history ? 'border-chili text-chili' : 'border-line text-ink-muted'}`}>{history ? <ArrowLeft size={14} /> : <ClockCounterClockwise size={14} />}</button>
           {messages.length > 0 && <button type="button" onClick={restart} disabled={busy} aria-label={c.restart} title={c.restart} className="rounded-full border border-line p-1.5 text-ink-muted hover:border-chili hover:text-chili disabled:opacity-40"><ArrowCounterClockwise size={14} /></button>}
           <button type="button" onClick={() => setOpen(false)} aria-label={c.close} className="rounded-full border border-line p-1.5 text-ink-muted hover:border-chili hover:text-chili"><X size={14} /></button>
         </div>
       </header>
-      <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto px-4 py-3" aria-live="polite">
+      {history && <HistoryList history={history} current={conversationId} lang={lang} c={c} onOpen={resume} onRemove={remove} onNew={restart} />}
+      <div ref={listRef} hidden={Boolean(history)} className="flex-1 space-y-3 overflow-y-auto px-4 py-3" aria-live="polite">
         <div className="max-w-[90%] rounded-2xl rounded-tl-sm bg-surface px-3 py-2 text-sm">{c.hello}</div>
         {!messages.length && <div className="flex flex-wrap gap-2">{suggestionsFor(pathname, lang).map((s) => <button key={s} type="button" onClick={() => send(s)} className="rounded-full border border-line-strong px-3 py-1.5 text-left text-xs font-semibold hover:border-chili">{s}</button>)}</div>}
         {messages.map((m, i) => m.from === 'user'

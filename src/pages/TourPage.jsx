@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { usePageMeta } from '../hooks/usePageMeta.js'
+import { OfferStrip } from '../components/offers/OfferCard.jsx'
 import { CalendarPlus, Compass, LinkSimple, ShareNetwork, Users } from '@phosphor-icons/react'
 import TourDetail from '../components/tours/TourDetail.jsx'
 import TourReservePanel from '../components/planner/TourReservePanel.jsx'
@@ -69,7 +70,7 @@ export default function TourPage() {
   }, [chosenId])
 
   const departure = tour?.departures?.find((d) => d.id === chosenId) ?? null
-  const row = departure && { ...departure, tour_id: tour.id, title: tour.title, destination: tour.destination, operator_name: tour.operator_name, meeting_point: tour.meeting_point, cover_url: tour.cover_url }
+  const row = departure && { ...departure, tour_id: tour.id, title: tour.title, destination: tour.destination, operator_name: tour.operator_name, meeting_point: tour.meeting_point, cover_url: tour.cover_url, pricing: tour.pricing }
   // The planner only knows its own destinations; a tour elsewhere can still be reserved here.
   const cityId = useMemo(() => tour && CITIES.find((city) => inDestination(tour, destinationNames(city, city.id)))?.id, [tour])
 
@@ -102,7 +103,7 @@ export default function TourPage() {
   }
 
   return (
-    <div className="mx-auto max-w-[1180px] px-5 py-8 md:px-8 md:py-10">
+    <div className="stagger-in mx-auto max-w-[1180px] px-5 py-8 md:px-8 md:py-10">
       <div className="mb-4 flex flex-wrap items-center justify-end gap-2">
         <label className="mr-auto inline-flex items-center gap-2 text-sm text-ink-muted">
           <Users size={16} className="text-herb" />{c.people}
@@ -114,6 +115,7 @@ export default function TourPage() {
         </button>
       </div>
 
+      <div className="mb-6"><OfferStrip tourId={tour.id} lang={lang} /></div>
       <TourDetail tour={tour} lang={lang} people={people} chosenId={chosenId} onChoose={(d) => setChosenId(d?.id ?? null)} labels={c.cta} />
 
       {row && (

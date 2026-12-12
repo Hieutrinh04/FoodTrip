@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { useToast } from '../components/ui/Toast.jsx'
 import { motion } from 'framer-motion'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
@@ -10,9 +11,12 @@ import CategoryIcon from '../components/ui/CategoryIcon.jsx'
 import Chip from '../components/ui/Chip.jsx'
 import ItineraryTicket from '../components/ticket/ItineraryTicket.jsx'
 import HotelCard from '../components/booking/HotelCard.jsx'
+import { stayForTrip } from '../lib/bookingStay.js'
 import TripWeatherAdvice from '../components/planner/TripWeatherAdvice.jsx'
 import TourPicker from '../components/planner/TourPicker.jsx'
 import TourReservePanel from '../components/planner/TourReservePanel.jsx'
+import GettingThere from '../components/planner/GettingThere.jsx'
+import { ORIGINS, readTripOrigin } from '../lib/gettingThere.js'
 import AuthModal from '../components/auth/AuthModal.jsx'
 import { CITIES, TAGS, TRANSPORT, CATEGORY_LABEL, getCity, registerCustomPlaces } from '../data/destinations.js'
 import { generateItinerary } from '../lib/itineraryEngine.js'
@@ -21,7 +25,7 @@ import { loadPlannerCatalog, plannerPool } from '../lib/plannerCatalog.js'
 import { searchHotelsForCity, groupHotelsByBudgetTier, nightlyRoomBudget, LODGING_SHARE } from '../lib/hotelSearch.js'
 import { withStopIds } from '../lib/itineraryEdit.js'
 import { budgetAfterTours, clearTourHours, destinationNames, toursForTrip } from '../lib/tours.js'
-import { partnerHotelsNear, withBookable } from '../lib/partnerHotels.js'
+import { TRIP_PARTNER_RADIUS_KM, partnerHotelsNear, withBookable } from '../lib/partnerHotels.js'
 import { parseTripRequestText, resolveDestinationQuery } from '../lib/tripRequest.js'
 import { cacheCustomPlaces } from '../lib/customPlacesCache.js'
 import { saveItinerary, setItineraryPublic } from '../lib/itineraries.js'
@@ -49,6 +53,8 @@ const C = {
     stepCity: 'Bạn muốn đi đâu?',
     stepTime: 'Khi nào, đi bao lâu và với ngân sách nào?',
     startDate: 'Ngày khởi hành',
+    quickFrom: (name) => (name ? `từ ${name}` : null),
+    origin: 'Bạn đi từ đâu?', originNone: 'Không cần, tôi đã ở gần đó', originHint: 'Để gợi ý vé máy bay, xe khách, tàu cho lượt đi và về.',
     duration: 'Thời gian',
     durationMinus: 'Giảm số ngày', durationPlus: 'Tăng số ngày',
     budget: 'Ngân sách / người / chuyến',
@@ -70,7 +76,9 @@ const C = {
     bookableCount: (n, total) => (n ? `${n}/${total} khách sạn đặt được ngay trên FoodTrip (đối tác, phòng và giá do khách sạn quản lý). Các khách sạn còn lại để tham khảo — vẫn chọn làm nơi ở để xếp lịch trình, nhưng đặt phòng ở Agoda/Traveloka hoặc liên hệ trực tiếp.` : 'Chưa có khách sạn đối tác nào ở đây — các khách sạn dưới đây để tham khảo: vẫn chọn làm nơi ở để xếp lịch trình, nhưng đặt phòng ở Agoda/Traveloka hoặc liên hệ trực tiếp.'),
     stepPref: 'Bạn thích điều gì?',
     prefHint: 'Chọn sở thích để FoodTrip đánh dấu những điểm dừng hợp gu bạn nhất.',
-    transport: 'Phương tiện di chuyển',
+    transport: 'Đi lại tại điểm đến',
+    arrivalTickets: 'Vé xe & vé máy bay đến điểm du lịch',
+    arrivalHint: 'Chọn nơi xuất phát để tìm vé theo ngày đi và số khách của chuyến này. Phương tiện đi lại tại điểm đến được chọn riêng ở trên.',
     back: 'Quay lại', next: 'Tiếp tục', generate: 'Tạo lịch trình',
     resultTitle: (city) => `Lịch trình ${city} đã sẵn sàng!`,
     resultSub: 'FoodTrip đã đối chiếu khung giờ có dữ liệu và tối ưu thời gian di chuyển theo tuyến đường thực tế.',
@@ -98,6 +106,7 @@ const C = {
     quickPlaceholder: 'vd: Lên lịch 3 ngày biển dưới 2 triệu, thích hải sản, đi xe máy…',
     quickSubmit: 'Điền tự động',
     quickParsing: 'Đang đọc yêu cầu của bạn…',
+    quickUnderstood: 'AI đã hiểu:', quickPerPerson: '/người', quickPeople: (n) => `${n} người`, quickMissing: 'Chưa nói rõ, đang để mặc định:', quickMissingNames: { duration: 'số ngày', people: 'số người', budget: 'ngân sách' },
     quickNoKey: 'Chưa đọc được mô tả chuyến đi — bạn chọn thông tin bên dưới nhé.',
     quickErrorText: 'Không đọc được yêu cầu, thử diễn đạt khác xem sao.',
     quickApplied: 'Đã điền tự động theo mô tả của bạn — kiểm tra lại bên dưới nhé!',
@@ -110,6 +119,8 @@ const C = {
     stepCity: 'Where do you want to go?',
     stepTime: 'When, for how long, and what budget?',
     startDate: 'Departure date',
+    quickFrom: (name) => (name ? `from ${name}` : null),
+    origin: 'Where are you travelling from?', originNone: 'Not needed, I am already nearby', originHint: 'Used to suggest flights, buses and trains there and back.',
     duration: 'Duration',
     durationMinus: 'Decrease days', durationPlus: 'Increase days',
     budget: 'Budget / person / trip',
@@ -131,7 +142,9 @@ const C = {
     bookableCount: (n, total) => (n ? `${n} of ${total} hotels can be booked on FoodTrip (partners who manage their own rooms and prices). The rest are for reference — you can still stay there for planning, but book on Agoda/Traveloka or with the hotel.` : 'No partner hotels here yet — the hotels below are for reference: you can still stay there for planning, but book on Agoda/Traveloka or with the hotel.'),
     stepPref: 'What do you enjoy?',
     prefHint: 'Pick preferences and FoodTrip will flag the stops that match your taste best.',
-    transport: 'Transport',
+    transport: 'Getting around your destination',
+    arrivalTickets: 'Bus tickets & flights to your destination',
+    arrivalHint: 'Choose where you start to find tickets for this trip’s date and party size. Choose local transport separately above.',
     back: 'Back', next: 'Continue', generate: 'Generate itinerary',
     resultTitle: (city) => `Your ${city} itinerary is ready!`,
     resultSub: 'FoodTrip checked the available opening-hour data and optimised travel time using real road routes.',
@@ -159,11 +172,27 @@ const C = {
     quickPlaceholder: 'e.g. Plan a 3-day beach trip under 2 million, love seafood, on a motorbike…',
     quickSubmit: 'Auto-fill',
     quickParsing: 'Reading your request…',
+    quickUnderstood: 'Understood:', quickPerPerson: '/person', quickPeople: (n) => `${n} ${n === 1 ? 'person' : 'people'}`, quickMissing: 'Not stated, left at the default:', quickMissingNames: { duration: 'days', people: 'people', budget: 'budget' },
     quickNoKey: 'Could not read your trip description — please choose the details below.',
     quickErrorText: "Couldn't parse that request — try rephrasing it.",
     quickApplied: 'Auto-filled from your description — double-check below!',
     quickAppliedLocal: 'Filled in from your description — double-check below!',
   },
+}
+
+function QuickNotice({ notice, c }) {
+  return (
+    <div className="mt-2.5 text-sm" role="status">
+      <p className="text-herb font-medium">{notice.text}</p>
+      {notice.items.length > 0 && (
+        <p className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          <span className="text-ink-muted">{c.quickUnderstood}</span>
+          {notice.items.map((item) => <span key={item} className="rounded-full border border-line-strong px-2.5 py-0.5 text-ink">{item}</span>)}
+        </p>
+      )}
+      {notice.missing.length > 0 && <p className="mt-1.5 text-ink-muted">{c.quickMissing} {notice.missing.join(', ')}.</p>}
+    </div>
+  )
 }
 
 function formatVnd(n) {
@@ -185,6 +214,7 @@ function dateInputValue(offsetDays = 0) {
 }
 
 export default function Planner() {
+  const toast = useToast()
   const navigate = useNavigate()
   const { lang } = useLanguage()
   const c = C[lang]
@@ -201,6 +231,7 @@ export default function Planner() {
   // grouped against this, not against the daily budget of one person.
   const [prefs, setPrefs] = useState(['seafood', 'coffee'])
   const [transport, setTransport] = useState('bike')
+  const [originId, setOriginId] = useState('')
   const [days, setDays] = useState(null)
   const [hotels, setHotels] = useState([])
   const [hotelStatus, setHotelStatus] = useState('idle') // idle | searching | ready | no-key | empty | error
@@ -355,6 +386,22 @@ export default function Planner() {
     runQuickFill(quickText.trim())
   }
 
+  /** What the request was read as, shown after Điền tự động so the person can check it at a glance. */
+  function quickSummary(parsed) {
+    const city = parsed.cityId ? CITIES.find((ci) => ci.id === parsed.cityId) : null
+    const items = [
+      city ? (city.name?.[lang] ?? city.name) : parsed.destinationQuery,
+      parsed.duration && durationLabel(Math.min(14, Math.max(1, parsed.duration)), lang),
+      parsed.people && c.quickPeople(Math.min(8, Math.max(1, parsed.people))),
+      parsed.budgetPerPerson && formatVnd(Math.min(15000000, Math.max(500000, parsed.budgetPerPerson))) + c.quickPerPerson,
+      parsed.transport && TRANSPORT[parsed.transport]?.[lang],
+      parsed.originId && c.quickFrom(ORIGINS.find((o) => o.id === parsed.originId)?.name[lang]),
+      ...(parsed.prefs ?? []).filter((t) => PREFERENCE_TAGS.includes(t)).map((t) => TAGS[t][lang]),
+    ].filter((v) => typeof v === 'string' && v)
+    const missing = [!parsed.duration && 'duration', !parsed.people && 'people', !parsed.budgetPerPerson && 'budget'].filter(Boolean).map((k) => c.quickMissingNames[k])
+    return { text: parsed.source === 'local' ? c.quickAppliedLocal : c.quickApplied, items, missing }
+  }
+
   async function runQuickFill(text) {
     if (!text) return
     setQuickStatus('parsing')
@@ -375,9 +422,12 @@ export default function Planner() {
       if (parsed.people) setPeople(Math.min(8, Math.max(1, parsed.people)))
       if (parsed.transport && TRANSPORT[parsed.transport]) setTransport(parsed.transport)
       if (parsed.prefs?.length) setPrefs(parsed.prefs.filter((t) => PREFERENCE_TAGS.includes(t)))
+      // Cached or model readings may predate the origin field; the patterns always run.
+      parsed.originId ??= readTripOrigin(text)?.originId ?? null
+      if (parsed.originId && ORIGINS.some((o) => o.id === parsed.originId)) setOriginId(parsed.originId)
 
       setQuickStatus('idle')
-      setQuickNotice(parsed.source === 'local' ? c.quickAppliedLocal : c.quickApplied)
+      setQuickNotice(quickSummary(parsed))
 
       // A grounded cityId from retrieval is authoritative — no re-resolve, and
       // no live city search needed. Only an unrecognised destination falls
@@ -452,7 +502,7 @@ export default function Planner() {
       let searchFailed = false
       const [results, partners] = await Promise.all([
         searchHotelsForCity({ cityName: city.name.vi, nightlyBudget, adults: people }).catch(() => { searchFailed = true; return [] }),
-        partnerHotelsNear(weatherLocation),
+        partnerHotelsNear(weatherLocation, TRIP_PARTNER_RADIUS_KM),
       ])
       const found = results ?? []
       const extra = partners.filter((p) => !found.some((hotel) => hotel.id === p.id))
@@ -549,6 +599,7 @@ export default function Planner() {
       people,
       transport,
       prefs,
+      originId,
       days,
       hotels: hotels.map((hotel) => ({ ...hotel, selected: hotel.id === selectedHotelId })),
       tours: itineraryTours,
@@ -564,6 +615,7 @@ export default function Planner() {
     try {
       await persistTrip(false)
       setSaveTripStatus('saved')
+      toast.success({ vi: 'Đã lưu lịch trình vào Chuyến đi của tôi.', en: 'Trip saved to My trips.' })
     } catch {
       setSaveTripStatus('error')
     }
@@ -613,6 +665,8 @@ export default function Planner() {
         <StepProgress steps={c.steps} current={step} />
       </div>
 
+      {quickNotice && step > 0 && step < 5 && <div className="mb-6 rounded-xl border border-herb/40 bg-herb/5 px-4 py-3"><QuickNotice notice={quickNotice} c={c} /></div>}
+
       <StepWrap key={step}>
         {step === 0 && (
           <>
@@ -638,7 +692,7 @@ export default function Planner() {
               {quickStatus === 'parsing' && <p className="mt-2.5 text-sm text-ink-muted">{c.quickParsing}</p>}
               {quickStatus === 'no-key' && <p className="mt-2.5 text-sm text-lantern">{c.quickNoKey}</p>}
               {quickStatus === 'error' && <p className="mt-2.5 text-sm text-lantern">{c.quickErrorText}</p>}
-              {quickNotice && quickStatus === 'idle' && <p className="mt-2.5 text-sm text-herb font-medium">{quickNotice}</p>}
+              {quickNotice && quickStatus === 'idle' && <QuickNotice notice={quickNotice} c={c} />}
             </div>
 
             <h2 className="text-xl font-bold mb-5">{c.stepCity}</h2>
@@ -735,6 +789,19 @@ export default function Planner() {
                   onChange={(event) => setStartDate(event.target.value)}
                   className="w-full rounded-xl border-[1.5px] border-line-strong bg-surface px-4 py-3 font-utility text-md outline-none transition-colors focus:border-chili"
                 />
+              </div>
+              <div>
+                <label htmlFor="trip-origin" className="font-utility text-xs font-bold uppercase tracking-wide text-ink-faint block mb-2">{c.origin}</label>
+                <select
+                  id="trip-origin"
+                  value={originId}
+                  onChange={(event) => setOriginId(event.target.value)}
+                  className="w-full rounded-xl border-[1.5px] border-line-strong bg-surface px-4 py-3 font-utility text-md outline-none transition-colors focus:border-chili"
+                >
+                  <option value="">{c.originNone}</option>
+                  {ORIGINS.map((origin) => <option key={origin.id} value={origin.id}>{origin.name[lang]}</option>)}
+                </select>
+                <p className="mt-1.5 text-sm text-ink-muted">{c.originHint}</p>
               </div>
               <div>
                 <label className="font-utility text-xs font-bold uppercase tracking-wide text-ink-faint block mb-2">{c.duration}</label>
@@ -871,6 +938,7 @@ export default function Planner() {
                             cityName={city.name.vi}
                             selected={selectedHotelId === hotel.id}
                             onSelect={() => setSelectedHotelId(selectedHotelId === hotel.id ? null : hotel.id)}
+                            stay={stayForTrip({ startDate, duration, people })}
                           />
                         ))}
                       </div>
@@ -912,6 +980,21 @@ export default function Planner() {
                 )
               })}
             </div>
+            <section className="mt-8" aria-labelledby="arrival-tickets-title">
+              <h2 id="arrival-tickets-title" className="mb-2 text-xl font-bold">{c.arrivalTickets}</h2>
+              <p className="mb-4 max-w-[70ch] text-sm text-ink-muted">{c.arrivalHint}</p>
+              <GettingThere
+                originId={originId}
+                onOriginChange={setOriginId}
+                cityId={destMode === 'curated' ? cityId : null}
+                cityName={city.name[lang]}
+                location={weatherLocation}
+                startDate={startDate}
+                duration={duration}
+                people={people}
+                lang={lang}
+              />
+            </section>
             <NavRow onBack={goBack} onNext={handleGenerate} backLabel={c.back} nextLabel={c.generate} nextLoading={generating} />
           </>
         )}
@@ -936,6 +1019,17 @@ export default function Planner() {
                     ? (lang === 'vi' ? 'Chưa tải được quán đã lưu. Lịch trình lần này dùng dữ liệu mẫu và tìm kiếm hiện có; bạn có thể tạo lại để thử tải danh sách đã lưu.' : 'Saved places could not be loaded. This itinerary uses available sample and search data; regenerate to retry.')
                     : (lang === 'vi' ? `Đã xét ${itineraryCandidates.filter((p) => p.inCatalog).length} địa điểm đã lưu trong danh sách gợi ý cho điểm đến này, cùng các địa điểm có sẵn khác.` : `Considered ${itineraryCandidates.filter((p) => p.inCatalog).length} saved places for this destination alongside the other available candidates.`)}</p>}
                 </div>
+                <GettingThere
+                  originId={originId}
+                  onOriginChange={setOriginId}
+                  cityId={destMode === 'curated' ? cityId : null}
+                  cityName={city.name[lang]}
+                  location={weatherLocation}
+                  startDate={startDate}
+                  duration={duration}
+                  people={people}
+                  lang={lang}
+                />
                 <ItineraryTicket
                   city={city}
                   days={days}

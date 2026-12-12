@@ -52,7 +52,7 @@ test('secure live rooms and SePay mock/atomic settlement', async (t) => {
     `)
     for (const id of Object.values(ids)) await db.query('insert into auth.users(id) values($1)',[id])
     await db.query('insert into public.itineraries(id,user_id) values($1,$2)',[tripId,ids.owner])
-    for (const file of ['20261013090000_live_trip_rooms.sql','20261013100000_sepay_mock_atomic.sql','20261013110000_runtime_readiness.sql']) {
+    for (const file of ['20261013090000_live_trip_rooms.sql','20261013100000_sepay_mock_atomic.sql','20261013110000_runtime_readiness.sql','20261118100000_sepay_virtual_account.sql']) {
       await db.exec(await readFile(new URL('../supabase/migrations/'+file,import.meta.url),'utf8'))
     }
     let room,newToken
@@ -161,6 +161,16 @@ test('secure live rooms and SePay mock/atomic settlement', async (t) => {
       await db.exec('reset role')
       const mock=(await db.query("select id from public.bookings where payment_txn_ref='DEMO' limit 1")).rows[0].id
       await assert.rejects(db.query("insert into public.reviews(kind,booking_id,rating,comment) values('stay',$1,5,'Test')",[mock]),/mock-booking-not-reviewable/)
+    })
+    await t.test('a transfer into the configured virtual account pays; another VA on the same bank account does not', async () => {
+      const va=await booking('other','FT0000000006')
+      await as('service')
+      const viaVa={id:225,transferAmount:100000,transferType:'in',content:'FT0000000006',accountNumber:'MAIN',subAccount:'VA-FOODTRIP'}
+      assert.equal((await rpc('apply_sepay_transfer',[{...viaVa,id:226,subAccount:'VA-OTHER'},'VA-FOODTRIP',false])).outcome,'wrong-account')
+      assert.equal((await rpc('apply_sepay_transfer',[viaVa,'VA-FOODTRIP',false])).outcome,'paid')
+      await db.exec('reset role')
+      assert.equal((await db.query('select payment_status from public.bookings where id=$1',[va])).rows[0].payment_status,'paid')
+      assert.equal((await db.query('select account_number from public.payment_transactions where id=225')).rows[0].account_number,'VA-FOODTRIP')
     })
   } finally { await db.close() }
 })

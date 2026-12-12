@@ -1,0 +1,2 @@
+# Development-time recording generator only; visitors need no installation.
+piper-tts==1.9.0

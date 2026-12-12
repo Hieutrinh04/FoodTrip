@@ -9,7 +9,7 @@ import { dishLedSearch, isDishExplanation, isAmbiguousDishSearch } from './dishR
 // Each intent's phrases (accents off) and how much one of them counts.
 const PATTERNS = [
   ['booking_cancel_refund', 3, /\b(huy|hoan tien|hoan lai|refund|cancel|tra phong som|doi y)\b/],
-  ['booking_payment', 3, /\b(thanh toan|chuyen khoan|vnpay|sepay|quet ma|qr|tra tien|tien coc|dat coc|giu phong|het han thanh toan)\b/],
+  ['booking_payment', 3, /\b(thanh toan|chuyen khoan|chuyen tien|vnpay|sepay|quet ma|qr|tra tien|tien coc|dat coc|giu phong|het han thanh toan)\b/],
   ['booking_status', 2, /\b(don (cua toi|dat|phong)|tinh trang|trang thai|xac nhan chua|da xac nhan|kiem tra don|thong bao)\b/],
   ['booking_how', 2, /\b(khach san (?:o|tai|gan|nao)|dat phong|dat khach san|book|booking|dat cho o|dat homestay|o dau|khach san nao)\b/],
   ['tour_info', 3, /\b(tour|hdv|huong dan vien|tour guide|giu cho tour)\b/],
@@ -17,6 +17,10 @@ const PATTERNS = [
   ['saved_trips', 2, /\b(luu lich trinh|luu chuyen|chia se lich trinh|xuat (file|excel|pdf)|chuyen di cua toi|bat dau chuyen di|link lich trinh)\b/],
   ['reviews', 3, /\b(danh gia|review cho|viet nhan xet|cham diem khach san|nhan xet)\b/],
   ['account', 3, /\b(dang nhap|dang ky|tai khoan|mat khau|quen pass|doi pass|email xac nhan|log ?in|sign ?up)\b/],
+  // The profile page: outweighs booking_how's generic "ở đâu" and place_info's "số điện thoại".
+  ['account', 5, /\b(anh dai dien|hinh dai dien|avatar|anh ho so|thong tin ca nhan|ho so ca nhan|doi ho ten|doi ten|sua ten|ho ten cua (toi|minh)|so dien thoai cua (toi|minh)|cap nhat so dien thoai|doi so dien thoai|doi email|email dang nhap)\b/],
+  // How the site works as a whole: the greeting introduces what FoodTrip does.
+  ['greeting', 4, /\b((web|trang web|foodtrip|app) (nay )?(dung|xai|su dung) (the nao|sao|ra sao)|huong dan su dung|foodtrip (lam duoc gi|la gi)|web nay (lam duoc gi|de lam gi))\b/],
   ['partner', 4, /\b(hop tac|doi tac|duoc duyet|xet duyet|duyet ho so|dang ky (khach san|homestay|tour)|chu khach san|kinh doanh|dang ban phong|nha cung cap)\b/],
   ['contact_support', 2, /\b(lien he|hotline|ho tro|bao loi|gop y|cskh|cham soc khach hang)\b/],
   ['modify_plan', 3, /\b(doi (quan|cho|diem|gio|thu tu)|thay (quan|diem|cho)|them (1|mot|\d+) ngay|bot (1|mot|\d+) ngay|sua lich|chinh lich|bo diem|xoa diem)\b/],
@@ -61,6 +65,25 @@ export function isFoodDiscovery(message) {
   return food && !namedFact && (collection || generic)
 }
 
+// Vietnamese letters with a diacritic: the message was typed with accents.
+const ACCENTED = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i
+const VI_WORD = (words) => new RegExp(`(?<![\\p{L}\\p{M}])(?:${words})(?![\\p{L}\\p{M}])`, 'u')
+const CHANGE_VERB = VI_WORD('đổi|thay|bớt|thêm|bỏ (?:điểm|chùa|quán)')
+const PLAN_STOP = VI_WORD('quán|điểm|chùa|ăn trưa|taxi|xe máy|khách sạn')
+
+/**
+ * A request to change a stop in the trip ("đổi quán khác", "bỏ chùa", "thêm
+ * taxi"). Without accents "chưa thấy" reads as "chua thay" — *thay* (replace)
+ * and *chùa* (pagoda) — so an accented message is read with its accents, and
+ * an unaccented "chua thay" (not yet seen) is not a change.
+ */
+function changesAPlace(message, t) {
+  const text = String(message ?? '').normalize('NFC').toLowerCase()
+  if (ACCENTED.test(text)) return CHANGE_VERB.test(text) && PLAN_STOP.test(text)
+  const s = t.replace(/\b(?:chua|khong|van chua) thay\b/g, ' ')
+  return (/\b(?:doi|thay|bot|them)\b/.test(s) || /\bbo (?:diem|chua|quan)\b/.test(s)) && /\b(?:quan|diem|chua|an trua|taxi|xe may|khach san)\b/.test(s)
+}
+
 /**
  * @returns {{ intent: string, confidence: number, source: 'rules' }} — confidence
  *          is how far the best intent is ahead (0.3 when nothing matched).
@@ -96,7 +119,7 @@ export function ruleIntent(message) {
   if (/\b(?:theo doi|chia se) vi tri\b/.test(t) && /\b(?:nhau|nhom|ban be)\b/.test(t)) feature('saved_trips')
   if (!score.booking_payment && /\b(?:bao loi|web bi loi|khong load duoc|khong tai duoc|gap nhan vien|noi chuyen voi nhan vien)\b/.test(t)) feature('contact_support')
   if (!score.booking_payment && /\b(?:thong tin|dia chi)\b.*\b(?:sai|khong dung)\b/.test(t)) feature('contact_support')
-  if (!score.partner && !/\bdoi (?:tac|tien)\b/.test(t) && (/\b(?:doi|thay|bot|them)\b/.test(t) || /\bbo (?:diem|chua|quan)\b/.test(t)) && /\b(?:quan|diem|chua|an trua|taxi|xe may|khach san)\b/.test(t)) feature('modify_plan')
+  if (!score.partner && !/\bdoi (?:tac|tien)\b/.test(t) && changesAPlace(message, t)) feature('modify_plan')
   if (/\b(?:sang|toi|trua) ngay \d+\b/.test(t) && /\b(?:cho minh|doi|them)\b/.test(t)) feature('modify_plan')
   if (!score.modify_plan && /\b(?:quan .+ nao ngon|an o dau|co gi an (?:khuya|toi|sang))\b/.test(t) && !score.ask_weather && !score.booking_cancel_refund) feature('find_food')
   const ranked = Object.entries(score).sort((a, b) => b[1] - a[1])

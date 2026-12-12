@@ -73,3 +73,17 @@
   .ft-auth-input input { font-size: 16px; }
   .ft-auth-footer { padding-top: 22px; }
 }
+
+/* Google / Facebook sign-in, above the email form. */
+.ft-auth-social { display: grid; gap: 10px; margin-bottom: 14px; }
+.ft-auth-social-button {
+  display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 46px; width: 100%;
+  border: 1.5px solid var(--color-line-strong); border-radius: 999px; background: var(--color-surface);
+  font-family: var(--font-utility); font-size: 14px; font-weight: 600; color: var(--color-ink);
+  transition: border-color .15s ease, background-color .15s ease;
+}
+.ft-auth-social-button:hover:not(:disabled) { border-color: var(--color-chili); }
+.ft-auth-social-button[aria-disabled="true"] { opacity: .6; }
+.ft-auth-social-button:disabled { opacity: .5; cursor: progress; }
+.ft-auth-or { display: flex; align-items: center; gap: 10px; margin: 4px 0 0; font-family: var(--font-utility); font-size: 12px; color: var(--color-ink-faint); }
+.ft-auth-or span { flex: 1; height: 1px; background: var(--color-line); }

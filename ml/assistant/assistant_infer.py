@@ -10,11 +10,39 @@ from pathlib import Path
 from assistant_model import first_piece_tags, prepare, read_message, softmax, spans
 
 
+def light_word_tokenize():
+    """underthesea's word segmenter without the package's __init__, which imports
+    nltk, scipy and scikit-learn (~140 MB) for features the service never uses.
+    Same function, same output; this is what lets both models fit a 512 MB host."""
+    import importlib.util
+    import types
+    if 'underthesea' not in sys.modules:
+        spec = importlib.util.find_spec('underthesea')
+        package = types.ModuleType('underthesea')
+        package.__path__ = list(spec.submodule_search_locations)
+        sys.modules['underthesea'] = package
+    try:
+        import underthesea.pipeline.text_normalize  # noqa: F401 — must load before word_tokenize (circular import)
+        from underthesea.pipeline.word_tokenize import word_tokenize
+    except ImportError:
+        sys.modules.pop('underthesea', None)
+        from underthesea import word_tokenize
+    return word_tokenize
+
+
+def onnx_session(path):
+    """One thread and no memory arena: small hosts have a fraction of a CPU and 512 MB."""
+    import onnxruntime as ort
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = 1
+    options.enable_cpu_mem_arena = False
+    return ort.InferenceSession(str(path), options, providers=['CPUExecutionProvider'])
+
+
 class Assistant:
     def __init__(self, model_dir):
-        import onnxruntime as ort
         from transformers import AutoTokenizer
-        from underthesea import word_tokenize
+        word_tokenize = light_word_tokenize()
         model_dir = Path(model_dir)
         config = json.loads((model_dir / 'assistant.json').read_text(encoding='utf-8'))
         if config.get('caption_tokenizer') != 2:
@@ -22,7 +50,7 @@ class Assistant:
         self.intents, self.slots, self.max_length = config['intents'], config['slots'], config['max_length']
         self.tokenizer = AutoTokenizer.from_pretrained(model_dir, use_fast=False)
         self.segmenter = word_tokenize
-        self.session = ort.InferenceSession(str(model_dir / 'model.onnx'), providers=['CPUExecutionProvider'])
+        self.session = onnx_session(model_dir / 'model.onnx')
 
     def predict(self, text):
         """{'intent', 'confidence', 'intents': [{'id', 'p'}×3], 'slots': [{'type', 'text', 'start', 'end'}], 'tokens'}"""
@@ -51,15 +79,13 @@ class Retriever:
 
     def __init__(self, model_dir, entries_path):
         import numpy as np
-        import onnxruntime as ort
         from transformers import AutoTokenizer
-        from underthesea import word_tokenize
         model_dir = Path(model_dir)
         config = json.loads((model_dir / 'retriever.json').read_text(encoding='utf-8'))
         self.threshold, self.max_length = config['threshold'], config['max_length']
         self.tokenizer = AutoTokenizer.from_pretrained(model_dir)
-        self.segmenter = word_tokenize
-        self.session = ort.InferenceSession(str(model_dir / 'retriever.onnx'), providers=['CPUExecutionProvider'])
+        self.segmenter = light_word_tokenize()
+        self.session = onnx_session(model_dir / 'retriever.onnx')
         entries = [json.loads(line) for line in Path(entries_path).read_text(encoding='utf-8').splitlines() if line.strip()]
         self.ids = [e['id'] for e in entries]
         self.matrix = np.vstack([self.embed(e['text']) for e in entries])

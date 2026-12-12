@@ -23,6 +23,16 @@ const CITY_ALIASES = {
   phuquoc: ['phu quoc'],
   nhatrang: ['nha trang'],
   sapa: ['sa pa', 'sapa'],
+  halong: ['ha long', 'halong', 'quang ninh'],
+  haiphong: ['hai phong', 'haiphong', 'cat ba'],
+  hagiang: ['ha giang', 'hagiang'],
+  quangbinh: ['quang binh', 'dong hoi', 'phong nha'],
+  quynhon: ['quy nhon', 'quynhon', 'binh dinh'],
+  phuyen: ['phu yen', 'tuy hoa'],
+  buonmathuot: ['buon ma thuot', 'buon me thuot', 'dak lak', 'daklak'],
+  vungtau: ['vung tau', 'vungtau'],
+  chaudoc: ['chau doc', 'an giang'],
+  condao: ['con dao', 'condao'],
 }
 
 /** The words a tour's destination may use for this city. */
@@ -91,11 +101,12 @@ export function clearTourHours(days, tours, startDate) {
 /** What the itinerary keeps of a departure — enough to show and to reserve it later. */
 export function tourForItinerary(row) {
   const { id, tour_id, title, destination, operator_name, meeting_point, starts_at, ends_at, price, cover_url } = row
-  return { id, tour_id, title, destination, operator_name, meeting_point, starts_at, ends_at, price: Number(price), cover_url: cover_url ?? null }
+  return { id, tour_id, title, destination, operator_name, meeting_point, starts_at, ends_at, price: Number(price), cover_url: cover_url ?? null, ...(row.pricing?{pricing:row.pricing}:{}), ...(row.payment?{payment:row.payment}:{}) }
 }
 
 /** "2 ngày 1 đêm", "4 giờ" — how long a departure lasts, as a tour page says it. */
 export function tourDurationLabel(row, lang = 'vi') {
+  if (!row?.starts_at || !row?.ends_at) return ''
   const hours = (Date.parse(row.ends_at) - Date.parse(row.starts_at)) / HOUR
   const days = Math.round((Date.parse(`${vnDate(row.ends_at)}T00:00:00Z`) - Date.parse(`${vnDate(row.starts_at)}T00:00:00Z`)) / (24 * HOUR))
   if (days === 0) {

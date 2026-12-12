@@ -1,9 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
-  Buildings, CheckCircle, Clock, MapPin, SquaresFour, CalendarCheck, Bed, Wallet, UsersThree, DoorOpen, Lock, Phone, EnvelopeSimple, SignIn, SignOut, UserMinus, X, PencilSimple, Storefront, Hourglass, ChatCircleText,
+  Buildings, CheckCircle, Clock, MapPin, SquaresFour, CalendarCheck, Bed, Wallet, UsersThree, DoorOpen, Lock, Phone, EnvelopeSimple, SignIn, SignOut, UserMinus, X, PencilSimple, Storefront, Hourglass, ChatCircleText, Tag,
 } from '@phosphor-icons/react'
 import * as partner from '../lib/partner.js'
+import { ChartCard, TimeChart } from '../components/charts/Charts.jsx'
+import { lastMonths, shortVnd } from '../lib/chartScale.js'
 import { FULFILLMENT } from '../lib/partner.js'
 import EmptyState from '../components/ui/EmptyState.jsx'
 import Spinner from '../components/ui/Spinner.jsx'
@@ -13,8 +15,11 @@ import { useAuth } from '../auth/AuthContext.jsx'
 import { useLanguage } from '../i18n/LanguageContext.jsx'
 import RoomInventory from '../components/booking/RoomInventory.jsx'
 import ListingEditor from '../components/partner/ListingEditor.jsx'
+import PaymentOptions from '../components/partner/PaymentOptions.jsx'
 import PortalShell, { StatCard, PortalCard } from '../components/portal/PortalShell.jsx'
 import PartnerReviews from '../components/reviews/PartnerReviews.jsx'
+import PartnerOffers from '../components/offers/PartnerOffers.jsx'
+import { cityIdOf } from '../lib/placeCatalog.js'
 import { listRooms } from '../lib/inventory.js'
 import { CITIES } from '../data/destinations.js'
 import { searchPlaces } from '../lib/trackAsia.js'
@@ -23,10 +28,10 @@ import { normalizeVi } from '../lib/text.js'
 import { usePortalResource } from '../hooks/usePortalResource.js'
 import PortalLoadState from '../components/portal/PortalLoadState.jsx'
 import { selectedBusiness } from '../lib/portalView.js'
+import { BUTTON } from '../components/ui/buttonStyles.js'
 
 const LocationPicker = lazy(() => import('../components/map/LocationPicker.jsx'))
 
-const BUTTON = 'inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 font-utility text-2xs font-semibold transition-colors hover:border-chili hover:text-chili disabled:opacity-50'
 const PRIMARY_SM = 'inline-flex items-center gap-1.5 rounded-full bg-chili px-3.5 py-1.5 font-utility text-2xs font-semibold text-chili-ink disabled:opacity-50'
 const DANGER = 'inline-flex items-center gap-1.5 rounded-full border border-chili/40 px-3 py-1.5 font-utility text-2xs font-semibold text-chili transition-colors hover:bg-chili hover:text-chili-ink disabled:opacity-50'
 const INPUT = 'w-full rounded-xl border border-line-strong bg-paper px-3.5 py-2.5 text-md focus:border-chili'
@@ -44,6 +49,7 @@ const PAYMENT = {
 
 const ERRORS = {
   'not-paid-yet': ['Khách chưa thanh toán — chưa thể xác nhận.', 'Not paid yet — cannot confirm.'],
+  'payment-option-required': ['Cần bật ít nhất một cách thanh toán cho khách.', 'Keep at least one way for guests to pay.'],
   'before-check-in-date': ['Chưa đến ngày nhận phòng.', 'It is not the check-in date yet.'],
   'note-required': ['Hãy ghi lý do (ít nhất 3 ký tự) — khách sẽ thấy.', 'Give a reason (3+ characters) — the guest will see it.'],
   'transition-not-allowed': ['Đơn không ở trạng thái cho phép thao tác này.', 'That step is not possible from here.'],
@@ -102,7 +108,7 @@ export default function Partner() {
   }
 
   return (
-    <div className="portal-workspace mx-auto max-w-[1280px] px-5 py-10 md:px-8 md:py-12">
+    <div className="portal-workspace stagger-in mx-auto max-w-[1280px] px-5 py-10 md:px-8 md:py-12">
       <span className="eyebrow eyebrow-tick">{t('Đối tác lưu trú', 'Lodging partners')}</span>
       <h1 className="mb-8 mt-3 text-3xl font-bold leading-[1.15] md:text-4xl">{t('Đăng ký & hồ sơ đối tác lưu trú', 'Property partner applications')}</h1>
       {body}
@@ -398,11 +404,13 @@ const FILTERS = [
   { id: 'all', vi: 'Tất cả', en: 'All' },
 ]
 const OPEN_PAYMENT = ['pending', 'paid']
+const PAY_AT_HOTEL = { vi: 'Trả tại khách sạn', en: 'Pays at hotel', style: 'bg-herb/15 text-herb' }
+const PAID_AT_HOTEL = { vi: 'Đã thu tại khách sạn', en: 'Paid at hotel', style: 'bg-herb text-herb-ink' }
 
 function matchesFilter(b, filter, today) {
   const open = OPEN_PAYMENT.includes(b.payment_status)
   switch (filter) {
-    case 'needs': return b.payment_status === 'paid' && b.fulfillment_status === 'awaiting'
+    case 'needs': return (b.payment_status === 'paid' || (b.payment_method === 'at_property' && b.payment_status === 'pending')) && b.fulfillment_status === 'awaiting'
     case 'today': return open && ((b.check_in === today && ['awaiting', 'confirmed'].includes(b.fulfillment_status)) || (b.check_out === today && b.fulfillment_status === 'checked_in'))
     case 'upcoming': return open && b.check_in > today && ['awaiting', 'confirmed'].includes(b.fulfillment_status)
     case 'inhouse': return b.fulfillment_status === 'checked_in'
@@ -436,6 +444,7 @@ function Dashboard({ t, lang, properties, explain, onPropertyChanged }) {
     { id: 'rooms', label: t('Phòng & giá', 'Rooms & rates'), icon: Bed },
     { id: 'listing', label: t('Hồ sơ cơ sở', 'Property profile'), icon: Storefront, badge: !property.inventory_enabled && owner ? '!' : null },
     { id: 'reviews', label: t('Đánh giá', 'Reviews'), icon: ChatCircleText },
+    { id: 'offers', label: t('Ưu đãi', 'Offers'), icon: Tag },
     ...(owner ? [
       { id: 'money', label: t('Doanh thu & đối soát', 'Revenue & payouts'), icon: Wallet },
       { id: 'team', label: t('Nhân sự', 'Team'), icon: UsersThree },
@@ -475,7 +484,8 @@ function Dashboard({ t, lang, properties, explain, onPropertyChanged }) {
               : <p className="text-sm text-ink-muted">{t('Chỉ chủ cơ sở sửa được ảnh, tiện nghi, chính sách và tài khoản nhận tiền.', 'Only the owner can edit photos, facilities, policies and the payout account.')}</p>}
           </>}
           {section === 'reviews' && <PartnerReviews key={property.id} kind="stay" ownerId={property.id} lang={lang} />}
-          {section === 'money' && owner && <HotelMoney t={t} lang={lang} property={property} openListing={() => open('listing')} />}
+          {section === 'offers' && <PartnerOffers key={property.id} lang={lang} propertyId={property.id} canEdit={owner} defaultCity={cityIdOf({ city: property.city, address: property.address }) ?? ''} />}
+          {section === 'money' && owner && <HotelMoney t={t} lang={lang} property={property} explain={explain} openListing={() => open('listing')} />}
           {section === 'team' && owner && <HotelTeam t={t} property={property} explain={explain} />}
         </div>
       )}
@@ -589,7 +599,8 @@ function HotelBookings({ t, lang, bookings, filter, setFilter, today, explain, r
       {bookings != null && !shown.length && <p className="rounded-xl border border-dashed border-line-strong px-4 py-8 text-center text-sm text-ink-muted">{t('Không có đơn nào ở mục này.', 'Nothing here.')}</p>}
       <ul className="divide-y divide-line">
         {shown.map((b) => {
-          const pay = PAYMENT[b.payment_status] ?? PAYMENT.pending
+          const atProperty = b.payment_method === 'at_property'
+          const pay = atProperty && b.payment_status === 'pending' ? PAY_AT_HOTEL : atProperty && b.payment_status === 'paid' ? PAID_AT_HOTEL : PAYMENT[b.payment_status] ?? PAYMENT.pending
           const ful = FULFILLMENT[b.fulfillment_status] ?? FULFILLMENT.awaiting
           const open = OPEN_PAYMENT.includes(b.payment_status)
           const arrived = today >= b.check_in
@@ -610,16 +621,18 @@ function HotelBookings({ t, lang, bookings, filter, setFilter, today, explain, r
                   {b.guest_email && <a href={`mailto:${b.guest_email}`} className="inline-flex items-center gap-1 text-ink-muted hover:underline"><EnvelopeSimple size={12} />{b.guest_email}</a>}
                 </div>
                 {b.hotel_note && <p className="text-2xs text-ink-faint">{t('Ghi chú', 'Note')}: {b.hotel_note}</p>}
-                {b.fulfillment_status === 'guest_cancelled' && <p className="text-2xs text-ink-muted">{t(`Khách huỷ${b.cancel_reason ? ` (${b.cancel_reason})` : ''} — hoàn khách ${formatVnd(b.refund_amount)}, cơ sở giữ lại ${formatVnd(b.total_price - b.refund_amount)} (được đối soát).`, `Guest cancelled — refunded ${formatVnd(b.refund_amount)}, you keep ${formatVnd(b.total_price - b.refund_amount)} (paid out).`)}</p>}
+                {atProperty && b.payment_status === 'pending' && ['awaiting', 'confirmed'].includes(b.fulfillment_status) && <p className="text-2xs font-semibold text-herb">{t(`Thu ${formatVnd(b.total_price)} khi khách nhận phòng — bấm Nhận phòng sau khi đã thu.`, `Collect ${formatVnd(b.total_price)} at check-in — press Check in once paid.`)}</p>}
+                {b.fulfillment_status === 'guest_cancelled' && atProperty && <p className="text-2xs text-ink-muted">{t(`Khách huỷ${b.cancel_reason ? ` (${b.cancel_reason})` : ''} — đơn trả tại khách sạn, chưa thu tiền nên không phát sinh khoản nào.`, `Guest cancelled — a pay-at-hotel booking, nothing was paid or is owed.`)}</p>}
+                {b.fulfillment_status === 'guest_cancelled' && !atProperty && <p className="text-2xs text-ink-muted">{t(`Khách huỷ${b.cancel_reason ? ` (${b.cancel_reason})` : ''} — hoàn khách ${formatVnd(b.refund_amount)}, cơ sở giữ lại ${formatVnd(b.total_price - b.refund_amount)} (được đối soát).`, `Guest cancelled — refunded ${formatVnd(b.refund_amount)}, you keep ${formatVnd(b.total_price - b.refund_amount)} (paid out).`)}</p>}
               </div>
               <div className="flex shrink-0 flex-wrap gap-2 md:justify-end">
                 {open && b.fulfillment_status === 'awaiting' && (
-                  b.payment_status === 'paid'
+                  b.payment_status === 'paid' || atProperty
                     ? <button type="button" disabled={busy} className={PRIMARY_SM} onClick={() => act(b, 'confirmed')}><CheckCircle size={13} />{t('Xác nhận còn phòng', 'Confirm')}</button>
                     : <span className="self-center text-2xs text-ink-faint">{t('Chờ khách thanh toán mới xác nhận được', 'Can confirm once paid')}</span>
                 )}
                 {open && b.fulfillment_status === 'confirmed' && <>
-                  <button type="button" disabled={busy || !arrived} title={arrived ? '' : t('Chưa đến ngày nhận phòng', 'Not the check-in date yet')} className={PRIMARY_SM} onClick={() => act(b, 'checked_in')}><DoorOpen size={13} />{t('Nhận phòng', 'Check in')}</button>
+                  <button type="button" disabled={busy || !arrived} title={arrived ? '' : t('Chưa đến ngày nhận phòng', 'Not the check-in date yet')} className={PRIMARY_SM} onClick={() => act(b, 'checked_in')}><DoorOpen size={13} />{atProperty && b.payment_status === 'pending' ? t('Đã thu tiền · Nhận phòng', 'Paid · Check in') : t('Nhận phòng', 'Check in')}</button>
                   <button type="button" disabled={busy || !arrived} className={BUTTON} onClick={() => act(b, 'no_show', reasonDialog(t('Khách không đến', 'Guest did not arrive'), t('Đánh dấu khi đã quá giờ nhận phòng mà khách không đến.', 'After the check-in time has passed without the guest.')))}><UserMinus size={13} />{t('Không đến', 'No-show')}</button>
                 </>}
                 {open && ['awaiting', 'confirmed'].includes(b.fulfillment_status) && (
@@ -641,7 +654,7 @@ function HotelBookings({ t, lang, bookings, filter, setFilter, today, explain, r
  * money still to come, month by month, and every past payout with its bank
  * reference — what Agoda calls the finance page.
  */
-function HotelMoney({ t, lang, property, openListing }) {
+function HotelMoney({ t, lang, property, explain, openListing }) {
   const load = useCallback(async () => {
     const [statement, payout] = await Promise.all([partner.getStatement(property.id), partner.getPayout(property.id)])
     return { statement, payout }
@@ -650,22 +663,42 @@ function HotelMoney({ t, lang, property, openListing }) {
   if (resource.status !== 'ready') return <PortalLoadState status={resource.status} onRetry={resource.reload} />
   const { statement, payout } = resource.data
   const pct = Number(statement.commission_pct)
+  // Signed from FoodTrip's side: positive, FoodTrip pays the property; negative, the property owes commission on stays paid at the hotel.
+  const net = Number(statement.unsettled.net)
+  const payment = statement.payment ?? { online: property.pay_online ?? true, at_property: property.pay_at_property ?? false }
   const monthLabel = (ym) => new Date(`${ym}-15T12:00:00`).toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-GB', { month: 'long', year: 'numeric' })
   const STATUS = { pending: [t('Chờ chuyển', 'Pending'), 'bg-lantern/20 text-lantern'], paid: [t('Đã chuyển', 'Paid'), 'bg-herb/15 text-herb'] }
+  const paidOut = statement.settlements.filter((s) => s.status === 'paid' && Number(s.net) > 0)
   return (
     <>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label={t('Chờ đối soát', 'Awaiting payout')} value={formatVnd(statement.unsettled.net)} hint={t(`${statement.unsettled.count} đơn đã trả phòng`, `${statement.unsettled.count} finished stays`)} />
-        <StatCard label={t('Sắp tới', 'Upcoming')} value={formatVnd(statement.upcoming.gross)} hint={t(`${statement.upcoming.count} đơn đã thanh toán, chưa trả phòng`, `${statement.upcoming.count} paid, stay not over`)} />
+        <StatCard label={net >= 0 ? t('FoodTrip sẽ chuyển', 'FoodTrip will pay') : t('Hoa hồng cần trả', 'Commission you owe')} value={formatVnd(Math.abs(net))} hint={t(`${statement.unsettled.count} đơn đã trả phòng · khách trả online ${formatVnd(statement.unsettled.paid ?? statement.unsettled.gross)}`, `${statement.unsettled.count} finished stays · ${formatVnd(statement.unsettled.paid ?? statement.unsettled.gross)} paid online`)} />
+        <StatCard label={t('Sắp tới', 'Upcoming')} value={formatVnd(statement.upcoming.gross)} hint={t(`${statement.upcoming.count} đơn chưa trả phòng${statement.upcoming.at_property ? `, ${statement.upcoming.at_property} trả tại khách sạn` : ''}`, `${statement.upcoming.count} stays not over${statement.upcoming.at_property ? `, ${statement.upcoming.at_property} pay at hotel` : ''}`)} />
         {statement.demo > 0 && <p className="col-span-full rounded-xl bg-paper-2 px-4 py-2.5 text-sm text-ink-muted">{t(`${statement.demo} đơn được "thanh toán" ở chế độ demo (chưa có cổng thanh toán thật) — không tính vào doanh thu và không được đối soát.`, `${statement.demo} booking(s) were "paid" in demo mode (no real gateway yet) — not counted and never paid out.`)}</p>}
         <StatCard label={t('Hoa hồng FoodTrip', 'FoodTrip commission')} value={`${pct}%`} hint={t('theo điều khoản đã ký', 'per your signed terms')} />
-        <StatCard label={t('Đã nhận', 'Paid out')} value={formatVnd(statement.settlements.filter((s) => s.status === 'paid').reduce((sum, s) => sum + Number(s.net), 0))} hint={t(`${statement.settlements.filter((s) => s.status === 'paid').length} lần chuyển`, `${statement.settlements.filter((s) => s.status === 'paid').length} transfers`)} />
+        <StatCard label={t('Đã nhận', 'Paid out')} value={formatVnd(paidOut.reduce((sum, s) => sum + Number(s.net), 0))} hint={t(`${paidOut.length} lần chuyển`, `${paidOut.length} transfers`)} />
       </div>
+      <PaymentOptions t={t} explain={explain} value={{ online: payment.online, direct: payment.at_property }}
+        onSave={async (form) => { await partner.setPaymentOptions(property.id, form); resource.reload() }}
+        copy={{
+          title: t('Cách khách thanh toán', 'How guests pay'),
+          intro: t('Giống Agoda: khách chọn trả ngay qua FoodTrip hoặc trả trực tiếp cho cơ sở khi nhận phòng. Tiền khách trả online được FoodTrip chuyển lại sau khi trừ hoa hồng; tiền thu tại khách sạn thì cơ sở chuyển hoa hồng cho FoodTrip trong kỳ đối soát.', 'As on Agoda: guests pay now through FoodTrip or pay you at check-in. FoodTrip passes on online payments less commission; for stays paid at the hotel you pay FoodTrip the commission at settlement.'),
+          online: [t('Thanh toán ngay (online)', 'Pay now (online)'), t('Khách chuyển khoản QR cho FoodTrip khi đặt. Đơn đã trả tiền mới đến bạn xác nhận.', 'Guests pay FoodTrip by QR when booking; you confirm paid bookings.')],
+          direct: [t('Thanh toán tại khách sạn', 'Pay at the hotel'), t('Không trả trước. Bạn xác nhận đơn, thu tiền khi khách nhận phòng; khách huỷ trước khi nhận phòng không mất phí.', 'Nothing up front. You confirm, then collect at check-in; guests may cancel free before arriving.')],
+        }} />
       <PortalCard title={t('Tài khoản nhận tiền', 'Payout account')}>
         {payout === undefined ? <Spinner label="…" /> : payout
           ? <p className="text-sm">{payout.bank_name} · ••••{payout.account_number.slice(-4)} · {payout.account_holder} <button type="button" onClick={openListing} className="ml-2 text-chili hover:underline">{t('Đổi', 'Change')}</button></p>
           : <p className="text-sm text-lantern">{t('Chưa khai tài khoản nhận tiền — FoodTrip chưa thể chuyển tiền cho bạn.', 'No payout account yet — FoodTrip cannot pay you.')} <button type="button" onClick={openListing} className="ml-1 font-semibold text-chili hover:underline">{t('Khai ngay →', 'Add one →')}</button></p>}
       </PortalCard>
+      {statement.months.length > 0 && (() => {
+        const months = lastMonths(statement.months, (m) => m.month, (m) => m.gross - m.commission, 6)
+        const short = (ym) => new Date(`${ym}-15T12:00:00`).toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-GB', { month: 'short' })
+        return <ChartCard t={t} title={t('Thực nhận — 6 tháng', 'You receive — 6 months')} value={formatVnd(months.reduce((sum, m) => sum + m.value, 0))} note={t('Tiền phòng trừ hoa hồng, theo tháng trả phòng', 'Room revenue less commission, by check-out month')}
+          columns={[t('Tháng', 'Month'), t('Thực nhận', 'You receive')]} rows={months.map((m) => [monthLabel(m.month), formatVnd(m.value)])}>
+          <TimeChart data={months.map((m) => ({ label: short(m.month), full: monthLabel(m.month), value: m.value }))} kind="bar" color="var(--herb)" format={shortVnd} ariaLabel={t('Biểu đồ cột thực nhận 6 tháng', 'Six months of payouts, columns')} />
+        </ChartCard>
+      })()}
       <PortalCard title={t('Theo tháng (đơn đã trả phòng)', 'By month (finished stays)')}>
         {!statement.months.length ? <p className="text-sm text-ink-muted">{t('Chưa có đơn nào hoàn thành.', 'No finished stays yet.')}</p> : (
           <div className="overflow-x-auto"><table className="w-full min-w-[440px] text-sm">
@@ -681,7 +714,7 @@ function HotelMoney({ t, lang, property, openListing }) {
           <ul className="divide-y divide-line">
             {statement.settlements.map((s) => (
               <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
-                <span>{t(`Đến ${formatDay(s.period_end, lang)}`, `Up to ${formatDay(s.period_end, lang)}`)} · {t(`${s.item_count} đơn`, `${s.item_count} stays`)} · <strong>{formatVnd(s.net)}</strong> <span className="text-2xs text-ink-faint">({formatVnd(s.gross)} − {Number(s.commission_pct)}%)</span></span>
+                <span>{t(`Đến ${formatDay(s.period_end, lang)}`, `Up to ${formatDay(s.period_end, lang)}`)} · {t(`${s.item_count} đơn`, `${s.item_count} stays`)} · {Number(s.net) >= 0 ? t('FoodTrip chuyển', 'FoodTrip pays') : t('bạn trả hoa hồng', 'you pay')} <strong>{formatVnd(Math.abs(Number(s.net)))}</strong> <span className="text-2xs text-ink-faint">({formatVnd(s.gross)} − {Number(s.commission_pct)}%)</span></span>
                 <span className="flex items-center gap-2">{s.reference && <span className="font-utility text-2xs text-ink-faint">{s.reference}</span>}<span className={`rounded-full px-2 py-0.5 font-utility text-micro font-semibold ${STATUS[s.status][1]}`}>{STATUS[s.status][0]}</span></span>
               </li>
             ))}

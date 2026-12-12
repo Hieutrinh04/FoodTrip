@@ -5,7 +5,12 @@ import { randomUUID } from 'node:crypto'
 import { requireLocalSupabase } from './e2e-safety.mjs'
 
 function run(command, args, options = {}) {
-  const result = spawnSync(command, args, { encoding: 'utf8', windowsHide: true, ...options })
+  // On Windows the npm-installed CLI is a .cmd shim, which Node only runs through a shell.
+  // Every argument passed here is a constant, so the shell sees no user input.
+  const shell = process.platform === 'win32' && command === 'supabase'
+  const result = shell
+    ? spawnSync([command, ...args].join(' '), { encoding: 'utf8', windowsHide: true, shell: true, ...options })
+    : spawnSync(command, args, { encoding: 'utf8', windowsHide: true, ...options })
   if (result.error || result.status !== 0) throw new Error(`E2E local dừng: ${command} ${args[0]} không chạy được. Cần Docker Linux engine và Supabase CLI local; không dùng project thật.`)
   return result.stdout
 }

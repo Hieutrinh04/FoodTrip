@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { Bed, Compass, CheckCircle, ArrowRight, Handshake, MapPinLine, Wallet, ChartLineUp } from '@phosphor-icons/react'
+import { Bed, Bus, Compass, CheckCircle, ArrowRight, Handshake, MapPinLine, Wallet, ChartLineUp } from '@phosphor-icons/react'
 import { getCurrentTerms } from '../lib/partner.js'
 import { useLanguage } from '../i18n/LanguageContext.jsx'
 import { fadeUp, staggerContainer } from '../motion/variants.js'
@@ -41,6 +41,17 @@ export default function PartnerLanding() {
       ],
       cta: t('Đăng ký đơn vị tour', 'Register your tours'),
     },
+    {
+      icon: Bus, to: '/hop-tac/nha-xe',
+      title: t('Nhà xe khách', 'Bus operators'),
+      who: t('Xe ghế ngồi, giường nằm, limousine, cabin liên tỉnh', 'Seat, sleeper, limousine and cabin coaches between cities'),
+      points: [
+        t('Tự vẽ sơ đồ ghế từng xe, khách chọn đúng ghế mình muốn', 'Draw each coach’s seat map; travellers pick the exact seat'),
+        t('Vé hiện ngay trong lịch trình của khách đi đúng tuyến, đúng ngày', 'Your departures show up in trips on your route and day'),
+        t('Khách trả QR qua FoodTrip hoặc trả nhà xe khi lên xe', 'Travellers pay by QR through FoodTrip or pay you on boarding'),
+      ],
+      cta: t('Đăng ký nhà xe', 'Register your coaches'),
+    },
   ]
 
   const steps = [
@@ -68,7 +79,7 @@ export default function PartnerLanding() {
         </motion.p>
       </motion.div>
 
-      <div className="mt-10 grid gap-5 md:grid-cols-2">
+      <div className="mt-10 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
         {kinds.map(({ icon: Icon, to, title, who, points, cta }) => (
           <article key={to} className="flex flex-col rounded-2xl border border-line bg-surface p-6 shadow-soft">
             <span className="grid h-12 w-12 place-items-center rounded-full bg-chili/10 text-chili"><Icon size={26} weight="duotone" /></span>

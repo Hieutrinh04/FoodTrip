@@ -1,3 +1,6 @@
+import TourCardMini from '../tours/TourCardMini.jsx'
+import { mergeTourCatalogue } from '../../lib/tourSearch.js'
+import { inDestination } from '../../lib/tourTrip.js'
 import { useEffect, useRef, useState } from 'react'
 import { CalendarBlank, Check, CheckCircle, Compass, MapTrifold, Plus, Star, Users, Warning } from '@phosphor-icons/react'
 import TourDetail from '../tours/TourDetail.jsx'
@@ -58,6 +61,7 @@ const C = {
 export default function TourPicker({ city, cityId, startDate, duration, people, budget, mode, onModeChange, selected, onChange, lang }) {
   const c = C[lang]
   const [rows, setRows] = useState(null)
+  const [directory,setDirectory] = useState([])
   const [error, setError] = useState('')
   const [detail, setDetail] = useState(null) // { status: 'loading' | 'ready' | 'error', tourId, tour?, error? }
   const topRef = useRef(null)
@@ -65,11 +69,12 @@ export default function TourPicker({ city, cityId, startDate, duration, people, 
   useEffect(() => {
     let active = true
     setError('')
-    tourRpc('tour_catalog')
-      .then((data) => { if (active) setRows(data ?? []) })
+    if(!startDate || !Number.isFinite(Date.parse(startDate+'T00:00:00Z')))return ()=>{active=false}
+    Promise.all([tourRpc('tour_catalog_for_dates',{p_from:startDate,p_to:new Date(Date.parse(startDate+'T00:00:00Z')+(duration-1)*86400000).toISOString().slice(0,10)}),tourRpc('tour_directory')])
+      .then(([data,entries]) => { if (active) {setRows(data ?? []);setDirectory(entries ?? [])} })
       .catch((e) => { if (active) { setError(tourError(e, lang)); setRows([]) } })
     return () => { active = false }
-  }, [lang])
+  }, [lang,startDate,duration])
 
   const fitsTrip = (row) => {
     const { first, last } = tourDays(row, startDate)
@@ -82,6 +87,7 @@ export default function TourPicker({ city, cityId, startDate, duration, people, 
   // A tour already shown as a card lists its other dates on its own page.
   const elsewhere = [...new Map(otherDates.filter((row) => !cards.some((card) => (card.tour_id ?? card.id) === (row.tour_id ?? row.id)))
     .map((row) => [row.tour_id ?? row.id, row])).values()]
+  const waiting = mergeTourCatalogue(rows,directory).filter(t=>t.departures===0 && !t.has_departures && inDestination(t,destinationNames(city,cityId)))
   const chosenFor = (tourId) => selected.find((tour) => (tour.tour_id ?? tour.id) === tourId) ?? null
   const left = budgetAfterTours(budget, selected)
 
@@ -129,7 +135,7 @@ export default function TourPicker({ city, cityId, startDate, duration, people, 
             chosenId={chosenFor(detail.tour.id)?.id ?? null}
             onChoose={(departure) => {
               if (!departure) unchoose(detail.tour.id)
-              else choose({ ...departure, tour_id: detail.tour.id, title: detail.tour.title, destination: detail.tour.destination, operator_name: detail.tour.operator_name, meeting_point: detail.tour.meeting_point, cover_url: detail.tour.cover_url })
+              else choose({ ...departure, tour_id: detail.tour.id, title: detail.tour.title, destination: detail.tour.destination, operator_name: detail.tour.operator_name, meeting_point: detail.tour.meeting_point, cover_url: detail.tour.cover_url,pricing:detail.tour.pricing,payment:detail.tour.payment })
             }}
             onBack={closeDetail}
             pageLink
@@ -184,6 +190,11 @@ export default function TourPicker({ city, cityId, startDate, duration, people, 
               })}
             </div>
           )}
+          {waiting.length>0 && <section aria-label={lang==='vi'?'Tour đang chờ lịch mới':'Tours awaiting dates'}>
+            <h3 className="font-bold">{lang==='vi'?'Các tour khác tại điểm đến':'More tours at your destination'}</h3>
+            <p className="mb-3 mt-1 text-sm text-ink-muted">{lang==='vi'?'Nội dung tour vẫn có đầy đủ. Nhà tổ chức chưa mở lịch khởi hành mới; bạn có thể xem chương trình trước.':'The tour programmes remain available. Browse them while operators prepare new departure dates.'}</p>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{waiting.map(tour=><TourCardMini key={tour.tour_id} tour={tour} lang={lang} className="w-full" size="large" />)}</div>
+          </section>}
           {elsewhere.length > 0 && (
             <div className="text-sm text-ink-muted">
               <p>{c.otherDates(elsewhere.length, cityName)}</p>

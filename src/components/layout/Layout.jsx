@@ -15,6 +15,9 @@ export default function Layout() {
   const { authError } = useAuth()
   const guestBar = useGuestBarVisible()
   const isExplore = location.pathname === '/explore'
+  // Walking a landmark is full-screen play: its own chat and buttons fill the corners.
+  const isWalk = location.pathname.startsWith('/explore/3d/')
+  const is3D = isWalk || (isExplore && new URLSearchParams(location.search).get('view') === '3d')
   const mainRef = useRef(null)
 
   useEffect(() => {
@@ -44,10 +47,16 @@ export default function Layout() {
       <a href="#main-content" className="sr-only z-[60] rounded-xl bg-surface px-5 py-3 font-semibold focus:not-sr-only focus:fixed focus:left-4 focus:top-3">Đến nội dung / Skip to content</a>
       <Nav />
       <WorkspaceBar />
+      {/* A demo deployment's partners, tours and posts are sample data: say so on every page. */}
+      {import.meta.env.VITE_DEMO_MODE === 'true' && (
+        <div role="note" className="border-b border-lantern/40 bg-lantern/15 px-5 py-2 text-center font-utility text-xs text-ink">
+          Bản demo — khách sạn, tour, hướng dẫn viên và bài viết là dữ liệu mẫu; thanh toán chỉ mô phỏng, không chuyển tiền thật. / Demo site — partners, tours and posts are sample data; payments are simulated.
+        </div>
+      )}
       {authError && <div role="alert" className="border-b border-line bg-paper-2 px-5 py-3 text-center text-sm">Chưa kiểm tra được phiên đăng nhập. / Could not check your session. <button className="underline" onClick={() => window.location.reload()}>Tải lại / Retry</button></div>}
       <motion.main
         id="main-content"
-        key={location.pathname}
+        key={isWalk ? 'walk-session' : location.pathname}
         ref={mainRef}
         tabIndex={-1}
         initial="initial"
@@ -57,9 +66,9 @@ export default function Layout() {
       >
         <Outlet />
       </motion.main>
-      {!isExplore && <Footer />}
+      {!isExplore && !isWalk && <Footer />}
       <GuestLoginBar />
-      <AssistantLauncher />
+      {!is3D && <AssistantLauncher />}
     </div>
   )
 }

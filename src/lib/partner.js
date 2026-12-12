@@ -24,14 +24,14 @@ export async function isPartner(userId) {
   return !error && (count ?? 0) > 0
 }
 
+const BOOKING_COLUMNS = 'id, hotel_place_id, room_name, check_in, check_out, nights, guests, total_price, guest_name, guest_phone, guest_email, payment_status, payment_code, payment_txn_ref, paid_at, refund_amount, cancel_reason, fulfillment_status, hotel_note, fulfillment_updated_at, created_at'
+
 /** Bookings for one of the user's properties, by check-in date. Cancelled and unpaid ones included, so nothing is hidden. */
 export async function getPropertyBookings(hotelPlaceId) {
-  const { data, error } = await supabase
-    .from('bookings')
-    .select('id, hotel_place_id, room_name, check_in, check_out, nights, guests, total_price, guest_name, guest_phone, guest_email, payment_status, payment_code, payment_txn_ref, paid_at, refund_amount, cancel_reason, fulfillment_status, hotel_note, fulfillment_updated_at, created_at')
-    .eq('hotel_place_id', hotelPlaceId)
-    .order('check_in', { ascending: true })
-    .limit(1000)
+  const read = (columns) => supabase.from('bookings').select(columns).eq('hotel_place_id', hotelPlaceId).order('check_in', { ascending: true }).limit(1000)
+  let { data, error } = await read(`${BOOKING_COLUMNS}, payment_method`)
+  // A database without pay-at-hotel yet (20261207090000) has no payment_method: every booking is paid online.
+  if (error?.code === '42703') ({ data, error } = await read(BOOKING_COLUMNS))
   if (error) throw error
   return data
 }
@@ -203,6 +203,12 @@ export const CANCELLATION = {
 }
 
 /** The property's money: unsettled (owed to it), upcoming (paid, stay not over), monthly totals, past settlements. Owners only. */
+/** How the property lets guests pay: now through FoodTrip and/or at the hotel. */
+export async function setPaymentOptions(propertyId, { online, direct }) {
+  const { error } = await supabase.rpc('manager_set_payment_options', { p_property: propertyId, p_online: online, p_at_property: direct })
+  if (error) throw error
+}
+
 export async function getStatement(propertyId) {
   const { data, error } = await supabase.rpc('property_statement', { p_property: propertyId })
   if (error) throw error

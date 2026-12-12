@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Star, BookmarkSimple } from '@phosphor-icons/react'
 import { useAuth } from '../../auth/AuthContext.jsx'
 import { useLoginPrompt } from '../../auth/LoginPromptContext.jsx'
+import ReportButton from '../reports/ReportButton.jsx'
 import { deleteMyPlaceReview, fetchPlaceFacts, submitPlaceReview } from '../../lib/placeFacts.js'
 
 const C = {
@@ -105,6 +106,7 @@ export default function PlaceCommunityReviews({ placeId, lang, savedTick = 0 }) 
             <div className="flex items-center justify-between gap-2"><span className="font-semibold">{r.author || c.anonymous}</span><Stars value={r.rating} /></div>
             {r.comment && <p className="mt-2 text-sm text-ink-muted">{r.comment}</p>}
             <div className="mt-2 text-2xs text-ink-faint">{new Date(r.created_at).toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-GB')}{r.updated_at && r.updated_at !== r.created_at ? ` · ${c.edited}` : ''}</div>
+            <ReportButton kind="place_review" id={r.id} />
           </li>))}</ul>
         : !editing && <p className="mt-4 text-sm text-ink-muted">{c.none}</p>}
     </section>

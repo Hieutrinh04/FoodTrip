@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
+import { useToast } from '../ui/Toast.jsx'
 import { ArrowClockwise, PencilSimple, Trash } from '@phosphor-icons/react'
 import { useAuth } from '../../auth/AuthContext.jsx'
 import { COMMENT_PAGE_SIZE, listCommunityComments, saveCommunityComment, deleteCommunityComment, watchCommunityComments } from '../../lib/community.js'
+import ReportButton from '../reports/ReportButton.jsx'
 import { communityError, readCommunityName, rememberCommunityName, useCommunityText } from './communityUi.js'
 
 export default function CommentThread({ postId, onLogin }) {
+  const toast = useToast()
   const t = useCommunityText()
   const { user } = useAuth()
   const [rows, setRows] = useState([])
@@ -75,7 +78,7 @@ export default function CommentThread({ postId, onLogin }) {
   async function remove(row) {
     if (lock.current || !window.confirm(t('Xóa bình luận này? Không thể hoàn tác.', 'Delete this comment? This cannot be undone.'))) return
     lock.current = true; setBusy(true); setError('')
-    try { await deleteCommunityComment(row.id); setRows((old) => old.filter((item) => item.id !== row.id)) }
+    try { await deleteCommunityComment(row.id); setRows((old) => old.filter((item) => item.id !== row.id)); toast.success({ vi: 'Đã xoá bình luận.', en: 'Comment deleted.' }) }
     catch (err) { setError(communityError(err, t)) }
     finally { lock.current = false; setBusy(false) }
   }
@@ -100,7 +103,7 @@ export default function CommentThread({ postId, onLogin }) {
     {loading && <p role="status">{t('Đang tải bình luận…', 'Loading comments…')}</p>}
     {listError && <div className="community-error" role="alert">{t('Chưa tải được bình luận.', 'Could not load comments.')} <button type="button" onClick={() => listError === 'more' ? more() : setRefresh((value) => value + 1)}>{t('Thử lại', 'Retry')}</button></div>}
     {!loading && !listError && !rows.length && <p className="community-empty-small">{t('Chưa có bình luận. Bắt đầu cuộc trò chuyện nhé!', 'No comments yet. Start the conversation!')}</p>}
-    <div className="community-comments">{rows.map((row) => <article className="community-comment" key={row.id}><span className="community-avatar community-avatar-small" aria-hidden="true">{row.author_name.slice(0, 1).toUpperCase()}</span><div className="community-comment-content"><div className="community-row"><strong>{row.author_name}</strong>{row.user_id === user?.id && <div className="community-owner-actions"><button type="button" className="community-icon" disabled={busy || retrying} aria-label={t('Sửa bình luận', 'Edit comment')} onClick={() => edit(row)}><PencilSimple size={16} /></button><button type="button" className="community-icon" disabled={busy || retrying} aria-label={t('Xóa bình luận', 'Delete comment')} onClick={() => remove(row)}><Trash size={16} /></button></div>}</div><p>{row.body}</p><time className="community-meta" dateTime={row.created_at}>{new Date(row.created_at).toLocaleString(t('vi-VN', 'en-US'))}{row.updated_at !== row.created_at ? t(' · đã sửa', ' · edited') : ''}</time></div></article>)}</div>
+    <div className="community-comments">{rows.map((row) => <article className="community-comment" key={row.id}><span className="community-avatar community-avatar-small" aria-hidden="true">{row.author_name.slice(0, 1).toUpperCase()}</span><div className="community-comment-content"><div className="community-row"><strong>{row.author_name}</strong>{row.user_id === user?.id && <div className="community-owner-actions"><button type="button" className="community-icon" disabled={busy || retrying} aria-label={t('Sửa bình luận', 'Edit comment')} onClick={() => edit(row)}><PencilSimple size={16} /></button><button type="button" className="community-icon" disabled={busy || retrying} aria-label={t('Xóa bình luận', 'Delete comment')} onClick={() => remove(row)}><Trash size={16} /></button></div>}</div><p>{row.body}</p><time className="community-meta" dateTime={row.created_at}>{new Date(row.created_at).toLocaleString(t('vi-VN', 'en-US'))}{row.updated_at !== row.created_at ? t(' · đã sửa', ' · edited') : ''}</time><ReportButton kind="community_comment" id={row.id} ownerId={row.user_id} onLogin={onLogin} /></div></article>)}</div>
     {hasMore && !loading && <button className="community-button" type="button" disabled={moreBusy} onClick={more}>{moreBusy ? t('Đang tải…', 'Loading…') : t('Xem bình luận cũ hơn', 'Load older comments')}</button>}
   </section>
 }

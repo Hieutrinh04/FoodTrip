@@ -155,7 +155,7 @@ site_url = "http://127.0.0.1:3000"
 # The public URL that Auth serves on. Defaults to the API external URL with `/auth/v1` appended.
 # external_url = ""
 # A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
-additional_redirect_urls = ["https://127.0.0.1:3000"]
+additional_redirect_urls = ["https://127.0.0.1:3000", "http://localhost:5173/**", "http://localhost:5180/**", "http://127.0.0.1:5173/**"]
 # How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
 jwt_expiry = 3600
 # JWT issuer URL. If not set, defaults to auth.external_url.
@@ -174,10 +174,10 @@ enable_anonymous_sign_ins = false
 # Allow/disallow testing manual linking of accounts
 enable_manual_linking = false
 # Passwords shorter than this value will be rejected as weak. Minimum 6, recommended 8 or more.
-minimum_password_length = 6
+minimum_password_length = 8
 # Passwords that do not meet the following requirements will be rejected as weak. Supported values
 # are: `letters_digits`, `lower_upper_letters_digits`, `lower_upper_letters_digits_symbols`
-password_requirements = ""
+password_requirements = "letters_digits"
 
 # Configure passkey sign-ins.
 # [auth.passkey]
@@ -295,8 +295,8 @@ max_enrolled_factors = 10
 
 # Control MFA via App Authenticator (TOTP)
 [auth.mfa.totp]
-enroll_enabled = false
-verify_enabled = false
+enroll_enabled = true
+verify_enabled = true
 
 # Configure MFA via Phone Messaging
 [auth.mfa.phone]
@@ -314,6 +314,20 @@ max_frequency = "5s"
 # Use an external OAuth provider. The full list of providers are: `apple`, `azure`, `bitbucket`,
 # `discord`, `facebook`, `github`, `gitlab`, `google`, `keycloak`, `linkedin_oidc`, `notion`, `twitch`,
 # `twitter`, `x`, `slack`, `spotify`, `workos`, `zoom`.
+# Google / Facebook sign-in (FoodTrip: AuthModal → /auth/callback). Turned on
+# only when the client id and secret are present in the environment; see
+# docs/AUTH-EMAIL.md, "Đăng nhập Google / Facebook".
+[auth.external.google]
+enabled = false
+client_id = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)"
+skip_nonce_check = true
+
+[auth.external.facebook]
+enabled = false
+client_id = "env(SUPABASE_AUTH_EXTERNAL_FACEBOOK_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_EXTERNAL_FACEBOOK_SECRET)"
+
 [auth.external.apple]
 enabled = false
 client_id = ""
@@ -406,3 +420,56 @@ s3_secret_key = "env(S3_SECRET_KEY)"
 # declarative_schema_path = "./database"
 # JSON string passed through to pg-delta SQL formatting.
 # format_options = "{\"keywordCase\":\"upper\",\"indent\":2,\"maxWidth\":80,\"commaStyle\":\"trailing\"}"
+
+# SePay authenticates with "Authorization: Apikey <key>", not a Supabase JWT;
+# the function checks that key itself (supabase/functions/_shared/sepay.ts).
+[functions.sepay-webhook]
+verify_jwt = false
+
+# JWT gate per function, recorded from the live project on 2026-11-19 so a
+# deploy never flips it. false = the function does its own auth (or is public).
+[functions.assistant]
+verify_jwt = true
+# Checks the session itself so it can answer 401 in the page's own words.
+[functions.delete-account]
+verify_jwt = false
+[functions.detect-place]
+verify_jwt = true
+[functions.health]
+verify_jwt = true
+[functions.hotel-availability]
+verify_jwt = false
+[functions.hotel-photos]
+verify_jwt = false
+[functions.map-place-search]
+verify_jwt = false
+[functions.parse-trip-request]
+verify_jwt = false
+[functions.place-details]
+verify_jwt = false
+[functions.place-reviews]
+verify_jwt = false
+[functions.place-web-content]
+verify_jwt = false
+[functions.search-hotel-listings]
+verify_jwt = false
+[functions.send-notifications]
+verify_jwt = false
+[functions.sepay-create-payment]
+verify_jwt = false
+[functions.system-readiness]
+verify_jwt = false
+[functions.tiktok-oembed]
+verify_jwt = false
+[functions.tiktok-web-search]
+verify_jwt = false
+[functions.verify-place]
+verify_jwt = true
+[functions.vnpay-create-payment]
+verify_jwt = false
+[functions.vnpay-return]
+verify_jwt = false
+[functions.youtube-oembed]
+verify_jwt = false
+[functions.youtube-shorts]
+verify_jwt = false

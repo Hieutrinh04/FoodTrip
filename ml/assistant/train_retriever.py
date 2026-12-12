@@ -177,7 +177,8 @@ def export_onnx(model, output, threshold, torch, np):
     target = output / 'onnx'
     target.mkdir(parents=True, exist_ok=True)
     sample = tokenizer(['thanh_toán bằng cách nào'], return_tensors='pt', truncation=True, max_length=MAX_LENGTH)
-    wrapper = Pooled(transformer)
+    # eval(): torch.onnx.export restores the wrapper's mode recursively afterwards (see train_assistant.export_onnx).
+    wrapper = Pooled(transformer).eval()
     torch.onnx.export(wrapper, (sample['input_ids'], sample['attention_mask']), str(target / 'retriever.onnx'),
                       input_names=['input_ids', 'attention_mask'], output_names=['embedding'], opset_version=17,
                       dynamic_axes={'input_ids': {0: 'batch', 1: 'sequence'}, 'attention_mask': {0: 'batch', 1: 'sequence'}, 'embedding': {0: 'batch'}})

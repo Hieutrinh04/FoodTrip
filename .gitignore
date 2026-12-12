@@ -41,3 +41,8 @@ ml/generator-space/
 # Playwright output (evidence is copied selectively into docs/screenshots)
 test-results/
 playwright-report/
+
+# Local database backups (contain account e-mails and password hashes)
+backups/
+ml/assistant-render/
+ml/assistant-render-models/

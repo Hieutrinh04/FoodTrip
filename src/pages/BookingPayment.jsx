@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useToast } from '../components/ui/Toast.jsx'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Bed, CheckCircle, Copy, Check, Lock, QrCode, SpinnerGap, Warning, XCircle } from '@phosphor-icons/react'
+import { ArrowLeft, Bed, CheckCircle, Lock, QrCode, SpinnerGap, Storefront, Warning, XCircle } from '@phosphor-icons/react'
+import CopyRow from '../components/booking/CopyRow.jsx'
 import { getSepayPayment, getBookingPaymentStatus, mockSepayTransfer } from '../lib/sepay.js'
-import { cancelBooking } from '../lib/bookings.js'
+import { cancelBooking, getBooking } from '../lib/bookings.js'
 import EmptyState from '../components/ui/EmptyState.jsx'
 import Spinner from '../components/ui/Spinner.jsx'
 import AuthModal from '../components/auth/AuthModal.jsx'
@@ -55,29 +57,6 @@ const POLL_MS = 4000
 
 const formatVnd = (n) => `${Number(n).toLocaleString('vi-VN')}đ`
 
-function CopyRow({ label, value, display = value, note, strong = false, c }) {
-  const [copied, setCopied] = useState(false)
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(String(value))
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1500)
-    } catch { /* clipboard blocked — the value is on screen to copy by hand */ }
-  }
-  return (
-    <div className="border-b border-dashed border-line py-3 last:border-0">
-      <div className="font-utility text-micro uppercase tracking-wide text-ink-faint">{label}</div>
-      <div className="mt-1 flex items-center justify-between gap-3">
-        <span className={`min-w-0 break-all ${strong ? 'font-utility text-lg font-bold text-chili' : 'text-md font-semibold'}`}>{display}</span>
-        <button type="button" onClick={copy} className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line px-3 py-1.5 font-utility text-2xs font-semibold transition-colors hover:border-chili hover:text-chili">
-          {copied ? <Check size={13} /> : <Copy size={13} />}{copied ? c.copied : c.copy}
-        </button>
-      </div>
-      {note && <p className="mt-1 text-2xs text-ink-muted">{note}</p>}
-    </div>
-  )
-}
-
 /**
  * Paying a booking by bank transfer through SePay. The page shows the QR and
  * transfer details, then watches the booking: the SePay webhook marks it paid
@@ -91,6 +70,7 @@ export default function BookingPayment() {
 }
 
 function BookingPaymentForAccount() {
+  const toast = useToast()
   const { bookingId } = useParams()
   const { lang } = useLanguage()
   const c = C[lang]
@@ -105,6 +85,12 @@ function BookingPaymentForAccount() {
   const load = useCallback(async () => {
     setState({ status: 'loading' })
     try {
+      // A pay-at-hotel booking has nothing to pay here, whichever version of the payment function answers.
+      const row = await getBooking(bookingId)
+      if (row?.payment_method === 'at_property' && row.payment_status === 'pending') {
+        setState({ status: 'pay-at-property', booking: { hotelName: row.hotel_name, total: Number(row.total_price), code: row.payment_code } })
+        return
+      }
       const data = await getSepayPayment(bookingId)
       setState(data.status === 'ok' ? { status: 'waiting', payment: data } : { status: data.status, booking: data.booking })
     } catch (error) {
@@ -129,6 +115,7 @@ function BookingPaymentForAccount() {
         const row = await getBookingPaymentStatus(bookingId)
         setLastChecked(new Date())
         if (!stopped && row && row.payment_status !== 'pending') {
+          if (row.payment_status === 'paid') toast.success({ vi: 'Đã nhận thanh toán. Đơn đặt phòng đã được xác nhận!', en: 'Payment received. Your booking is confirmed!' })
           setState((s) => ({ status: row.payment_status, booking: { ...s.payment?.booking, mock:row.payment_txn_ref==='DEMO' } }))
         }
       } catch { /* a missed poll is retried on the next tick */ }
@@ -140,7 +127,7 @@ function BookingPaymentForAccount() {
       clearInterval(pollRef.current)
       document.removeEventListener('visibilitychange', check)
     }
-  }, [state.status, state.payment?.mock, bookingId])
+  }, [state.status, state.payment?.mock, bookingId, toast])
 
   async function handleCancel() {
     if (cancelling) return
@@ -149,11 +136,12 @@ function BookingPaymentForAccount() {
     try {
       await cancelBooking(bookingId)
       setState((s) => ({ status: 'cancelled', booking: s.payment?.booking }))
+      toast.success({ vi: 'Đã huỷ đơn đặt phòng.', en: 'Booking cancelled.' })
     } catch { setCancelError(true) } finally { setCancelling(false) }
   }
 
   const backLink = (
-    <Link to="/bookings" className="mb-6 inline-flex items-center gap-2 font-utility text-md font-semibold text-ink-muted transition-colors hover:text-chili">
+    <Link to="/bookings" className="mb-6 flex w-fit items-center gap-2 font-utility text-md font-semibold text-ink-muted transition-colors hover:text-chili">
       <ArrowLeft size={16} /> {c.back}
     </Link>
   )
@@ -164,7 +152,17 @@ function BookingPaymentForAccount() {
   else if (state.status === 'auth-required') {
     body = <EmptyState icon={Lock} title={c.loginTitle} action={<button type="button" onClick={() => setAuthOpen(true)} className="rounded-full bg-chili px-6 py-[13px] font-utility text-md font-semibold text-chili-ink">{c.loginCta}</button>} />
   } else if (state.status === 'paid') {
-    body = <EmptyState icon={CheckCircle} title={state.booking?.mock ? (lang === 'vi' ? 'Đã ghi nhận thanh toán thử' : 'Test payment recorded') : c.paidTitle} body={state.booking?.mock ? (lang === 'vi' ? 'Đây là giao dịch mô phỏng SePay. Không có tiền thật được chuyển; đơn được gắn nhãn DEMO.' : 'This is a simulated SePay transfer. No real funds were moved; the order is marked DEMO.') : c.paidBody} action={viewBookings} />
+    body = (
+      <>
+        <EmptyState icon={CheckCircle} title={state.booking?.mock ? (lang === 'vi' ? 'Đã ghi nhận thanh toán thử' : 'Test payment recorded') : c.paidTitle} body={state.booking?.mock ? (lang === 'vi' ? 'Đây là giao dịch mô phỏng SePay. Không có tiền thật được chuyển; đơn được gắn nhãn DEMO.' : 'This is a simulated SePay transfer. No real funds were moved; the order is marked DEMO.') : c.paidBody} action={viewBookings} />
+        <PaidVoucher bookingId={bookingId} lang={lang} />
+      </>
+    )
+  } else if (state.status === 'pay-at-property') {
+    const b = state.booking ?? {}
+    body = <EmptyState icon={Storefront} title={lang === 'vi' ? 'Đơn này thanh toán tại khách sạn' : 'This booking is paid at the hotel'}
+      body={lang === 'vi' ? `Không cần chuyển khoản trên FoodTrip. Trả ${b.total ? formatVnd(b.total) : ''} cho ${b.hotelName ?? 'khách sạn'} khi nhận phòng${b.code ? `, đọc mã ${b.code} ở quầy lễ tân` : ''}.` : `No transfer on FoodTrip. Pay ${b.total ? formatVnd(b.total) : ''} to ${b.hotelName ?? 'the hotel'} when you check in${b.code ? ` and give code ${b.code} at the desk` : ''}.`}
+      action={viewBookings} />
   } else if (state.status === 'refunded') {
     body = <EmptyState icon={CheckCircle} title={c.refundedTitle} action={viewBookings} />
   } else if (state.status === 'cancelled' || state.status === 'failed') {
@@ -219,7 +217,7 @@ function BookingPaymentForAccount() {
   }
 
   return (
-    <div className="mx-auto max-w-[920px] px-5 py-10 md:px-8 md:py-14">
+    <div className="stagger-in mx-auto max-w-[920px] px-5 py-10 md:px-8 md:py-14">
       {backLink}
       <span className="eyebrow eyebrow-tick">{c.eyebrow}</span>
       <h1 className="mb-6 mt-3 text-3xl font-bold leading-[1.15] md:text-4xl">{state.payment?.mock ? (lang === 'vi' ? 'Thử thanh toán SePay' : 'Test SePay payment') : c.title}</h1>
@@ -261,6 +259,45 @@ function SepayMockPanel({ bookingId,payment,lang,onChanged }) {
     {result&&<p role="status" className="mt-4 text-sm text-herb">{outcomes[result.outcome]??result.outcome}{result.duplicate?t(' · Đã nhận trước đó; không ghi nhận thêm',' · Already processed; no duplicate receipt'):''}</p>}
     {error&&<p role="alert" className="mt-4 text-sm text-chili">{error}</p>}
   </section>
+}
+
+/**
+ * The booking as the traveller will need it at the front desk: its code,
+ * stay, guest and what happens next. Read from the booking row itself.
+ */
+function PaidVoucher({ bookingId, lang }) {
+  const t = (vi, en) => (lang === 'vi' ? vi : en)
+  const [b, setB] = useState(null)
+  useEffect(() => {
+    let active = true
+    getBooking(bookingId).then((row) => { if (active) setB(row) })
+    return () => { active = false }
+  }, [bookingId])
+  if (!b) return null
+  const steps = [
+    t('Khách sạn xác nhận đơn — bạn nhận thông báo ở chuông góc trên và trong Đặt chỗ của tôi.', 'The hotel confirms the booking — you are notified by the bell at the top and in My bookings.'),
+    t(`Đến nhận phòng ngày ${b.check_in}, đọc mã đặt phòng và họ tên người đặt ở quầy lễ tân.`, `Check in on ${b.check_in}: give the booking code and guest name at the front desk.`),
+    t('Cần huỷ? Vào Đặt chỗ của tôi — tiền hoàn tính theo chính sách huỷ của cơ sở.', 'Need to cancel? Use My bookings — the refund follows the property’s cancellation policy.'),
+  ]
+  return (
+    <section className="mx-auto mt-6 max-w-[560px] rounded-2xl border border-line bg-surface p-5" aria-label={t('Phiếu đặt phòng', 'Booking voucher')}>
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-dashed border-line-strong pb-3">
+        <span className="font-utility text-2xs font-bold uppercase tracking-wide text-ink-faint">{t('Mã đặt phòng', 'Booking code')}</span>
+        <span className="font-utility text-lg font-bold tracking-wider text-chili">{b.payment_code}</span>
+      </div>
+      <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+        <dt className="text-ink-faint">{t('Cơ sở', 'Property')}</dt><dd className="font-semibold">{b.hotel_name}</dd>
+        <dt className="text-ink-faint">{t('Phòng', 'Room')}</dt><dd>{b.room_name}</dd>
+        <dt className="text-ink-faint">{t('Lưu trú', 'Stay')}</dt><dd>{b.check_in} → {b.check_out} · {b.nights} {t('đêm', 'night(s)')} · {b.guests} {t('khách', 'guest(s)')}</dd>
+        <dt className="text-ink-faint">{t('Người đặt', 'Guest')}</dt><dd>{b.guest_name}{b.guest_phone ? ` · ${b.guest_phone}` : ''}</dd>
+        <dt className="text-ink-faint">{t('Đã trả', 'Paid')}</dt><dd className="font-bold text-chili">{formatVnd(b.total_price)}</dd>
+      </dl>
+      <ol className="mt-4 list-decimal space-y-1 pl-5 text-sm text-ink-muted">
+        {steps.map((step) => <li key={step}>{step}</li>)}
+      </ol>
+      <button type="button" onClick={() => window.print()} className="no-print mt-4 rounded-full border border-line px-4 py-2 font-utility text-xs font-semibold hover:border-chili hover:text-chili">{t('In / lưu phiếu', 'Print / save voucher')}</button>
+    </section>
+  )
 }
 
 /** How long the room is still held, refreshed every 30 seconds. */

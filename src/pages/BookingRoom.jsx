@@ -1,13 +1,18 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useToast } from '../components/ui/Toast.jsx'
 import { Link, useParams, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { OfferStrip } from '../components/offers/OfferCard.jsx'
 import { motion } from 'framer-motion'
-import { MapPin, Star, Users, Bed, CheckCircle, Warning, ArrowLeft } from '@phosphor-icons/react'
+import { MapPin, Star, Users, Bed, CheckCircle, Warning, ArrowLeft, QrCode, Storefront } from '@phosphor-icons/react'
 import { ACCENT_GRADIENT } from '../lib/visualTokens.js'
 import { fetchHotelById, hotelScoreBadge, hotelCardAccent, rememberHotel, hotelMapsUrl } from '../lib/hotelSearch.js'
 import { AMENITY_LABEL, boardLabel } from '../lib/roomTypes.js'
-import { partnerHotel } from '../lib/partnerHotels.js'
+import { partnerHotel, partnerHotelsNear } from '../lib/partnerHotels.js'
+import { addDaysIso, bookingHref, guestDetailsError, nightsBetween, stayFromParams, todayVn } from '../lib/bookingStay.js'
+import AuthModal from '../components/auth/AuthModal.jsx'
 import { AMENITIES, CANCELLATION } from '../lib/partner.js'
-import { createBooking } from '../lib/bookings.js'
+import { profileOf } from '../lib/profile.js'
+import { createBooking, hotelPaymentMethods } from '../lib/bookings.js'
 import { inventoryError, quoteRooms } from '../lib/inventory.js'
 import { startVnpayPayment, getPaymentMode } from '../lib/vnpay.js'
 import { getSepayMode } from '../lib/sepay.js'
@@ -32,14 +37,24 @@ const C = {
     perNight: '/đêm', roomsLeft: (n) => `Còn ${n} phòng`,
     freeCancel: (d) => `Huỷ miễn phí trước ${d}`,
     webPhotos: 'Ảnh sưu tầm từ các trang đặt phòng (Booking, Agoda, TripAdvisor) — không phải ảnh do khách sạn cung cấp.',
+    areaPhotos: 'Ảnh khu vực xung quanh — cơ sở chưa đăng ảnh riêng của phòng và khuôn viên.',
     selectRoom: 'Chọn phòng này', selected: 'Đã chọn',
     guestInfoTitle: 'Thông tin người đặt', guestName: 'Họ tên', guestPhone: 'Số điện thoại', guestEmail: 'Email',
     total: 'Tổng tiền', confirm: 'Xác nhận & Thanh toán', confirming: 'Đang xử lý…',
     confirmTransfer: 'Đặt phòng & chuyển khoản', transferHint: 'Thanh toán bằng chuyển khoản ngân hàng (VietQR). Đơn được xác nhận tự động khi tiền về.',
-    loginHint: 'Đăng nhập (góc trên) để đặt phòng.',
+    payHow: 'Cách thanh toán',
+    payOptions: {
+      online: { title: 'Thanh toán ngay', body: 'Chuyển khoản QR cho FoodTrip bây giờ. Huỷ được hoàn tiền theo chính sách của cơ sở.' },
+      at_property: { title: 'Thanh toán tại khách sạn', body: 'Không trả trước. Khách sạn xác nhận đơn, bạn trả khi nhận phòng.' },
+    },
+    confirmAtHotel: 'Đặt phòng — trả tại khách sạn',
+    atHotelHint: (amount) => `Bạn trả ${amount} trực tiếp cho khách sạn khi nhận phòng. Huỷ trước khi nhận phòng không mất phí.`,
     checkingPayment: 'Đang kiểm tra cổng thanh toán…',
     bookingError: 'Đặt phòng thất bại, thử lại nhé.',
-    fillGuestInfo: 'Vui lòng nhập họ tên trước khi xác nhận.',
+    guestErrors: { name: 'Nhập họ tên người nhận phòng (ít nhất 2 ký tự).', phone: 'Nhập số điện thoại di động Việt Nam hợp lệ — khách sạn dùng số này để liên hệ bạn.', email: 'Email chưa đúng định dạng.' },
+    loginCta: 'Đăng nhập để đặt phòng', loginKeep: 'Phòng, ngày và thông tin bạn đã chọn được giữ nguyên sau khi đăng nhập.',
+    nearbyTitle: 'Đặt được ngay trên FoodTrip, gần đây', nearbyBody: 'Cơ sở đối tác — phòng trống, giá và xác nhận do chính cơ sở quản lý.', nearbyFrom: (p) => `Từ ${p}/đêm`, nearbyKm: (km) => `cách ${km} km`, nearbyCta: 'Xem phòng & đặt',
+    policyNote: 'Bằng việc đặt phòng, bạn đồng ý với chính sách huỷ của cơ sở và',
     partnerBadge: 'Đặt ngay trên FoodTrip — phòng và giá do khách sạn quản lý',
     referenceTitle: 'Khách sạn này chưa nhận đặt phòng qua FoodTrip',
     referenceBody: 'Thông tin ở đây chỉ để tham khảo. FoodTrip chỉ nhận đặt phòng và thanh toán cho khách sạn đối tác — nơi phòng trống và giá do chính khách sạn quản lý và xác nhận đơn. Bạn có thể so sánh giá và đặt trên Agoda / Traveloka, hoặc liên hệ trực tiếp khách sạn.',
@@ -54,14 +69,24 @@ const C = {
     perNight: '/night', roomsLeft: (n) => `${n} rooms left`,
     freeCancel: (d) => `Free cancellation until ${d}`,
     webPhotos: 'Photos collected from booking sites (Booking, Agoda, TripAdvisor) — not supplied by the property.',
+    areaPhotos: 'Photos of the surrounding area — the property has not posted its own room or grounds photos yet.',
     selectRoom: 'Select this room', selected: 'Selected',
     guestInfoTitle: 'Guest details', guestName: 'Full name', guestPhone: 'Phone number', guestEmail: 'Email',
     total: 'Total', confirm: 'Confirm & Pay', confirming: 'Processing…',
     confirmTransfer: 'Book & pay by transfer', transferHint: 'Pay by bank transfer (VietQR). The booking is confirmed automatically when the money arrives.',
-    loginHint: 'Log in (top right) to book a room.',
+    payHow: 'How to pay',
+    payOptions: {
+      online: { title: 'Pay now', body: 'QR transfer to FoodTrip now. Cancellations are refunded under the property’s policy.' },
+      at_property: { title: 'Pay at the hotel', body: 'Nothing up front. The hotel confirms; you pay when you check in.' },
+    },
+    confirmAtHotel: 'Book — pay at the hotel',
+    atHotelHint: (amount) => `You pay ${amount} to the hotel when you check in. Cancelling before you check in is free.`,
     checkingPayment: 'Checking the payment gateway…',
     bookingError: 'Booking failed — please try again.',
-    fillGuestInfo: 'Please enter a full name before confirming.',
+    guestErrors: { name: 'Enter the guest’s full name (at least 2 characters).', phone: 'Enter a valid Vietnamese mobile number — the hotel uses it to reach you.', email: 'That email address does not look right.' },
+    loginCta: 'Log in to book', loginKeep: 'Your room, dates and details stay as they are after you log in.',
+    nearbyTitle: 'Bookable on FoodTrip, nearby', nearbyBody: 'Partner properties — availability, prices and confirmation managed by the property itself.', nearbyFrom: (p) => `From ${p}/night`, nearbyKm: (km) => `${km} km away`, nearbyCta: 'View rooms & book',
+    policyNote: 'By booking you accept the property’s cancellation policy and',
     partnerBadge: 'Book on FoodTrip — rooms and prices managed by the hotel',
     referenceTitle: "This hotel doesn't take bookings on FoodTrip yet",
     referenceBody: 'This page is for reference. FoodTrip only takes bookings and payment for partner hotels, which manage their own availability and prices and confirm each booking. You can compare prices and book on Agoda / Traveloka, or contact the hotel directly.',
@@ -74,22 +99,17 @@ function formatVnd(n) {
   return n.toLocaleString('vi-VN') + 'đ'
 }
 
-function todayIso() {
-  return new Date().toISOString().slice(0, 10)
-}
+const todayIso = () => todayVn()
 
-function addDaysIso(iso, days) {
-  const d = new Date(iso)
-  d.setDate(d.getDate() + days)
-  return d.toISOString().slice(0, 10)
-}
-
-function nightsBetween(checkIn, checkOut) {
-  const ms = new Date(checkOut) - new Date(checkIn)
-  return Math.round(ms / 86400000)
+/** Great-circle distance in km, for the "nearby partners" list. */
+function distanceKm(a, b) {
+  const rad = (d) => (d * Math.PI) / 180
+  const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2
+  return 6371 * 2 * Math.asin(Math.sqrt(h))
 }
 
 export default function BookingRoom() {
+  const toast = useToast()
   const { placeId } = useParams()
   const location = useLocation()
   const [searchParams] = useSearchParams()
@@ -102,19 +122,42 @@ export default function BookingRoom() {
 
   const [hotel, setHotel] = useState(location.state?.hotel ?? null)
   const [status, setStatus] = useState(location.state?.hotel ? 'ready' : 'loading')
-  const [checkIn, setCheckIn] = useState(todayIso())
-  const [checkOut, setCheckOut] = useState(addDaysIso(todayIso(), 1))
-  const [guests, setGuests] = useState(2)
+  // A link from a trip plan carries its dates and party size (?in=&out=&guests=).
+  const [initialStay] = useState(() => stayFromParams(searchParams))
+  const [checkIn, setCheckIn] = useState(initialStay.checkIn)
+  const [checkOut, setCheckOut] = useState(initialStay.checkOut)
+  const [guests, setGuests] = useState(initialStay.guests)
+  const [authOpen, setAuthOpen] = useState(false)
+  const [guestError, setGuestError] = useState(null)
+  const [nearby, setNearby] = useState([])
   const [selectedRoomKey, setSelectedRoomKey] = useState(null)
   const [guestName, setGuestName] = useState('')
   const [guestPhone, setGuestPhone] = useState('')
   const [guestEmail, setGuestEmail] = useState(user?.email ?? '')
+  // Signing in on this page (the modal keeps everything else) fills in what
+  // the account knows, without overwriting anything already typed.
+  useEffect(() => {
+    if (!user) return
+    setGuestEmail((v) => v || user.email || '')
+    const saved = profileOf(user)
+    setGuestName((v) => v || saved.name)
+    setGuestPhone((v) => v || saved.phone)
+  }, [user])
+  // Keep the URL in step with the chosen stay, so a reload or a shared link
+  // opens on the same dates.
+  useEffect(() => {
+    if (!checkIn || !checkOut || checkOut <= checkIn) return
+    const next = new URLSearchParams(searchParams)
+    next.set('in', checkIn); next.set('out', checkOut); next.set('guests', String(guests))
+    if (next.toString() !== searchParams.toString()) navigate({ search: `?${next}` }, { replace: true, state: location.state })
+  }, [checkIn, checkOut, guests]) // eslint-disable-line react-hooks/exhaustive-deps
   const [bookStatus, setBookStatus] = useState('idle') // idle | booking | error
   const [quote, setQuote] = useState({ status: 'loading', managed: false, rooms: [] })
   const [quoteRevision, setQuoteRevision] = useState(0)
   const [bookingError, setBookingError] = useState('')
+  const [payChoice, setPayChoice] = useState('online') // online | at_property
   const [requestKey, setRequestKey] = useState(() => crypto.randomUUID())
-  useEffect(() => { setRequestKey(crypto.randomUUID()) }, [selectedRoomKey, checkIn, checkOut, guests, user?.id])
+  useEffect(() => { setRequestKey(crypto.randomUUID()) }, [selectedRoomKey, checkIn, checkOut, guests, user?.id, payChoice])
   useEffect(() => {
     let active = true
     setSelectedRoomKey(null)
@@ -208,8 +251,9 @@ export default function BookingRoom() {
   // the array identity changes — rebuilding it each render would make the
   // carousel jump back on every keystroke elsewhere on the page.
   const heroPhotos = useMemo(() => {
-    // A partner's own photos come first: they published them.
-    if (hotel?.gallery?.length > 1) return hotel.gallery
+    // A partner's own photos come first: they published them. Empty entries are dropped.
+    const own = (hotel?.gallery ?? []).filter((p) => typeof p === 'string' && p)
+    if (own.length > 1) return own
     const cover = hotel?.photoUrl
     if (!gallery.general.length) return cover ? [cover] : []
     return cover && !gallery.general.includes(cover) ? [cover, ...gallery.general] : gallery.general
@@ -223,14 +267,34 @@ export default function BookingRoom() {
     managed: true, amenities: [],
   })).filter((r) => r.roomsLeft > 0) : []
   const reference = quote.status === 'ready' && !quote.managed
+  // How this hotel lets guests pay: now through FoodTrip, at the hotel, or the guest's pick of both.
+  const payMethods = hotelPaymentMethods(quote)
+  const payMethod = payMethods.includes(payChoice) ? payChoice : payMethods[0]
   const selectedRoom = rooms.find((r) => r.key === selectedRoomKey) ?? null
   const totalPrice = selectedRoom ? (selectedRoom.totalPrice ?? selectedRoom.pricePerNight * nights) : 0
 
-  // method: 'sepay' | 'vnpay' | 'mock'
+  // A hotel that takes no bookings here should not be a dead end: offer the
+  // partner properties around it that do, on the same dates.
+  const hotelLat = hotel?.location?.lat
+  const hotelLng = hotel?.location?.lng
+  useEffect(() => {
+    if (!reference || hotelLat == null || hotelLng == null) { setNearby([]); return undefined }
+    let active = true
+    partnerHotelsNear({ lat: hotelLat, lng: hotelLng }, 15).then((rows) => {
+      if (!active) return
+      const here = { lat: hotelLat, lng: hotelLng }
+      setNearby(rows.filter((h) => h.id !== placeId).slice(0, 4).map((h) => ({ ...h, km: h.location ? distanceKm(here, h.location) : null })))
+    })
+    return () => { active = false }
+  }, [reference, hotelLat, hotelLng, placeId])
+
+  // method: 'sepay' | 'vnpay' | 'mock' | 'at_property'
   async function handleConfirm(method) {
     if (!user || !selectedRoom || !datesValid) return
-    if (!guestName.trim()) {
-      setBookStatus('error')
+    const problem = guestDetailsError({ name: guestName, phone: guestPhone, email: guestEmail })
+    setGuestError(problem)
+    if (problem) {
+      setBookStatus('idle')
       return
     }
     setBookStatus('booking')
@@ -246,9 +310,17 @@ export default function BookingRoom() {
         guests,
         guestName: guestName.trim(),
         guestEmail: guestEmail.trim(),
-        guestPhone: guestPhone.trim(),
+        guestPhone: guestPhone.replace(/[\s.-]/g, ''),
         requestKey,
+        paymentMethod: method === 'at_property' ? 'at_property' : 'online',
       })
+      if (method === 'at_property') {
+        // Nothing to pay here: the hotel confirms, the guest pays on arrival.
+        toast.success({ vi: 'Đã gửi đặt phòng. Khách sạn sẽ xác nhận; bạn thanh toán khi nhận phòng.', en: 'Booking sent. The hotel will confirm; you pay when you check in.' })
+        navigate('/bookings')
+        return
+      }
+      toast.success({ vi: 'Đã tạo đơn đặt phòng. Hãy hoàn tất thanh toán để giữ phòng.', en: 'Booking created. Complete the payment to keep the room.' })
 
       if (method === 'sepay' || method === 'mock') {
         // The payment page shows the QR and waits for the SePay webhook.
@@ -295,6 +367,10 @@ export default function BookingRoom() {
             <HotelGallery photos={heroPhotos} alt={hotel.name} />
             {/* Second-hand photos must say so: they are of this property, but
                 the property did not publish them. */}
+            {/* FoodTrip's own pictures of the area (/media/…) stand in until the property posts its own. */}
+            {heroPhotos.length > 0 && heroPhotos.every((p) => p.startsWith('/media/')) && (
+              <p className="mt-2 font-utility text-2xs text-ink-faint">{c.areaPhotos}</p>
+            )}
             {gallery.source === 'web' && (
               <p className="mt-2 font-utility text-2xs text-ink-faint">{c.webPhotos}</p>
             )}
@@ -340,6 +416,7 @@ export default function BookingRoom() {
       {quote.status === 'ready' && quote.managed && (
         <p className="mb-4 inline-flex items-center gap-1.5 rounded-full bg-herb px-3 py-1 font-utility text-xs font-bold text-herb-ink"><CheckCircle size={13} weight="fill" />{c.partnerBadge}</p>
       )}
+      {quote.status === 'ready' && quote.managed && <div className="mb-6"><OfferStrip hotel={placeId} lang={lang} /></div>}
       {/* What a partner promises — facilities and policies, as on Agoda/Traveloka. */}
       {quote.status === 'ready' && quote.managed && (hotel.amenities?.length > 0 || hotel.checkIn || hotel.cancellation) && (
         <section className="mb-8 grid gap-4 rounded-xl border border-line-strong p-5 sm:grid-cols-2">
@@ -372,6 +449,31 @@ export default function BookingRoom() {
             <HotelExternalLinks hotelName={hotel.name} cityName={hotel.address} />
             <a href={hotelMapsUrl(hotel)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 self-start font-utility text-sm font-semibold text-chili hover:underline"><MapPin size={14} />{c.openMaps} ↗</a>
             <Link to={`/partner?${new URLSearchParams({ claim: hotel.id, name: hotel.name, address: hotel.address ?? '' })}`} className="self-start font-utility text-sm font-semibold text-ink-muted hover:text-chili">{c.ownerCta}</Link>
+          </div>
+        </section>
+      )}
+      {reference && nearby.length > 0 && (
+        <section className="mb-8" aria-labelledby="nearby-partners">
+          <h2 id="nearby-partners" className="flex items-center gap-2 text-lg font-bold"><CheckCircle size={18} weight="fill" className="text-herb" />{c.nearbyTitle}</h2>
+          <p className="mt-1 text-sm text-ink-muted">{c.nearbyBody}</p>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {nearby.map((h) => (
+              <Link key={h.id} to={bookingHref(h.id, { checkIn, checkOut, guests })} state={{ hotel: h }} className="group flex gap-3 rounded-xl border border-line-strong bg-surface p-3 transition-colors hover:border-chili">
+                <div className="h-20 w-24 shrink-0 overflow-hidden rounded-lg">
+                  <RemoteImage src={h.photoUrl} alt={h.name} className="h-full w-full object-cover" fallback={<div className="flex h-full w-full items-center justify-center" style={{ background: ACCENT_GRADIENT[hotelCardAccent(h.id)] }}><Bed size={24} weight="duotone" className="text-white/85" /></div>} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-bold">{h.name}</div>
+                  <div className="truncate text-xs text-ink-faint">{h.address}</div>
+                  <div className="mt-1 flex flex-wrap gap-x-2 font-utility text-xs text-ink-muted">
+                    {h.priceFrom != null && <span className="font-semibold text-chili">{c.nearbyFrom(formatVnd(h.priceFrom))}</span>}
+                    {h.km != null && <span>{c.nearbyKm(h.km.toFixed(1))}</span>}
+                    {h.rating != null && <span className="inline-flex items-center gap-0.5"><Star size={11} weight="fill" className="text-chili" />{h.rating.toFixed(1)}</span>}
+                  </div>
+                  <div className="mt-1 font-utility text-xs font-semibold text-chili group-hover:underline">{c.nearbyCta} →</div>
+                </div>
+              </Link>
+            ))}
           </div>
         </section>
       )}
@@ -473,21 +575,71 @@ export default function BookingRoom() {
         <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="rounded-xl border border-line-strong p-5">
           <div className="font-utility font-bold text-xs uppercase tracking-wide text-chili mb-4">{c.guestInfoTitle}</div>
           <div className="grid gap-3 sm:grid-cols-2 mb-5">
-            <input value={guestName} onChange={(e) => setGuestName(e.target.value)} placeholder={c.guestName} className="rounded-lg border-[1.5px] border-line-strong px-3.5 py-2.5 text-md outline-none focus:border-chili sm:col-span-2" />
-            <input value={guestPhone} onChange={(e) => setGuestPhone(e.target.value)} placeholder={c.guestPhone} className="rounded-lg border-[1.5px] border-line-strong px-3.5 py-2.5 text-md outline-none focus:border-chili" />
-            <input value={guestEmail} onChange={(e) => setGuestEmail(e.target.value)} placeholder={c.guestEmail} type="email" className="rounded-lg border-[1.5px] border-line-strong px-3.5 py-2.5 text-md outline-none focus:border-chili" />
+            <label className="flex flex-col gap-1 sm:col-span-2">
+              <span className="sr-only">{c.guestName}</span>
+              <input value={guestName} onChange={(e) => { setGuestName(e.target.value); if (guestError === 'name') setGuestError(null) }} placeholder={`${c.guestName} *`} autoComplete="name" aria-invalid={guestError === 'name'} className={`rounded-lg border-[1.5px] border-line-strong px-3.5 py-2.5 text-md outline-none focus:border-chili ${guestError === 'name' ? 'border-chili' : ''}`} />
+              {guestError === 'name' && <span className="text-xs text-chili">{c.guestErrors.name}</span>}
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="sr-only">{c.guestPhone}</span>
+              <input value={guestPhone} onChange={(e) => { setGuestPhone(e.target.value); if (guestError === 'phone') setGuestError(null) }} placeholder={`${c.guestPhone} *`} type="tel" inputMode="tel" autoComplete="tel" aria-invalid={guestError === 'phone'} className={`rounded-lg border-[1.5px] border-line-strong px-3.5 py-2.5 text-md outline-none focus:border-chili ${guestError === 'phone' ? 'border-chili' : ''}`} />
+              {guestError === 'phone' && <span className="text-xs text-chili">{c.guestErrors.phone}</span>}
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="sr-only">{c.guestEmail}</span>
+              <input value={guestEmail} onChange={(e) => { setGuestEmail(e.target.value); if (guestError === 'email') setGuestError(null) }} placeholder={`${c.guestEmail}`} type="email" autoComplete="email" aria-invalid={guestError === 'email'} className={`rounded-lg border-[1.5px] border-line-strong px-3.5 py-2.5 text-md outline-none focus:border-chili ${guestError === 'email' ? 'border-chili' : ''}`} />
+              {guestError === 'email' && <span className="text-xs text-chili">{c.guestErrors.email}</span>}
+            </label>
           </div>
 
           <div className="flex items-center justify-between mb-5 pt-4 border-t border-dashed border-line-strong">
             <span className="font-utility text-xs font-bold uppercase tracking-wide text-ink-faint">{c.nightsLabel(nights)} · {c.total}</span>
             <span className="font-bold text-xl text-chili tabular">{formatVnd(totalPrice)}</span>
           </div>
+          {/* What the traveller is agreeing to, in one place, before paying. */}
+          <div className="mb-5 -mt-2 rounded-lg bg-paper-2 px-3.5 py-2.5 text-sm text-ink-muted">
+            <div className="font-semibold text-ink">{selectedRoom.name[lang]} · {checkIn} → {checkOut} · {guests} {lang === 'vi' ? 'khách' : 'guests'}</div>
+            {CANCELLATION[hotel.cancellation] && <div className="mt-0.5">{CANCELLATION[hotel.cancellation][lang]}</div>}
+            <div className="mt-0.5 text-xs text-ink-faint">{c.policyNote} <Link to="/terms" className="underline hover:text-chili">{lang === 'vi' ? 'điều khoản FoodTrip' : 'FoodTrip terms'}</Link>.</div>
+          </div>
 
+          {/* Agoda-style choice: pay now through FoodTrip, or pay the hotel on arrival. */}
+          {payMethods.length > 1 && (
+            <fieldset className="mb-4">
+              <legend className="mb-2 font-utility text-xs font-bold uppercase tracking-wide text-ink-faint">{c.payHow}</legend>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {payMethods.map((m) => (
+                  <label key={m} className={`flex cursor-pointer items-start gap-2.5 rounded-lg border-[1.5px] px-3.5 py-3 transition-colors ${payMethod === m ? 'border-chili bg-chili/5' : 'border-line-strong hover:border-ink-muted'}`}>
+                    <input type="radio" name="pay-method" value={m} checked={payMethod === m} onChange={() => setPayChoice(m)} className="mt-1 accent-chili" />
+                    <span className="min-w-0">
+                      <span className="flex items-center gap-1.5 font-semibold text-md">{m === 'online' ? <QrCode size={15} /> : <Storefront size={15} />}{c.payOptions[m].title}</span>
+                      <span className="mt-0.5 block text-xs text-ink-muted">{c.payOptions[m].body}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
           {!user ? (
-            <p className="text-center text-sm text-ink-faint">{c.loginHint}</p>
+            <div className="text-center">
+              <button type="button" onClick={() => setAuthOpen(true)} className="w-full inline-flex items-center justify-center gap-2 font-utility font-semibold text-md px-6 py-[14px] rounded-full bg-chili text-chili-ink shadow-soft hover:shadow-lifted transition-shadow">{c.loginCta}</button>
+              <p className="mt-2 text-2xs text-ink-faint">{c.loginKeep}</p>
+            </div>
           ) : (
             <>
-              {(paymentMode === 'sepay' || paymentMode === 'mock') && (
+              {payMethod === 'at_property' && (
+                <>
+                  <button
+                    onClick={() => handleConfirm('at_property')}
+                    disabled={bookStatus === 'booking'}
+                    className="w-full inline-flex items-center justify-center gap-2 font-utility font-semibold text-md px-6 py-[14px] rounded-full bg-chili text-chili-ink shadow-soft hover:shadow-lifted transition-shadow disabled:opacity-60"
+                  >
+                    {bookStatus === 'booking' ? c.confirming : c.confirmAtHotel}
+                  </button>
+                  <p className="mt-2 text-center text-2xs text-ink-faint">{c.atHotelHint(formatVnd(totalPrice))}</p>
+                </>
+              )}
+              {payMethod === 'online' && (paymentMode === 'sepay' || paymentMode === 'mock') && (
                 <>
                   <button
                     onClick={() => handleConfirm(paymentMode === 'mock' ? 'mock' : 'sepay')}
@@ -499,7 +651,7 @@ export default function BookingRoom() {
                   <p className="mt-2 text-center text-2xs text-ink-faint">{paymentMode === 'mock' ? (lang === 'vi' ? 'Chế độ mocktest: mô phỏng giao dịch, không chuyển tiền thật.' : 'Mock test mode: simulated transfers, no real money.') : c.transferHint}</p>
                 </>
               )}
-              {paymentMode === 'ready' && (
+              {payMethod === 'online' && paymentMode === 'ready' && (
                 <button
                   onClick={() => handleConfirm('vnpay')}
                   disabled={bookStatus === 'booking'}
@@ -508,13 +660,14 @@ export default function BookingRoom() {
                   {bookStatus === 'booking' ? c.confirming : c.confirm}
                 </button>
               )}
-              {(paymentMode === 'no-key' || paymentMode === 'unknown') && (
+              {payMethod === 'online' && (paymentMode === 'no-key' || paymentMode === 'unknown') && (
                 <p role="status" className="flex items-start gap-2 text-sm text-ink-faint">
                   <Warning size={14} className="shrink-0 mt-0.5" /> {lang === 'vi' ? 'Chưa xác minh được cấu hình thanh toán. Không thể xác nhận đã trả tiền; vui lòng thử lại sau.' : 'Payment configuration could not be verified. Payment cannot be confirmed; please try again later.'}
                 </p>
               )}
-              {paymentMode === 'checking' && <p className="text-center text-sm text-ink-faint">{c.checkingPayment}</p>}
-              {bookStatus === 'error' && <div role="alert" className="text-center text-sm text-chili mt-3"><p>{!guestName.trim() ? c.fillGuestInfo : bookingError || c.bookingError}</p><button className="underline" onClick={() => setQuoteRevision((n) => n + 1)}>{lang === 'vi' ? 'Tải lại giá và phòng trống' : 'Refresh availability'}</button></div>}
+              {payMethod === 'online' && paymentMode === 'checking' && <p className="text-center text-sm text-ink-faint">{c.checkingPayment}</p>}
+              {guestError && <p role="alert" className="text-center text-sm text-chili mt-3">{c.guestErrors[guestError]}</p>}
+              {bookStatus === 'error' && <div role="alert" className="text-center text-sm text-chili mt-3"><p>{bookingError || c.bookingError}</p><button className="underline" onClick={() => setQuoteRevision((n) => n + 1)}>{lang === 'vi' ? 'Tải lại giá và phòng trống' : 'Refresh availability'}</button></div>}
             </>
           )}
         </motion.div>
@@ -522,6 +675,7 @@ export default function BookingRoom() {
 
       {/* A partner's guests can review it after their stay; their reviews show here. */}
       {quote.status === 'ready' && quote.managed && <ReviewList kind="stay" target={placeId} lang={lang} className="mt-12" />}
+      {authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}
     </div>
   )
 }

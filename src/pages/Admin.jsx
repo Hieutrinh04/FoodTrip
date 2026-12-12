@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useBusResource } from '../hooks/useBusResource.js'
+import TourAutoSchedule from '../components/tours/TourAutoSchedule.jsx'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ArrowSquareOut, ArrowsClockwise, Bed, ChartBar, ChatCircleText, DownloadSimple, EnvelopeSimple,
-  Lock, MagnifyingGlass, Trash, UserCircle, Users, VideoCamera, WarningCircle, Check, ArrowCounterClockwise, Receipt, CaretDown, ClockCounterClockwise, ShieldCheck, Buildings, Wallet, Compass, Star, Robot, CalendarBlank,
+  Lock, LockKey, MagnifyingGlass, Trash, UserCircle, Users, VideoCamera, WarningCircle, Check, ArrowCounterClockwise, Receipt, CaretDown, ClockCounterClockwise, ShieldCheck, Buildings, Wallet, Compass, Star, Robot, CalendarBlank, Tag, Flag, Bus,
 } from '@phosphor-icons/react'
 import * as admin from '../lib/admin.js'
+import { ChartCard, HBarList, SegmentedBar, TimeChart } from '../components/charts/Charts.jsx'
 import EmptyState from '../components/ui/EmptyState.jsx'
 import Spinner from '../components/ui/Spinner.jsx'
 import AuthModal from '../components/auth/AuthModal.jsx'
@@ -15,24 +18,33 @@ import { useLanguage } from '../i18n/LanguageContext.jsx'
 import { TourOperatorReview } from './TourPartner.jsx'
 import AdminReviews from '../components/reviews/AdminReviews.jsx'
 import SystemReadiness from '../components/portal/SystemReadiness.jsx'
+import AdminSecurity from '../components/admin/AdminSecurity.jsx'
 import AdminAssistant from '../components/admin/AdminAssistant.jsx'
 import AdminEvents from '../components/admin/AdminEvents.jsx'
+import AdminOffers from '../components/admin/AdminOffers.jsx'
+import AdminReports from '../components/admin/AdminReports.jsx'
+import AdminBus from '../components/admin/AdminBus.jsx'
 import PortalShell from '../components/portal/PortalShell.jsx'
+import { BUTTON } from '../components/ui/buttonStyles.js'
 
 const TABS = [
   { id: 'overview', icon: ChartBar, vi: 'Tổng quan', en: 'Overview' },
   { id: 'system', icon: ShieldCheck, vi: 'Trạng thái hệ thống', en: 'System readiness' },
+  { id: 'security', icon: LockKey, vi: 'Bảo mật', en: 'Security' },
   { id: 'bookings', icon: Bed, vi: 'Đặt phòng', en: 'Bookings' },
   { id: 'payments', icon: Receipt, vi: 'Giao dịch', en: 'Payments' },
   { id: 'settlements', icon: Wallet, vi: 'Đối soát & hoàn tiền', en: 'Payouts & refunds' },
   { id: 'partners', icon: Buildings, vi: 'Đối tác', en: 'Partners' },
   { id: 'tour-partners', icon: Compass, vi: 'Tour & đối tác tour', en: 'Tours & operators' },
+  { id: 'bus', icon: Bus, vi: 'Nhà xe & vé xe', en: 'Bus operators' },
   { id: 'reviews', icon: Star, vi: 'Đánh giá', en: 'Reviews' },
+  { id: 'reports', icon: Flag, vi: 'Báo cáo vi phạm', en: 'Content reports' },
   { id: 'community', icon: ChatCircleText, vi: 'Cộng đồng', en: 'Community' },
   { id: 'videos', icon: VideoCamera, vi: 'Video review', en: 'Video reviews' },
   { id: 'messages', icon: EnvelopeSimple, vi: 'Liên hệ', en: 'Messages' },
   { id: 'assistant', icon: Robot, vi: 'Trợ lý', en: 'Assistant' },
   { id: 'events', icon: CalendarBlank, vi: 'Sự kiện', en: 'Events' },
+  { id: 'offers', icon: Tag, vi: 'Ưu đãi', en: 'Offers' },
   { id: 'subscribers', icon: Users, vi: 'Bản tin', en: 'Newsletter' },
   { id: 'users', icon: UserCircle, vi: 'Người dùng', en: 'Users' },
   { id: 'audit', icon: ClockCounterClockwise, vi: 'Nhật ký', en: 'Activity log' },
@@ -46,7 +58,6 @@ const BOOKING_STATUS = {
   refunded: { vi: 'Đã hoàn tiền', en: 'Refunded', style: 'bg-ink/10 text-ink-muted' },
 }
 
-const BUTTON = 'inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 font-utility text-2xs font-semibold transition-colors hover:border-chili hover:text-chili disabled:opacity-50'
 const DANGER = 'inline-flex items-center gap-1.5 rounded-full border border-chili/40 px-3 py-1.5 font-utility text-2xs font-semibold text-chili transition-colors hover:bg-chili hover:text-chili-ink disabled:opacity-50'
 const PRIMARY = 'inline-flex items-center gap-2 font-utility font-semibold text-md px-6 py-[13px] rounded-full bg-chili text-chili-ink shadow-soft hover:shadow-lifted transition-shadow'
 
@@ -123,17 +134,21 @@ export default function Admin() {
         {(tab, setTab) => <div className="space-y-5">
           {tab === 'overview' && <Overview t={t} onOpen={setTab} />}
           {tab === 'system' && <SystemReadiness lang={lang} />}
+          {tab === 'security' && <AdminSecurity t={t} />}
           {tab === 'bookings' && <BookingsTab t={t} lang={lang} />}
           {tab === 'payments' && <PaymentsTab t={t} />}
           {tab === 'partners' && <PartnersTab t={t} />}
           {tab === 'settlements' && <SettlementsTab t={t} />}
-          {tab === 'tour-partners' && <div className="space-y-6"><TourOperatorReview /><AdminTours t={t} /></div>}
+          {tab === 'tour-partners' && <div className="space-y-6"><TourOperatorReview /><AdminTourOperators t={t} /><AdminTours t={t} /></div>}
+          {tab === 'bus' && <AdminBus t={t} lang={lang} />}
           {tab === 'reviews' && <AdminReviews t={t} lang={lang} />}
+          {tab === 'reports' && <AdminReports t={t} lang={lang} />}
           {tab === 'community' && <CommunityTab t={t} />}
           {tab === 'videos' && <VideosTab t={t} />}
           {tab === 'messages' && <MessagesTab t={t} />}
           {tab === 'assistant' && <AdminAssistant t={t} lang={lang} />}
           {tab === 'events' && <AdminEvents t={t} lang={lang} />}
+          {tab === 'offers' && <AdminOffers t={t} lang={lang} />}
           {tab === 'subscribers' && <SubscribersTab t={t} />}
           {tab === 'users' && <UsersTab t={t} currentUserId={user.id} />}
           {tab === 'audit' && <AuditTab t={t} />}
@@ -190,6 +205,8 @@ function ListState({ list, t, empty, children }) {
 
 /** Server errors from the admin functions, in words an admin can act on. */
 const ERROR_TEXT = {
+  'refund-changed': ['Khoản hoàn hoặc tài khoản nhận vừa thay đổi. Hãy xem lại thông tin mới trước khi xác nhận.', 'The refund or account changed. Review the updated details before confirming.'],
+  'refund-account-required': ['Chưa có tài khoản nhận hoàn tiền hợp lệ.', 'A valid refund account is required.'],
   'note-required': ['Hãy ghi chú (ít nhất 3 ký tự) — ví dụ khách trả bằng cách nào.', 'Add a note (3+ characters) — how the money was paid, say.'],
   'amount-too-small': ['Số tiền giao dịch nhỏ hơn tổng tiền của đơn.', 'The transfer is less than the booking total.'],
   'booking-not-found': ['Không tìm thấy đơn với mã thanh toán này.', 'No booking has that payment code.'],
@@ -198,6 +215,10 @@ const ERROR_TEXT = {
   'transaction-already-handled': ['Giao dịch này đã được xử lý.', 'That transfer has already been handled.'],
   'cannot-remove-self': ['Bạn không thể tự gỡ quyền admin của chính mình.', 'You cannot remove your own admin rights.'],
   'not-admin': ['Tài khoản không có quyền quản trị.', 'This account is not an administrator.'],
+  'user-not-found': ['Không có tài khoản FoodTrip nào dùng email này. Người đó cần đăng ký trước.', 'No FoodTrip account uses that email. They need to sign up first.'],
+  'last-owner': ['Đơn vị phải còn ít nhất một chủ. Thêm chủ mới trước khi gỡ hoặc đổi vai trò người này.', 'The operator must keep an owner. Add a new owner before removing or changing this one.'],
+  'operator-not-approved': ['Đơn vị này chưa được duyệt.', 'This operator is not approved.'],
+  'member-not-found': ['Người này không còn trong đơn vị.', 'That person is no longer in the operator.'],
 }
 function explainError(error, t) {
   const key = Object.keys(ERROR_TEXT).find((k) => String(error?.message ?? '').includes(k))
@@ -217,24 +238,6 @@ function useAction(list, t) {
     return ok
   }
   return { busyId, error, run }
-}
-
-/** Bars for one daily series; the tallest bar is the period's peak. */
-function DayBars({ days, value, format = (n) => n, color = 'bg-chili/80', label }) {
-  const peak = Math.max(1, ...days.map(value))
-  return (
-    <div className="flex h-36 items-end gap-1" role="img" aria-label={label}>
-      {days.map((day) => {
-        const n = value(day)
-        return (
-          <div key={day.day} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" title={`${formatDate(day.day, false)}: ${format(n)}`}>
-            <div className={`w-full rounded-t-md ${color}`} style={{ height: `${(n / peak) * 100}%`, minHeight: n ? 4 : 1 }} />
-            <span className="font-utility text-micro text-ink-faint">{new Date(day.day).getDate()}</span>
-          </div>
-        )
-      })}
-    </div>
-  )
 }
 
 function ActionError({ error }) {
@@ -266,7 +269,18 @@ function Overview({ t, onOpen }) {
   const bookings = d.bookings ?? {}
   const totalBookings = Object.values(bookings).reduce((a, b) => a + b, 0)
   const days = d.by_day ?? []
-  const shortVnd = (n) => (n >= 1e6 ? `${(n / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}tr` : formatVnd(n))
+  const shortVnd = (n) => (n >= 1e6 ? `${(n / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}tr` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n))
+  const seriesOf = (key) => days.map((day) => { const date = new Date(day.day); return { label: `${date.getDate()}/${date.getMonth() + 1}`, full: formatDate(day.day, false), value: Number(day[key]) || 0 } })
+  const sumOf = (key) => days.reduce((sum, day) => sum + (Number(day[key]) || 0), 0)
+  const dayRows = days.map((day) => [formatDate(day.day, false), formatVnd(day.revenue), day.bookings, day.signups])
+  const statusParts = Object.entries(BOOKING_STATUS).map(([key, s], i) => ({ key, label: t(s.vi, s.en), value: bookings[key] ?? 0, slot: i + 1 }))
+  const contentItems = [
+    { label: t('Bình luận', 'Comments'), value: d.comments ?? 0 },
+    { label: t('Lịch trình đã lưu', 'Saved trips'), value: d.itineraries ?? 0 },
+    { label: t('Bài cộng đồng', 'Community posts'), value: d.posts ?? 0 },
+    { label: t('Video review', 'Video reviews'), value: d.video_reviews ?? 0 },
+    { label: t('Người nhận bản tin', 'Subscribers'), value: d.subscribers ?? 0 },
+  ].sort((a, b) => b.value - a.value)
   const cards = [
     { label: t('Doanh thu 30 ngày', 'Revenue, 30 days'), value: formatVnd(d.revenue_30d), note: t(`Tổng: ${formatVnd(d.revenue_paid)}`, `All time: ${formatVnd(d.revenue_paid)}`), tab: 'bookings' },
     { label: t('Đang chờ thanh toán', 'Awaiting payment'), value: formatVnd(d.pending_amount), note: t(`${bookings.pending ?? 0} đơn`, `${bookings.pending ?? 0} bookings`), tab: 'bookings' },
@@ -294,16 +308,25 @@ function Overview({ t, onOpen }) {
           </button>
         ))}
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title={t('Doanh thu — 14 ngày', 'Revenue — 14 days')}>
-          <DayBars days={days} value={(day) => day.revenue} format={shortVnd} color="bg-herb" label={t('Doanh thu theo ngày', 'Revenue per day')} />
-        </Panel>
-        <Panel title={t('Đơn đặt phòng mới — 14 ngày', 'New bookings — 14 days')}>
-          <DayBars days={days} value={(day) => day.bookings} label={t('Đơn mới theo ngày', 'Bookings per day')} />
-        </Panel>
-        <Panel title={t('Người dùng mới — 14 ngày', 'New users — 14 days')}>
-          <DayBars days={days} value={(day) => day.signups} color="bg-lantern/80" label={t('Người dùng mới theo ngày', 'New users per day')} />
-        </Panel>
+      <h2 className="font-utility text-xs font-bold uppercase tracking-wide text-ink-faint">{t('Biểu đồ — 14 ngày gần nhất', 'Charts — last 14 days')}</h2>
+      <div className="grid gap-4 lg:grid-cols-3">
+        <ChartCard t={t} className="lg:col-span-2" title={t('Doanh thu theo ngày', 'Revenue per day')} value={formatVnd(sumOf('revenue'))} note={t('Đơn đã thanh toán, 14 ngày', 'Paid bookings, 14 days')}
+          columns={[t('Ngày', 'Day'), t('Doanh thu', 'Revenue'), t('Đơn mới', 'Bookings'), t('Người dùng mới', 'New users')]} rows={dayRows}>
+          <TimeChart data={seriesOf('revenue')} kind="area" color="var(--herb)" format={shortVnd} ariaLabel={t('Biểu đồ doanh thu 14 ngày; xem Bảng số liệu để đọc từng ngày', 'Revenue chart for 14 days; open the data table to read each day')} />
+        </ChartCard>
+        <ChartCard t={t} title={t('Tình trạng đơn đặt phòng', 'Bookings by status')} value={totalBookings.toLocaleString('vi-VN')} note={t('Tất cả đơn từ trước tới nay', 'All bookings to date')}
+          columns={[t('Tình trạng', 'Status'), t('Số đơn', 'Bookings')]} rows={statusParts.map((part) => [part.label, part.value])}>
+          <SegmentedBar t={t} parts={statusParts} ariaLabel={statusParts.map((part) => `${part.label}: ${part.value}`).join(', ')} />
+        </ChartCard>
+        <ChartCard t={t} title={t('Đơn đặt phòng mới', 'New bookings')} value={sumOf('bookings').toLocaleString('vi-VN')} note={t('14 ngày', '14 days')} columns={[t('Ngày', 'Day'), t('Đơn mới', 'Bookings')]} rows={days.map((day) => [formatDate(day.day, false), day.bookings])}>
+          <TimeChart data={seriesOf('bookings')} kind="bar" color="var(--chili)" ariaLabel={t('Biểu đồ cột đơn mới theo ngày', 'New bookings per day, columns')} />
+        </ChartCard>
+        <ChartCard t={t} title={t('Người dùng mới', 'New users')} value={sumOf('signups').toLocaleString('vi-VN')} note={t('14 ngày', '14 days')} columns={[t('Ngày', 'Day'), t('Người dùng mới', 'New users')]} rows={days.map((day) => [formatDate(day.day, false), day.signups])}>
+          <TimeChart data={seriesOf('signups')} kind="bar" color="var(--lantern)" ariaLabel={t('Biểu đồ cột người dùng mới theo ngày', 'New users per day, columns')} />
+        </ChartCard>
+        <ChartCard t={t} title={t('Nội dung trên FoodTrip', 'Content on FoodTrip')} note={t('Tổng số đến hôm nay', 'Totals to date')} columns={[t('Loại', 'Kind'), t('Số lượng', 'Count')]} rows={contentItems.map((it) => [it.label, it.value])}>
+          <HBarList items={contentItems} color="var(--herb)" />
+        </ChartCard>
       </div>
     </div>
   )
@@ -457,6 +480,7 @@ function BookingsTab({ t, lang }) {
 }
 
 const PAYMENT_OUTCOME = {
+  'refunded-partial': { vi:'Đã hoàn khoản chuyển thiếu',en:'Partial transfer refunded',style:'bg-herb/15 text-herb' },
   'paid-partial': { vi:'Đã cộng vào đơn',en:'Credited to booking',style:'bg-herb text-herb-ink' },
   'mock-booking': { vi:'Đơn thử — không khớp tiền thật',en:'Test order — real funds not matched',style:'bg-lantern/20 text-ink-muted' },
   paid: { vi: 'Đã khớp đơn', en: 'Paid a booking', style: 'bg-herb text-herb-ink' },
@@ -464,6 +488,8 @@ const PAYMENT_OUTCOME = {
   'no-booking': { vi: 'Không khớp đơn', en: 'No booking', style: 'bg-lantern/20 text-lantern' },
   'not-pending': { vi: 'Đơn đã xử lý / huỷ', en: 'Booking not pending', style: 'bg-lantern/20 text-lantern' },
   'wrong-account': { vi: 'Sai tài khoản', en: 'Other account', style: 'bg-paper-2 text-ink-faint' },
+  'seats-gone': { vi: 'Hết ghế · Cần đối chiếu hoàn tiền', en: 'Seats rebooked · Review refund', style: 'bg-chili/15 text-chili' },
+  'pay-operator': { vi: 'Tiền đến cho vé trả nhà xe', en: 'Transfer for pay-on-boarding ticket', style: 'bg-lantern/20 text-lantern' },
   outgoing: { vi: 'Tiền ra', en: 'Outgoing', style: 'bg-paper-2 text-ink-faint' },
   processing: { vi: 'Đang xử lý', en: 'Processing', style: 'bg-paper-2 text-ink-faint' },
 }
@@ -508,8 +534,8 @@ function PaymentsTab({ t }) {
                 <td className="px-2 py-2.5 whitespace-nowrap font-utility font-semibold">{formatVnd(p.amount)}{p.provider==='sepay-mock' && <div className="text-micro text-ink-faint">Mocktest — DEMO</div>}</td>
                 <td className="px-2 py-2.5"><div className="line-clamp-2 text-sm">{p.content}</div>{p.reference_code && <div className="font-utility text-micro text-ink-faint">{p.reference_code}</div>}</td>
                 <td className="px-2 py-2.5"><span className={`whitespace-nowrap rounded-full px-2.5 py-1 font-utility text-micro font-semibold ${o.style}`}>{o[lang]}</span></td>
-                <td className="px-2 py-2.5 font-utility text-2xs text-ink-muted">{p.payment_code ?? '—'}{p.booking_id && <div className="text-ink-faint">{p.booking_id.slice(0, 8)}</div>}</td>
-                <td className="px-2 py-2.5 text-right">{p.provider === 'sepay' && (p.outcome === 'no-booking' || p.outcome === 'underpaid') && (
+                <td className="px-2 py-2.5 font-utility text-2xs text-ink-muted">{p.payment_code ?? '—'}{p.bus_roundtrip_id ? <div>{t('Vé xe khứ hồi', 'Bus round trip')} · {p.bus_roundtrip_id.slice(0, 8)}</div> : p.bus_ticket_id ? <div>{t('Vé xe', 'Bus ticket')} · {p.bus_ticket_id.slice(0, 8)}</div> : p.reservation_id ? <div>{t('Vé tour', 'Tour ticket')} · {p.reservation_id.slice(0, 8)}</div> : p.booking_id && <div className="text-ink-faint">{p.booking_id.slice(0, 8)}</div>}</td>
+                <td className="px-2 py-2.5 text-right">{p.provider === 'sepay' && !p.bus_ticket_id && !p.bus_roundtrip_id && !p.reservation_id && (p.outcome === 'no-booking' || p.outcome === 'underpaid') && (
                   <button type="button" disabled={busyId === p.id} className={BUTTON} onClick={() => match(p)}>{t('Gán vào đơn', 'Attach')}</button>
                 )}</td>
               </tr>
@@ -1079,23 +1105,23 @@ function SettlementsTab({ t }) {
               <li key={c.property_id} className="flex flex-col gap-2 py-3 md:flex-row md:items-center md:justify-between">
                 <div className="min-w-0 text-sm">
                   <div className="font-semibold">{c.name}</div>
-                  <div className="text-2xs text-ink-muted">{t(`${c.count} đơn · tiền phòng ${formatVnd(c.gross)} · hoa hồng ${Number(c.pct)}% = ${formatVnd(c.commission)}`, `${c.count} stays · ${formatVnd(c.gross)} · ${Number(c.pct)}% = ${formatVnd(c.commission)}`)}</div>
-                  <div className={`text-2xs ${c.bank ? 'text-ink-muted' : 'text-chili'}`}>{c.bank ? `${c.bank.bank_name} · ${c.bank.account_number} · ${c.bank.account_holder}` : t('Chưa có tài khoản nhận tiền — nhắc đối tác khai trong hồ sơ.', 'No payout account — ask the partner to add one.')}</div>
+                  <div className="text-2xs text-ink-muted">{t(`${c.count} đơn · tiền phòng ${formatVnd(c.gross)} · khách trả online ${formatVnd(c.paid ?? c.gross)} · hoa hồng ${Number(c.pct)}% = ${formatVnd(c.commission)}`, `${c.count} stays · ${formatVnd(c.gross)} · ${formatVnd(c.paid ?? c.gross)} paid online · ${Number(c.pct)}% = ${formatVnd(c.commission)}`)}</div>
+                  {Number(c.net) > 0 && <div className={`text-2xs ${c.bank ? 'text-ink-muted' : 'text-chili'}`}>{c.bank ? `${c.bank.bank_name} · ${c.bank.account_number} · ${c.bank.account_holder}` : t('Chưa có tài khoản nhận tiền — nhắc đối tác khai trong hồ sơ.', 'No payout account — ask the partner to add one.')}</div>}
                 </div>
-                <div className="flex shrink-0 items-center gap-3"><span className="font-utility text-md font-bold">{formatVnd(c.net)}</span>
+                <div className="flex shrink-0 items-center gap-3"><span className="text-right"><span className="block font-utility text-md font-bold">{formatVnd(Math.abs(Number(c.net)))}</span><span className="block text-2xs text-ink-faint">{Number(c.net) >= 0 ? t('trả cơ sở', 'to property') : t('cơ sở trả', 'from property')}</span></span>
                   <button type="button" disabled={action.busyId === c.property_id} onClick={() => settle('stay', c.property_id, c.name)} className={BUTTON}>{t('Lập đối soát', 'Settle')}</button></div>
               </li>
             ))}
           </ul>
         )}
       </Panel>
-      <Panel title={t('Chờ đối soát — hoa hồng đơn vị tour', 'To settle — tour commission')}>
+      <Panel title={t('Chờ đối soát — đơn vị tour', 'To settle — tour operators')}>
         {candidates === null ? <Spinner label="…" /> : !candidates?.tours?.length ? <p className="text-sm text-ink-muted">{t('Không có đơn tour hoàn thành nào chưa đối soát.', 'No finished tour bookings waiting to be settled.')}</p> : (
           <ul className="divide-y divide-line">
             {candidates.tours.map((c) => (
               <li key={c.operator_id} className="flex flex-col gap-2 py-3 md:flex-row md:items-center md:justify-between">
-                <div className="min-w-0 text-sm"><div className="font-semibold">{c.name}</div><div className="text-2xs text-ink-muted">{t(`${c.count} đơn · doanh thu ${formatVnd(c.gross)} · hoa hồng ${Number(c.pct)}%`, `${c.count} bookings · ${formatVnd(c.gross)} · ${Number(c.pct)}%`)}</div></div>
-                <div className="flex shrink-0 items-center gap-3"><span className="font-utility text-md font-bold">{formatVnd(c.commission)}</span>
+                <div className="min-w-0 text-sm"><div className="font-semibold">{c.name}</div><div className="text-2xs text-ink-muted">{t(`${c.count} đơn · doanh thu ${formatVnd(c.gross)} · khách trả qua FoodTrip ${formatVnd(c.paid ?? 0)} · hoa hồng ${Number(c.pct)}%`, `${c.count} bookings · ${formatVnd(c.gross)} · ${formatVnd(c.paid ?? 0)} paid via FoodTrip · ${Number(c.pct)}%`)}</div>{Number(c.net) > 0 && <div className={`text-2xs ${c.bank ? 'text-ink-muted' : 'text-chili'}`}>{c.bank ? `${c.bank.bank_name} · ${c.bank.account_number} · ${c.bank.account_holder}` : t('Đơn vị chưa khai báo tài khoản nhận tiền', 'No payout account yet')}</div>}</div>
+                <div className="flex shrink-0 items-center gap-3"><span className="text-right"><span className="block font-utility text-md font-bold">{formatVnd(Math.abs(Number(c.net ?? -c.commission)))}</span><span className="block text-2xs text-ink-faint">{Number(c.net ?? -c.commission) >= 0 ? t('trả đơn vị', 'to operator') : t('đơn vị trả', 'from operator')}</span></span>
                   <button type="button" disabled={action.busyId === c.operator_id} onClick={() => settle('tour', c.operator_id, c.name)} className={BUTTON}>{t('Lập đối soát', 'Settle')}</button></div>
               </li>
             ))}
@@ -1114,9 +1140,9 @@ function SettlementsTab({ t }) {
                   {s.reference && <div className="font-utility text-2xs text-ink-faint">{s.reference} · {formatDate(s.paid_at)}</div>}
                 </div>
                 <div className="flex shrink-0 items-center gap-3">
-                  <span className="text-right"><span className="block font-utility text-md font-bold">{formatVnd(s.kind === 'stay' ? s.net : s.commission)}</span><span className="block text-2xs text-ink-faint">{s.kind === 'stay' ? t('trả đối tác', 'to partner') : t('đối tác trả', 'from partner')}</span></span>
+                  <span className="text-right"><span className="block font-utility text-md font-bold">{formatVnd(Math.abs(Number(s.net)))}</span><span className="block text-2xs text-ink-faint">{Number(s.net) >= 0 ? t('trả đối tác', 'to partner') : t('đối tác trả', 'from partner')}</span></span>
                   {s.status === 'pending'
-                    ? <button type="button" disabled={action.busyId === s.id} onClick={() => markPaid(s)} className={BUTTON}><Check size={13} />{s.kind === 'stay' ? t('Đã chuyển', 'Paid') : t('Đã nhận', 'Received')}</button>
+                    ? <button type="button" disabled={action.busyId === s.id} onClick={() => markPaid(s)} className={BUTTON}><Check size={13} />{Number(s.net) >= 0 ? t('Đã chuyển', 'Paid') : t('Đã nhận', 'Received')}</button>
                     : <span className="rounded-full bg-herb/15 px-2.5 py-0.5 font-utility text-2xs font-semibold text-herb">{t('Hoàn tất', 'Done')}</span>}
                 </div>
               </li>
@@ -1130,7 +1156,99 @@ function SettlementsTab({ t }) {
 }
 
 /** Every tour on FoodTrip: who runs it, how it is doing; a published one can be hidden with a reason. */
+/**
+ * Approved tour operators and their teams, as for partner hotels: add or
+ * remove people (an operator always keeps an owner), suspend or restore.
+ */
+function AdminTourOperators({ t }) {
+  const load = useCallback(() => admin.listTourOperators(), [])
+  const operators = usePagedList(load)
+  const action = useAction(operators, t)
+  const [dialog, ask] = useInputDialog(t)
+  const roleName = (role) => ({ owner: t('chủ', 'owner'), manager: t('quản lý', 'manager'), guide: t('hướng dẫn viên', 'guide') })[role] ?? role
+
+  async function addMember(o) {
+    const answer = await ask({
+      title: t(`Thêm người vào ${o.name}`, `Add someone to ${o.name}`),
+      body: t('Người này phải đã có tài khoản FoodTrip. Nếu họ đã ở trong đơn vị, vai trò sẽ được đổi. Chủ và quản lý thấy tên, số điện thoại khách; hướng dẫn viên chỉ thấy đoàn được phân công.', "They need a FoodTrip account. If they are already in the operator, their role changes. Owners and managers see guests' names and phones; guides only see the groups they lead."),
+      label: 'Email', placeholder: 'chu.tour@gmail.com', minLength: 5, confirmLabel: t('Thêm', 'Add'),
+      choiceLabel: t('Vai trò', 'Role'),
+      choices: [{ value: 'owner', label: roleName('owner') }, { value: 'manager', label: roleName('manager') }, { value: 'guide', label: roleName('guide') }],
+    })
+    if (answer) action.run(o.id, null, () => admin.setTourMember(o.id, answer.text, answer.choice))
+  }
+  async function suspend(o) {
+    const note = await ask({
+      title: t(`Khoá ${o.name}`, `Suspend ${o.name}`),
+      body: t('Mọi tour đang bán của đơn vị bị ẩn ngay và không nhận yêu cầu mới; các đơn đã có vẫn phải được phục vụ. Chủ và quản lý sẽ thấy lý do này. Khi mở lại, các tour bị ẩn được công bố lại nếu vẫn đủ thông tin.', "All the operator's live tours are hidden at once and take no new requests; existing bookings must still be served. Owners and managers will see this reason. On restore, the hidden tours are published again if still complete."),
+      label: t('Lý do', 'Reason'), confirmLabel: t('Khoá đơn vị', 'Suspend'), minLength: 3, danger: true,
+    })
+    if (note != null) action.run(o.id, null, () => admin.setTourOperatorActive(o.id, false, note))
+  }
+  function restore(o) {
+    action.run(o.id, t(`Mở lại ${o.name}? Các tour bị ẩn khi khoá sẽ được công bố lại nếu vẫn đủ thông tin.`, `Restore ${o.name}? Tours hidden by the suspension are published again if still complete.`),
+      () => admin.setTourOperatorActive(o.id, true))
+  }
+  function remove(o, m) {
+    const guideNote = m.role === 'guide' ? t(' Các chuyến họ đang dẫn sẽ cần phân công lại.', ' Departures they lead will need a new guide.') : ''
+    action.run(o.id, t(`Gỡ ${m.email} khỏi ${o.name}?`, `Remove ${m.email} from ${o.name}?`) + guideNote, () => admin.setTourMember(o.id, m.email, 'none'))
+  }
+
+  return (
+    <Panel title={t('Đơn vị tour & nhân sự', 'Tour operators & teams')} count={operators.count}>
+      <ActionError error={action.error} />
+      <ListState list={operators} t={t} empty={t('Chưa có đơn vị tour nào được duyệt.', 'No approved tour operators yet.')}>
+        <ul className="divide-y divide-line">
+          {operators.rows.map((o) => {
+            const approved = o.status === 'approved'
+            const suspended = Boolean(o.suspended_at)
+            const owners = o.members.filter((m) => m.role === 'owner').length
+            const busy = action.busyId === o.id
+            return (
+              <li key={o.id} className="flex flex-col gap-2 py-3 md:flex-row md:items-start md:justify-between">
+                <div className="min-w-0 text-sm">
+                  <div className="font-semibold">{o.name}{o.requests > 0 && <span className="ml-2 rounded-full bg-lantern/20 px-2 py-0.5 font-utility text-micro font-semibold text-lantern">{t(`${o.requests} yêu cầu chờ`, `${o.requests} waiting`)}</span>}</div>
+                  <div className="font-utility text-micro text-ink-faint">{o.contact} · {t(`${o.tours} tour · ${o.published} đang bán`, `${o.tours} tours · ${o.published} live`)}</div>
+                  <div className="mt-1 flex flex-wrap gap-1.5 font-utility text-micro font-semibold">
+                    {!approved ? <span className="rounded-full bg-paper-2 px-2 py-0.5 text-ink-muted">{t('Đã từ chối', 'Rejected')}</span>
+                      : suspended ? <span className="rounded-full bg-chili/15 px-2 py-0.5 text-chili">{t('Bị khoá', 'Suspended')} · {formatDate(o.suspended_at)}</span>
+                      : <span className="rounded-full bg-herb/15 px-2 py-0.5 text-herb">{t('Đang hoạt động', 'Active')}</span>}
+                  </div>
+                  {suspended && o.suspension_note && <div className="text-2xs text-chili">{t('Lý do khoá', 'Reason')}: {o.suspension_note}</div>}
+                  {approved && (
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {owners === 0 && <span className="text-2xs text-chili">{t('Chưa có chủ đơn vị', 'No owner yet')}</span>}
+                      {o.members.map((m) => (
+                        <span key={m.user_id} className="inline-flex items-center gap-1 rounded-full border border-line px-2 py-0.5 text-2xs">
+                          {m.email} <span className="text-ink-faint">({roleName(m.role)})</span>
+                          {!(m.role === 'owner' && owners <= 1) && (
+                            <button type="button" aria-label={t(`Gỡ ${m.email}`, `Remove ${m.email}`)} className="text-ink-faint hover:text-chili" disabled={busy} onClick={() => remove(o, m)}>×</button>
+                          )}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                {approved && (
+                  <div className="flex shrink-0 flex-wrap gap-2 self-start">
+                    <button type="button" disabled={busy} className={BUTTON} onClick={() => addMember(o)}>+ {t('Thành viên', 'Member')}</button>
+                    {suspended
+                      ? <button type="button" disabled={busy} className={BUTTON} onClick={() => restore(o)}>{t('Mở lại', 'Restore')}</button>
+                      : <button type="button" disabled={busy} className={DANGER} onClick={() => suspend(o)}>{t('Khoá', 'Suspend')}</button>}
+                  </div>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      </ListState>
+      {dialog}
+    </Panel>
+  )
+}
+
 function AdminTours({ t }) {
+  const {lang}=useLanguage()
   const loadTours = useCallback(() => admin.listAllTours(), [])
   const tours = usePagedList(loadTours)
   const action = useAction(tours, t)
@@ -1145,7 +1263,7 @@ function AdminTours({ t }) {
       <ListState list={tours} t={t} empty={t('Chưa có tour nào.', 'No tours yet.')}>
         <ul className="divide-y divide-line">
           {tours.rows.map((tour) => (
-            <li key={tour.id} className="flex flex-col gap-2 py-3 md:flex-row md:items-center md:justify-between">
+            <li key={tour.id} className="flex flex-col gap-2 py-3 md:flex-row md:flex-wrap md:items-center md:justify-between">
               <div className="flex min-w-0 items-center gap-3 text-sm">
                 {tour.cover_url ? <img src={tour.cover_url} alt="" referrerPolicy="no-referrer" className="h-12 w-16 shrink-0 rounded-lg object-cover" /> : <span className="h-12 w-16 shrink-0 rounded-lg bg-paper-2" />}
                 <div className="min-w-0">
@@ -1157,6 +1275,7 @@ function AdminTours({ t }) {
                 <span className={`rounded-full px-2.5 py-0.5 font-utility text-2xs font-semibold ${tour.published ? 'bg-herb/15 text-herb' : 'bg-paper-2 text-ink-muted'}`}>{tour.published ? t('Đang bán', 'Published') : t('Nháp / đã ẩn', 'Draft / hidden')}</span>
                 {tour.published && <button type="button" disabled={action.busyId === tour.id} onClick={() => hide(tour)} className={DANGER}>{t('Ẩn tour', 'Hide')}</button>}
               </div>
+              <div className="w-full"><TourAutoSchedule tourId={tour.id} lang={lang} /></div>
             </li>
           ))}
         </ul>
@@ -1173,28 +1292,35 @@ function AdminTours({ t }) {
  */
 function RefundsPanel({ t }) {
   const loadRefunds = useCallback(() => admin.listRefunds(), [])
-  const refunds = usePagedList(loadRefunds)
+  const {data,error:readError,refresh}=useBusResource(loadRefunds,10000)
+  const refunds={rows:data?.rows??[],count:data?.count??0,status:data?'ready':readError?'error':'loading',reload:refresh}
   const action = useAction(refunds, t)
   const [dialog, ask] = useInputDialog(t)
+  const confirming=useRef(false)
   async function complete(b) {
+    if(confirming.current)return
+    confirming.current=true
+    try {
     const reference = await ask({ title: t(`Đã hoàn ${formatVnd(b.refund_amount)} cho ${b.guest_name}`, `Refunded ${formatVnd(b.refund_amount)} to ${b.guest_name}`), body: t('Nhập mã giao dịch chuyển khoản hoàn tiền.', 'Enter the refund transfer reference.'), label: t('Mã giao dịch', 'Reference'), placeholder: 'VCB HT…', confirmLabel: t('Xác nhận đã hoàn', 'Confirm refund'), minLength: 3 })
-    if (reference != null) action.run(b.id, null, () => admin.completeRefund(b.id, reference))
+    if(reference!=null)await action.run(b.id,null,async()=>{try{await admin.completeRefund(b.id,reference,b.kind,b.refund_token)}catch(e){refresh();throw e}})
+    }finally{confirming.current=false}
   }
   return (
     <Panel title={t('Cần hoàn tiền cho khách', 'Refunds owed to guests')} count={refunds.count}>
       <ActionError error={action.error} />
+      {readError && data && <p role="alert" className="mb-3 text-chili">{t('Chưa cập nhật được danh sách hoàn tiền.','Could not refresh refunds.')} <button onClick={refresh} className="underline">{t('Thử lại','Retry')}</button></p>}
       <ListState list={refunds} t={t} empty={t('Không có khoản hoàn tiền nào đang chờ.', 'No refunds waiting.')}>
         <ul className="divide-y divide-line">
           {refunds.rows.map((b) => (
             <li key={b.id} className="flex flex-col gap-2 py-3 md:flex-row md:items-center md:justify-between">
               <div className="min-w-0 text-sm">
                 <div className="font-semibold">{b.guest_name} <span className="font-normal text-ink-faint">· {b.hotel_name} · {b.payment_code}</span></div>
-                <div className="text-2xs text-ink-muted">{b.fulfillment_status === 'rejected' ? t('Khách sạn từ chối', 'Hotel rejected') + (b.hotel_note ? `: ${b.hotel_note}` : '') : t('Khách huỷ', 'Guest cancelled') + (b.cancel_reason ? `: ${b.cancel_reason}` : '')} · {formatDate(b.cancelled_at)}</div>
+                <div className="text-2xs text-ink-muted">{b.kind === 'tour' ? t('Tour huỷ', 'Tour cancelled') + (b.cancel_reason ? `: ${b.cancel_reason}` : '') : b.fulfillment_status === 'rejected' ? t('Khách sạn từ chối', 'Hotel rejected') + (b.hotel_note ? `: ${b.hotel_note}` : '') : t('Khách huỷ', 'Guest cancelled') + (b.cancel_reason ? `: ${b.cancel_reason}` : '')}{b.kind !== 'tour' && ` · ${formatDate(b.cancelled_at)}`}</div>
                 <div className={`text-2xs ${b.refund_account ? 'text-ink-muted' : 'text-chili'}`}>{b.refund_account ? `${b.refund_bank} · ${b.refund_account} · ${b.refund_holder}` : t(`Khách chưa nhập tài khoản — liên hệ ${b.guest_phone ?? b.guest_email ?? 'khách'}`, `No account yet — contact ${b.guest_phone ?? b.guest_email ?? 'the guest'}`)}</div>
               </div>
               <div className="flex shrink-0 items-center gap-3">
-                <span className="text-right"><span className="block font-utility text-md font-bold">{formatVnd(b.refund_amount)}</span><span className="block text-2xs text-ink-faint">{t(`/ ${formatVnd(b.total_price)} đã trả`, `of ${formatVnd(b.total_price)} paid`)}</span></span>
-                <button type="button" disabled={action.busyId === b.id || !b.refund_account} onClick={() => complete(b)} className={BUTTON}><Check size={13} />{t('Đã hoàn', 'Refunded')}</button>
+                <span className="text-right"><span className="block font-utility text-md font-bold">{formatVnd(b.refund_amount)}</span><span className="block text-2xs text-ink-faint">{b.kind==='tour'?t(`Tổng đơn ${formatVnd(b.total_price)}`,`Order total ${formatVnd(b.total_price)}`):t(`/ ${formatVnd(b.total_price)} đã trả`, `of ${formatVnd(b.total_price)} paid`)}</span></span>
+                <button type="button" disabled={Boolean(readError) || action.busyId === b.id || !b.refund_account} onClick={() => complete(b)} className={BUTTON}><Check size={13} />{t('Đã hoàn', 'Refunded')}</button>
               </div>
             </li>
           ))}

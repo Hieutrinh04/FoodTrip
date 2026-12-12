@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { asksEvents } from '../src/lib/assistantEvents.js'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ruleIntent } from '../supabase/functions/_shared/assistant/rules.js'
@@ -69,6 +70,8 @@ test('every suggested question is read as what it asks, by the rules alone', () 
   }
   const all = new Set([...ALL_SUGGESTIONS.pages.flatMap((p) => p.vi), ...ALL_SUGGESTIONS.home.vi])
   for (const s of all) {
+    // Event questions are recognised by the chat itself, before any intent.
+    if (asksEvents(s)) continue
     const reply = composeReply(s, ruleIntent(s), 'vi')
     assert.notEqual(reply.intent, 'out_of_scope', s)
     if (expected[s]) assert.equal(reply.intent, expected[s], s)

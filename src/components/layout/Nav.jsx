@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import {
-  List, X, SunDim, MoonStars, Translate, UserCircle, SignOut, CaretDown, MapTrifold, Bed, Sparkle, ShieldCheck, Buildings, Handshake,
+  List, X, SunDim, MoonStars, Translate, UserCircle, SignOut, CaretDown, MapTrifold, Bed, Bus, Sparkle, ShieldCheck, Buildings, Handshake,
 } from '@phosphor-icons/react'
 import { useAccess } from '../../auth/AccessContext.jsx'
 import NotificationBell from './NotificationBell.jsx'
+import MotionToggle from './MotionToggle.jsx'
 import LogoMark from '../ui/LogoMark.jsx'
 import Wordmark from '../ui/Wordmark.jsx'
 import AuthModal from '../auth/AuthModal.jsx'
@@ -13,6 +14,8 @@ import { useAuth } from '../../auth/AuthContext.jsx'
 import { useLanguage } from '../../i18n/LanguageContext.jsx'
 import { useTheme } from '../../hooks/useTheme.js'
 import { easeOut } from '../../motion/variants.js'
+import { profileOf } from '../../lib/profile.js'
+import { avatarOf } from '../../lib/avatar.js'
 
 const LABELS = {
   vi: {
@@ -56,11 +59,14 @@ const PARTNER_LINK = { to: '/partner', icon: Buildings, label: { vi: 'Quản lý
 const JOIN_LINK = { to: '/hop-tac', icon: Handshake, label: { vi: 'Hợp tác với FoodTrip', en: 'Partner with FoodTrip' } }
 // Shown to members of a tour operator (owner, manager or guide).
 const TOUR_PARTNER_LINK = { to: '/partner/tours', icon: Buildings, label: { vi: 'Quản lý tour', en: 'My tours (operator)' } }
+const BUS_PARTNER_LINK = { to: '/partner/bus', icon: Bus, label: { vi: 'Quản lý nhà xe', en: 'My bus company' } }
 const ACCESS_LINK = { to: '/permissions', icon: ShieldCheck, label: { vi: 'Vai trò & quyền truy cập', en: 'Roles & permissions' } }
 
 function accountLinks(access) {
   const tourLink = access.can('tour.manage') ? TOUR_PARTNER_LINK : { ...TOUR_PARTNER_LINK, to: '/partner/tours?view=guide', label: { vi: 'Đoàn hướng dẫn của tôi', en: 'My guiding groups' } }
-  return [...ACCOUNT_LINKS, ...(access.can('hotel.portal') ? [PARTNER_LINK] : []), ...(access.can('tour.portal') ? [tourLink] : []), JOIN_LINK, ...(access.can('admin') ? [ADMIN_LINK] : []), ACCESS_LINK]
+  const bus = (access.buses ?? []).find((o) => access.can('bus.portal', { operatorId: o.id }))
+  const busLinks = bus ? [{ ...BUS_PARTNER_LINK, to: `/partner/bus?operator=${encodeURIComponent(bus.id)}` }] : []
+  return [...ACCOUNT_LINKS, ...(access.can('hotel.portal') ? [PARTNER_LINK] : []), ...(access.can('tour.portal') ? [tourLink] : []), ...busLinks, JOIN_LINK, ...(access.can('admin') ? [ADMIN_LINK] : []), ACCESS_LINK]
 }
 
 const CTA = { vi: 'Tạo lịch trình', en: 'Plan a trip' }
@@ -104,7 +110,8 @@ function AccountMenu({ user, onSignOut, lang }) {
     }
   }, [open])
 
-  const initial = (user.email?.[0] ?? '?').toUpperCase()
+  const initial = (profileOf(user).name[0] ?? user.email?.[0] ?? '?').toUpperCase()
+  const photo = avatarOf(user)
 
   return (
     <div ref={ref} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false) }} className="relative hidden sm:block">
@@ -117,7 +124,9 @@ function AccountMenu({ user, onSignOut, lang }) {
         title={user.email}
         className={`${ICON_BUTTON} pl-1 pr-2.5`}
       >
-        <span className="grid h-7 w-7 place-items-center rounded-full bg-chili text-2xs text-chili-ink">{initial}</span>
+        {photo
+          ? <img src={photo} alt="" referrerPolicy="no-referrer" className="h-7 w-7 rounded-full object-cover" />
+          : <span className="grid h-7 w-7 place-items-center rounded-full bg-chili text-2xs text-chili-ink">{initial}</span>}
         <CaretDown size={12} weight="bold" className={`transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
 
@@ -202,7 +211,7 @@ export default function Nav() {
             squeeze links into the logo and the buttons. */}
         <nav className="hidden flex-1 items-center justify-center gap-4 whitespace-nowrap font-utility text-sm font-semibold xl:flex" aria-label={l.mainNav}>
           {NAV_LINKS.map((link) => {
-            const active = location.pathname === link.to || (link.to === '/community' && location.pathname.startsWith('/community/'))
+            const active = location.pathname === link.to || (['/community', '/explore'].includes(link.to) && location.pathname.startsWith(`${link.to}/`))
             return (
               <NavLink key={link.to} to={link.to} className={`relative py-2 transition-colors hover:text-chili ${active ? 'text-ink' : 'text-ink-muted'}`}>
                 {link.label[lang]}
@@ -233,6 +242,7 @@ export default function Nav() {
           <button onClick={toggleTheme} aria-label={l.theme} className={`${ICON_BUTTON} hidden w-10 sm:flex`}>
             {effectiveTheme === 'dark' ? <MoonStars size={17} /> : <SunDim size={17} />}
           </button>
+          <MotionToggle lang={lang} className={`${ICON_BUTTON} hidden w-10 sm:flex`} />
           {hasAuth && user && <NotificationBell key={user.id} lang={lang} />}
           {hasAuth && (
             user ? (
@@ -247,7 +257,7 @@ export default function Nav() {
           <NavLink
             to="/plan"
             onClick={planTrip}
-            className="hidden h-10 items-center gap-1.5 whitespace-nowrap rounded-full bg-chili px-5 font-utility text-sm font-semibold text-chili-ink shadow-soft transition-shadow hover:shadow-lifted lg:inline-flex"
+            className="magnetic press shine hidden h-10 items-center gap-1.5 whitespace-nowrap rounded-full bg-chili px-5 font-utility text-sm font-semibold text-chili-ink shadow-soft transition-shadow hover:shadow-lifted lg:inline-flex"
           >
             <Sparkle size={14} weight="fill" />
             {CTA[lang]}
@@ -296,6 +306,7 @@ export default function Nav() {
               <button onClick={toggleTheme} aria-label={l.theme} className={`${ICON_BUTTON} w-10`}>
                 {effectiveTheme === 'dark' ? <MoonStars size={17} /> : <SunDim size={17} />}
               </button>
+              <MotionToggle lang={lang} className={`${ICON_BUTTON} w-10`} />
               {hasAuth && (
                 user ? (
                   <button onClick={() => { signOut(); setOpen(false) }} className={`${ICON_BUTTON} ml-auto px-3.5`}>

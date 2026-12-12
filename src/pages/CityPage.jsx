@@ -1,15 +1,21 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { LANDMARKS } from '../data/landmarks.js'
+import { CubeFocus } from '@phosphor-icons/react'
+import SplitHeadline from '../components/ui/SplitHeadline.jsx'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, MapTrifold, CalendarPlus, Star, Info } from '@phosphor-icons/react'
 import { getCity } from '../data/destinations.js'
 import { fetchCityCounts, sampleEateries, sampleSights, topCatalogPlaces } from '../lib/cityStats.js'
 import { fetchPlaceCatalog } from '../lib/placeCatalog.js'
 import { usePageMeta } from '../hooks/usePageMeta.js'
+import { explore3dPath } from '../lib/exploreUrl.js'
 import { useLanguage } from '../i18n/LanguageContext.jsx'
 import PlaceCard from '../components/destinations/PlaceCard.jsx'
 import ShareButton from '../components/ui/ShareButton.jsx'
 import NotFound from './NotFound.jsx'
 import { EventCard } from '../components/events/EventCard.jsx'
+import FeaturedTours from '../components/tours/FeaturedTours.jsx'
+import CityPattern from '../components/CityPattern.jsx'
 import { listEvents, withStatus } from '../lib/foodEvents.js'
 
 const PlaceDetailsDrawer = lazy(() => import('../components/map/PlaceDetailsDrawer.jsx'))
@@ -76,29 +82,32 @@ function CityContent({ city }) {
 
   return (
     <div className="pb-20">
-      <section className="relative isolate overflow-hidden">
-        <img src={city.image} alt="" className="absolute inset-0 -z-10 h-full w-full object-cover" loading="eager" referrerPolicy="no-referrer" />
+      <section data-parallax className="relative isolate overflow-hidden">
+        {city.image
+          ? <img src={city.image} alt="" className="parallax-back absolute inset-0 -z-10 h-full w-full object-cover" loading="eager" referrerPolicy="no-referrer" />
+          : <CityPattern pattern={city.pattern} accent={city.accent} className="parallax-back absolute inset-0 -z-10 h-full w-full" />}
         <div className="absolute inset-0 -z-10 bg-gradient-to-t from-[#17130f]/90 via-[#17130f]/55 to-[#17130f]/20" />
-        <div className="mx-auto max-w-[1180px] px-5 pb-10 pt-8 md:px-8 md:pb-14">
+        <div className="parallax-front mx-auto max-w-[1180px] px-5 pb-10 pt-8 md:px-8 md:pb-14">
           <Link to="/#thanh-pho" className="inline-flex items-center gap-2 font-utility text-sm font-semibold text-white/85 hover:text-white"><ArrowLeft size={16} />{c.back}</Link>
-          <div className="mt-16 max-w-[640px] md:mt-24">
+          <div className="stagger-in mt-16 max-w-[640px] md:mt-24">
             <span className="eyebrow eyebrow-tick text-[#FF9E6D]">{c.eyebrow}</span>
-            <h1 className="mt-3 text-4xl font-bold leading-[1.08] text-white md:text-5xl">{name}</h1>
+            <SplitHeadline text={name} className="mt-3 text-4xl font-bold leading-[1.08] text-white md:text-5xl" />
             <p className="mt-3 text-lg text-white/90">{city.tagline[lang]}</p>
             <ul className="mt-4 flex flex-wrap gap-2 font-utility text-xs font-semibold text-white">
               {typeof count === 'number' && count > 0 && <li className="rounded-full bg-white/15 px-3 py-1.5 backdrop-blur">{c.kept(count)}</li>}
               {eateries.length + sights.length > 0 && <li className="rounded-full bg-white/15 px-3 py-1.5 backdrop-blur">{c.sample(eateries.length + sights.length)}</li>}
             </ul>
             <div className="mt-6 flex flex-wrap items-center gap-3">
-              <Link to={`/explore?city=${city.id}`} className="inline-flex items-center gap-2 rounded-full bg-[#a02e10] px-5 py-3 font-utility text-sm font-semibold text-white"><MapTrifold size={16} />{c.map}</Link>
-              <button type="button" onClick={planHere} className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-3 font-utility text-sm font-semibold text-[#17130f]"><CalendarPlus size={16} />{c.plan}</button>
+              <Link to={`/explore?city=${city.id}`} className="magnetic press shine inline-flex items-center gap-2 rounded-full bg-[#a02e10] px-5 py-3 font-utility text-sm font-semibold text-white"><MapTrifold size={16} />{c.map}</Link>
+              <button type="button" onClick={planHere} className="magnetic press inline-flex items-center gap-2 rounded-full bg-white px-5 py-3 font-utility text-sm font-semibold text-[#17130f]"><CalendarPlus size={16} />{c.plan}</button>
+              {LANDMARKS.some((l) => l.city === city.id) && <Link to={explore3dPath(LANDMARKS.find((l) => l.city === city.id).id)} className="magnetic press inline-flex items-center gap-2 rounded-full border-[1.5px] border-white/60 px-4 py-2.5 font-utility text-sm font-semibold text-white hover:bg-white/10"><CubeFocus size={16} />{lang === 'vi' ? 'Xem 3D & 360°' : '3D & 360°'}</Link>}
               <ShareButton title={name} text={city.tagline[lang]} className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-white/60 px-4 py-2.5 font-utility text-sm font-semibold text-white hover:bg-white/10" />
             </div>
           </div>
         </div>
       </section>
 
-      <section className="mx-auto max-w-[1180px] px-5 pt-12 md:px-8">
+      <section className="reveal mx-auto max-w-[1180px] px-5 pt-12 md:px-8">
         <h2 className="text-2xl font-bold">{c.topTitle}</h2>
         <p className="mt-1 text-sm text-ink-muted">{c.topNote}</p>
         {top.status === 'loading' && <p role="status" className="mt-4 text-sm text-ink-muted">{c.loading}</p>}
@@ -106,7 +115,7 @@ function CityContent({ city }) {
         {top.status === 'ready' && !top.places.length && <p className="mt-4 rounded-xl border border-dashed border-line-strong px-4 py-6 text-sm text-ink-muted">{c.topEmpty} <Link to={`/explore?city=${city.id}`} className="font-semibold text-chili hover:underline">{c.map} →</Link></p>}
         {top.places.length > 0 && <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {top.places.map((p) => (
-            <li key={p.id} className="flex items-start justify-between gap-3 rounded-xl border border-line bg-surface p-4">
+            <li key={p.id} className="lift flex items-start justify-between gap-3 rounded-xl border border-line bg-surface p-4 hover:border-chili/50">
               <div className="min-w-0">
                 <div className="font-bold">{p.name[lang] ?? p.name.vi}</div>
                 <div className="mt-1 flex items-center gap-1 text-xs text-ink-muted"><Star size={12} weight="fill" className="text-lantern" />{p.googleRating} · {(p.googleRatingCount ?? 0).toLocaleString('vi-VN')}</div>
@@ -118,12 +127,14 @@ function CityContent({ city }) {
         </ul>}
       </section>
 
-      {events.length > 0 && <section className="mx-auto max-w-[1180px] px-5 pt-14 md:px-8">
+      <FeaturedTours cityId={city.id} cityName={name} lang={lang} limit={6} layout="grid" className="mx-auto max-w-[1180px] px-5 pt-14 md:px-8" />
+
+      {events.length > 0 && <section className="reveal mx-auto max-w-[1180px] px-5 pt-14 md:px-8">
         <div className="flex flex-wrap items-baseline justify-between gap-3"><h2 className="text-2xl font-bold">{c.eventsTitle}</h2><Link to={`/su-kien?city=${city.id}`} className="font-utility text-sm font-semibold text-chili hover:underline">{c.allEvents} →</Link></div>
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{events.map((e) => <EventCard key={e.id} event={e} lang={lang} />)}</div>
       </section>}
 
-      {eateries.length + sights.length > 0 && <section className="mx-auto max-w-[1180px] px-5 pt-14 md:px-8">
+      {eateries.length + sights.length > 0 && <section className="reveal mx-auto max-w-[1180px] px-5 pt-14 md:px-8">
         <h2 className="text-2xl font-bold">{c.sampleTitle}</h2>
         <p className="mt-1 max-w-[70ch] text-sm text-ink-muted">{c.sampleNote}</p>
         <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">

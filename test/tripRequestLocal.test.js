@@ -38,10 +38,16 @@ test('a decimal comma is read as a decimal, not two numbers', () => {
 })
 
 test('an unknown destination is kept verbatim for the live search', () => {
-  const r = parseTripRequestLocally('Đi Quy Nhơn 4 ngày, ăn chay')
+  const r = parseTripRequestLocally('Đi Mộc Châu 4 ngày, ăn chay')
   assert.equal(r.cityId, null)
-  assert.equal(r.destinationQuery, 'Quy Nhơn')
+  assert.equal(r.destinationQuery, 'Mộc Châu')
   assert.deepEqual(r.prefs, ['vegetarian'])
+})
+
+test('a destination added to the catalogue is recognised by name', () => {
+  assert.equal(parseTripRequestLocally('Đi Quy Nhơn 4 ngày, ăn chay').cityId, 'quynhon')
+  assert.equal(parseTripRequestLocally('3 ngày ở Hạ Long').cityId, 'halong')
+  assert.equal(parseTripRequestLocally('đi Buôn Ma Thuột uống cà phê').cityId, 'buonmathuot')
 })
 
 test('transport is recognised, and a day count is not mistaken for money', () => {

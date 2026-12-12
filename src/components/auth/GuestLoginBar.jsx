@@ -6,8 +6,9 @@ import { useLanguage } from '../../i18n/LanguageContext.jsx'
 
 export function useGuestBarVisible() {
   const { user, loading, hasAuth } = useAuth()
-  const { pathname } = useLocation()
-  return !user && !loading && hasAuth && /^\/(explore|community|share|place|plan|tour|nearby)(\/|$)/.test(pathname)
+  const { pathname, search } = useLocation()
+  const immersive = pathname.startsWith('/explore/3d/') || (pathname === '/explore' && new URLSearchParams(search).get('view') === '3d')
+  return !immersive && !user && !loading && hasAuth && /^\/(explore|community|share|place|plan|tour|nearby)(\/|$)/.test(pathname)
 }
 
 export default function GuestLoginBar() {

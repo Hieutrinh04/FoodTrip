@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { CubeFocus } from '@phosphor-icons/react'
 import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import {
@@ -13,6 +14,8 @@ import { CITIES, ITINERARY_TEMPLATES } from '../data/destinations.js'
 import { fetchCityCounts } from '../lib/cityStats.js'
 import { useLanguage } from '../i18n/LanguageContext.jsx'
 import { fadeUp, staggerContainer, viewportOnce } from '../motion/variants.js'
+import FeaturedTours from '../components/tours/FeaturedTours.jsx'
+import CityPattern from '../components/CityPattern.jsx'
 
 const CITY_VISUALS = {
   hanoi: { icon: Buildings, image: '/media/cities/hanoi.jpg' },
@@ -161,7 +164,7 @@ export default function Landing() {
             <span>{c.h1b} </span>
             <em className="not-italic text-[#FF9E6D] italic">{c.h1c}</em>
           </motion.h1>
-          <Link to="/plan" className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#a02e10] px-6 py-3 font-utility text-sm font-semibold text-white">{c.ctaPrimary}<ArrowRight size={16} /></Link>
+          <motion.div variants={fadeUp}><Link to="/plan" className="magnetic press shine mt-5 inline-flex items-center gap-2 rounded-full bg-[#a02e10] px-6 py-3 font-utility text-sm font-semibold text-white">{c.ctaPrimary}<ArrowRight size={16} /></Link></motion.div>
           <motion.p variants={fadeUp} className="mt-3 font-utility text-sm sm:text-md font-semibold text-white">
             {c.bridge}
           </motion.p>
@@ -246,12 +249,24 @@ export default function Landing() {
             <ExpandingCards items={cityCards} defaultActiveIndex={0} />
           </motion.div>
 
+          <Link to="/explore?view=3d" className="lift group mt-12 flex flex-col items-start gap-4 overflow-hidden rounded-[24px] border border-line bg-[radial-gradient(circle_at_85%_30%,color-mix(in_srgb,var(--lantern)_22%,transparent),transparent_55%),var(--surface)] p-6 sm:flex-row sm:items-center sm:justify-between md:p-8">
+            <span className="flex items-center gap-4">
+              <span className="float-soft grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-chili text-chili-ink shadow-lifted"><CubeFocus size={28} weight="duotone" /></span>
+              <span><span className="eyebrow eyebrow-tick">{lang === 'vi' ? 'Mới · Khám phá 3D' : 'New · 3D explorer'}</span>
+                <span className="mt-1.5 block text-xl font-bold md:text-2xl">{lang === 'vi' ? 'Bay quanh Việt Nam, ghé 8 điểm đến nổi bật' : 'Fly around Việt Nam to eight landmarks'}</span>
+                <span className="mt-1 block text-sm text-ink-muted">{lang === 'vi' ? 'Chùa Một Cột, Ngọ Môn, Cầu Rồng, Chùa Cầu, Tháp Bà, Bến Thành, Tràng An, ruộng bậc thang Sa Pa — xem 360°, món ngon quanh đó và khám phá cùng mọi người.' : 'One Pillar Pagoda, Meridian Gate, Dragon Bridge, Covered Bridge, Po Nagar, Bến Thành, Tràng An, Sa Pa terraces — in 360°, with food nearby, explored together.'}</span></span>
+            </span>
+            <span className="press inline-flex shrink-0 items-center gap-2 rounded-full bg-ink px-5 py-3 font-utility text-sm font-semibold text-paper">{lang === 'vi' ? 'Mở bản đồ 3D' : 'Open the 3D map'}<ArrowRight size={16} className="transition-transform group-hover:translate-x-1" /></span>
+          </Link>
+
           <h3 id="thanh-pho" className="mt-14 scroll-mt-24 text-xl font-bold">{c.allCitiesTitle}</h3>
           <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             {CITIES.map((city) => (
               <li key={city.id}>
-                <Link to={`/thanh-pho/${city.id}`} className="group relative isolate flex h-32 flex-col justify-end overflow-hidden rounded-xl p-3 text-white">
-                  <img src={city.image} alt="" loading="lazy" className="absolute inset-0 -z-10 h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
+                <Link to={`/thanh-pho/${city.id}`} className="lift group relative isolate flex h-32 flex-col justify-end overflow-hidden rounded-xl p-3 text-white">
+                  {city.image
+                    ? <img src={city.image} alt="" loading="lazy" className="absolute inset-0 -z-10 h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
+                    : <CityPattern pattern={city.pattern} accent={city.accent} className="absolute inset-0 -z-10 h-full w-full" />}
                   <span className="absolute inset-0 -z-10 bg-gradient-to-t from-[#17130f]/85 to-[#17130f]/10" />
                   <span className="font-bold leading-tight">{city.name[lang]}</span>
                   {counts?.[city.id] > 0 && <span className="mt-0.5 font-utility text-2xs font-semibold text-white/85">{c.kept(counts[city.id])}</span>}
@@ -261,6 +276,11 @@ export default function Landing() {
           </ul>
         </div>
       </section>
+
+      {/* FEATURED TOURS */}
+      <div className="max-w-[1180px] mx-auto px-5 md:px-8 pb-16 md:pb-20">
+        <FeaturedTours lang={lang} limit={12} />
+      </div>
 
       {/* REVIEWS & SAVE */}
       <section className="max-w-[1180px] mx-auto px-5 md:px-8 py-16 md:py-24">

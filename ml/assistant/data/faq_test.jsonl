@@ -47,6 +47,28 @@
 {"question":"mình làm du lịch muốn bán tour trên đây","id":"partner-tour-signup","source":"held-out"}
 {"question":"thông tin quán trên web bị sai thì báo ở đâu","id":"contact","source":"held-out"}
 {"question":"bạn có phải chatgpt không","id":"assistant-privacy","source":"held-out"}
+{"question":"web có xếp các quán cho đỡ phải đi xa không","id":"plan-route-order","source":"held-out"}
+{"question":"làm sao để bạn mình vào cùng chuyến","id":"trips-live-invite","source":"held-out"}
+{"question":"sao vị trí của mình đứng im","id":"trips-live-trouble","source":"held-out"}
+{"question":"có xem được toàn cảnh quanh quán không","id":"explore-360","source":"held-out"}
+{"question":"quán có chữ dữ liệu mẫu có thật không","id":"explore-sample","source":"held-out"}
+{"question":"đến đó thì đi chơi đâu","id":"explore-attractions","source":"held-out"}
+{"question":"có gợi ý chỗ ở không","id":"book-find-hotel","source":"held-out"}
+{"question":"muốn kể chuyến đi của mình thì đăng ở đâu","id":"community-post","source":"held-out"}
+{"question":"mình đăng nhầm bài trên cộng đồng","id":"community-manage","source":"held-out"}
+{"question":"không dùng nữa muốn xoá hết dữ liệu","id":"account-delete","source":"held-out"}
+{"question":"vào quản lý tài khoản thế nào","id":"account-page","source":"held-out"}
+{"question":"up hình đại diện ở đâu","id":"account-avatar","source":"held-out"}
+{"question":"muốn sửa tên trong tài khoản","id":"account-profile","source":"held-out"}
+{"question":"muốn đặt mật khẩu khác","id":"account-password","source":"held-out"}
+{"question":"web này xài sao vậy","id":"site-how","source":"held-out"}
+{"question":"web có chế độ ban đêm không","id":"site-settings","source":"held-out"}
+{"question":"web lưu những thông tin gì của mình","id":"site-privacy","source":"held-out"}
+{"question":"cuối tuần muốn tăng giá phòng thì làm sao","id":"partner-rooms","source":"held-out"}
+{"question":"mình xem tiền về của khách sạn ở đâu","id":"partner-revenue","source":"held-out"}
+{"question":"cho người khác quản lý khách sạn cùng mình được không","id":"partner-team","source":"held-out"}
+{"question":"mình là hdv muốn xem đoàn hôm nay","id":"partner-guide","source":"held-out"}
+{"question":"mình nộp hồ sơ rồi xem kết quả ở đâu","id":"partner-approval","source":"held-out"}
 {"question":"làm sao đặt phòng trên web vậy","id":"book-how","source":"hand"}
 {"question":"sao khách sạn này có chữ tham khảo không đặt được","id":"book-reference-label","source":"hand"}
 {"question":"dat phong o dau","id":"book-how","source":"hand"}

@@ -214,7 +214,7 @@ function LiveTripRoom() {
         : c.connectionError
 
   return (
-    <div className="mx-auto max-w-[1180px] px-5 py-10 md:px-8 md:py-14">
+    <div className="stagger-in mx-auto max-w-[1180px] px-5 py-10 md:px-8 md:py-14">
       <div className="mb-8 flex flex-col justify-between gap-5 md:flex-row md:items-end">
         <div>
           <span className="eyebrow eyebrow-tick">{c.eyebrow}</span>

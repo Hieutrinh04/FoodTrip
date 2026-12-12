@@ -34,15 +34,18 @@ export async function withBookable(hotels) {
 
 /** A partner record as the hotel cards and booking page read hotels. */
 function asHotel(row, id = row.id ?? row.hotel_place_id) {
+  const gallery = Array.isArray(row.gallery) ? row.gallery.filter((p) => typeof p === 'string' && p) : []
   return {
     id,
     name: row.name,
     address: row.address ?? '',
     location: row.lat != null && row.lng != null ? { lat: Number(row.lat), lng: Number(row.lng) } : null,
-    photoUrl: row.photo_url ?? null,
+    // photo_url only takes https:// links; until then the card shows the first
+    // gallery photo, which may be one of FoodTrip's own /media area photos.
+    photoUrl: row.photo_url ?? gallery[0] ?? null,
     description: row.description ?? null,
     propertyType: row.property_type ?? null,
-    gallery: Array.isArray(row.gallery) ? row.gallery : [],
+    gallery,
     amenities: Array.isArray(row.amenities) ? row.amenities : [],
     stars: row.star_rating || null,
     checkIn: row.check_in_time ?? null,
@@ -64,6 +67,15 @@ export async function partnerHotel(id) {
   const hotel = (await bookableHotels([id])).get(id)
   return hotel ? asHotel(hotel, id) : null
 }
+
+/**
+ * How far from a destination's centre the planner looks for partner hotels.
+ * A destination is a whole area, not a point: Phan Thiết's hotels sit along
+ * the Mũi Né – Hàm Tiến coast 20 km from the city centre, and at 15 km the
+ * planner offered none of them, so a traveller there could book nothing.
+ * (The database caps the radius at 50 km.)
+ */
+export const TRIP_PARTNER_RADIUS_KM = 30
 
 /**
  * Partner properties taking bookings near a point — including homestays no

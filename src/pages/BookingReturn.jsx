@@ -79,7 +79,7 @@ function BookingReturnForAccount() {
   const message = c[STATUS_MESSAGE_KEY[status]] ?? c.pending
 
   return (
-    <div className="max-w-[560px] mx-auto px-5 md:px-8 py-16 md:py-24 text-center">
+    <div className="stagger-in max-w-[560px] mx-auto px-5 md:px-8 py-16 md:py-24 text-center">
       <Icon size={48} weight="fill" className={status === 'paid' ? 'text-herb mx-auto' : status === 'failed' || status === 'error' || status === 'invalid-signature' ? 'text-chili mx-auto' : status === 'none' ? 'text-ink-faint mx-auto' : 'text-lantern mx-auto'} />
       <h1 className="text-2xl font-bold mt-4">{message}</h1>
       {status === 'none' && <p className="text-md text-ink-faint mt-2">{c.noneHint}</p>}

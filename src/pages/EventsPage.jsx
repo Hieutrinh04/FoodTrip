@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import SplitHeadline from '../components/ui/SplitHeadline.jsx'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, MapPin, ArrowSquareOut, CalendarPlus, Plus, X } from '@phosphor-icons/react'
 import { CITIES, getCity } from '../data/destinations.js'
@@ -91,9 +92,9 @@ export default function EventsPage() {
   const shown = state.events.filter((e) => showPast || e.when.status !== 'past')
 
   return (
-    <div className="mx-auto max-w-[1180px] px-5 py-12 md:px-8 md:py-16">
+    <div className="stagger-in mx-auto max-w-[1180px] px-5 py-12 md:px-8 md:py-16">
       <span className="eyebrow eyebrow-tick">{c.eyebrow}</span>
-      <h1 className="mt-3 text-3xl font-bold leading-[1.15] md:text-4xl">{c.title}</h1>
+      <SplitHeadline text={c.title} className="mt-3 text-3xl font-bold leading-[1.15] md:text-4xl" />
       <p className="mt-3 max-w-[70ch] text-ink-muted">{c.sub}</p>
 
       <div className="mt-6 flex flex-wrap items-center gap-3">

@@ -11,14 +11,19 @@
     "test": "node --test",
     "preflight": "node scripts/preflight.mjs",
     "test:release-ui": "node scripts/release-browser-check.mjs",
+    "benchmark:3d": "node scripts/benchmark-walk.mjs",
+    "build:narration:vi": "node scripts/build-walk-narration.mjs",
     "test:e2e:ui": "playwright test --config=e2e/playwright.ui.config.js",
-    "test:e2e": "node scripts/run-local-e2e.mjs"
+    "test:e2e": "node scripts/run-local-e2e.mjs",
+    "headers": "node scripts/write-security-headers.mjs"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.0",
     "@fontsource/ibm-plex-mono": "^5.3.0",
     "@fontsource/newsreader": "^5.3.0",
     "@phosphor-icons/react": "^2.1.10",
+    "@react-three/drei": "^10.7.9",
+    "@react-three/fiber": "^9.8.2",
     "@supabase/supabase-js": "^2.111.0",
     "@tailwindcss/vite": "^4.3.3",
     "framer-motion": "^12.42.2",
@@ -28,6 +33,7 @@
     "react-dom": "^19.2.7",
     "react-router-dom": "^7.18.5",
     "tailwindcss": "^4.3.3",
+    "three": "^0.187.0",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {

@@ -1,0 +1,19 @@
+FoodTrip - thuyet minh tieng Viet
+
+Synthetic voice model: vi_VN-vais1000-medium (Piper VITS).
+Model source and model card:
+https://huggingface.co/rhasspy/piper-voices/tree/main/vi/vi_VN/vais1000/medium
+
+Training dataset: VAIS-1000 Vietnamese Speech Synthesis Corpus.
+https://ieee-dataport.org/documents/vais-1000-vietnamese-speech-synthesis-corpus
+Dataset licence stated by the model card: Creative Commons Attribution 4.0.
+https://creativecommons.org/licenses/by/4.0/
+The model card credits the hifi_tts_92 base model (Cori Samuel, Hi-Fi TTS reader 92).
+
+FoodTrip generated these synthetic recordings from the project's Vietnamese
+tour copy. Changes: spoken abbreviation expansion, paragraph-specific pacing,
+sentence/paragraph pauses, loudness normalization and MP3 encoding.
+No human speaker is represented as personally narrating or endorsing this tour.
+
+Only MP3 recordings are delivered to visitors. The synthesis model is a
+development-time resource and is not downloaded by the website.

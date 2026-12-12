@@ -11,3 +11,16 @@ export function exploreParams({ city = 'all', q = '', category = 'all', food = '
   if (place) params.set('place', place)
   return params
 }
+
+// The 3D landmarks are a view of Explore too: the map at /explore?view=3d
+// (with ?o=<landmark> for the one open), and each landmark's walkable grounds
+// at /explore/3d/<landmark>. The old /kham-pha-3d links redirect here.
+export const EXPLORE_3D_VIEW = '3d'
+
+/** The 3D map, optionally with one landmark open. */
+export function explore3dPath(landmarkId = null) {
+  return landmarkId ? `/explore?view=3d&o=${encodeURIComponent(landmarkId)}` : '/explore?view=3d'
+}
+
+/** One landmark's walkable grounds. */
+export const walkPath = (landmarkId) => `/explore/3d/${encodeURIComponent(landmarkId)}`

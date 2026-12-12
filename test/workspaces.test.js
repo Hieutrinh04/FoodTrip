@@ -2,6 +2,19 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { accountWorkspaces, currentWorkspace } from '../src/lib/workspaces.js'
 
+test('bus workspaces preserve operator identity and do not expose pending applications as operational roles', () => {
+  const entries = accountWorkspaces({ userId:'u',status:'ready',buses:[
+    { id:'bus/a',name:'Company A',role:'owner',status:'approved' },
+    { id:'bus-b',name:'Company B',role:'staff',status:'suspended' },
+    { id:'pending',name:'Application',role:'applicant',status:'pending' },
+  ] })
+  assert.equal(entries.find((e) => e.scopeId==='bus/a').to, '/partner/bus?operator=bus%2Fa')
+  assert.equal(entries.find((e) => e.scopeId==='bus-b').suspended, true)
+  assert.ok(!entries.some((e) => e.scopeId==='pending'))
+  assert.equal(currentWorkspace(entries,'/partner/bus','?operator=bus-b').scopeId, 'bus-b')
+  assert.equal(currentWorkspace(entries,'/partner/bus','?view=application').type, 'personal')
+})
+
 const access = {
   userId: 'u', status: 'ready', admin: true,
   properties: [{ id: 'stay-a', name: 'Nhà A', role: 'owner', active: true }, { id: 'stay-b', name: 'Nhà B', role: 'staff', active: false }],

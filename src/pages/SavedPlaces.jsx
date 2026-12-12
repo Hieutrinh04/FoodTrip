@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useToast } from '../components/ui/Toast.jsx'
 import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { BookmarkSimple, Compass, Trash, UserCircle } from '@phosphor-icons/react'
@@ -30,6 +31,7 @@ const C = {
 }
 
 export default function SavedPlaces() {
+  const toast = useToast()
   const { lang } = useLanguage()
   const { user, hasAuth } = useAuth()
   const c = C[lang]
@@ -57,6 +59,7 @@ export default function SavedPlaces() {
     setPlaces((current) => current.filter((place) => place.id !== placeId))
     try {
       await setPlaceSaved({ userId: user?.id, placeId, saved: false })
+      toast.success({ vi: 'Đã bỏ lưu địa điểm.', en: 'Place removed from saved.' })
     } catch {
       setPlaces(previous)
       setStatus('error')

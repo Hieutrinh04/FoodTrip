@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { CaretLeft, CaretRight } from '@phosphor-icons/react'
 import RemoteImage from '../ui/RemoteImage.jsx'
+import PhotoCredit from '../ui/PhotoCredit.jsx'
 import { useLanguage } from '../../i18n/LanguageContext.jsx'
 
 const C = {
@@ -67,6 +68,7 @@ export default function HotelGallery({ photos = [], alt = '', fallback = null, c
         )}
       </div>
 
+      <PhotoCredit src={current} className="mt-1.5" />
       {photos.length > 1 && (
         <div className="flex gap-2 mt-2 overflow-x-auto pb-1">
           {photos.map((photo, i) => (
