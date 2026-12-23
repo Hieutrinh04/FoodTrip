@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { findFoodAnswer } from '../src/lib/assistantAnswers.js'
+import { perIconPlugin } from './helpers/perIconImports.js'
 
 const source = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 
@@ -10,9 +11,10 @@ test('Landing never advertises the unsupported audience, itinerary or review tot
   assert.doesNotMatch(landing, /41[.,]?000|180\s*K|9[.,]?200/i)
   assert.doesNotMatch(landing, /\bto:\s*180\b/)
   assert.doesNotMatch(landing, /testimonials|Thảo Nguyên|reviewQuote|c\.trust/)
-  assert.match(landing, /to: CITIES\.length/)
-  assert.match(landing, /Danh sách minh hoạ/)
-  assert.match(landing, /Illustrative list/)
+  // City figures come from the database and stay hidden until they arrive; the itinerary is labelled a sample.
+  assert.match(landing, /counts\?\.\[city\.id\] > 0 && /)
+  assert.match(landing, /Lịch trình mẫu/)
+  assert.match(landing, /Sample itinerary/)
 })
 
 test('pho discovery does not trust provider query alone and keeps menu evidence under a different venue name', async () => {
@@ -47,7 +49,7 @@ test('rendered public content uses bilingual reference labels, neutral wording a
   const React = await import('react')
   const { renderToStaticMarkup } = await import('react-dom/server')
   const { MemoryRouter } = await import('react-router-dom')
-  const server = await createServer({ envDir: false, server: { middlewareMode: true, hmr: false }, appType: 'custom', logLevel: 'error' })
+  const server = await createServer({ plugins: [perIconPlugin], envDir: false, server: { middlewareMode: true, hmr: false, watch: null }, appType: 'custom', logLevel: 'error' })
   const oldWindow = globalThis.window
   try {
     const [{ LanguageProvider }, { default: HotelCard }, { default: InfoPage }, { default: Footer }, { default: EmptyState }, { default: PlaceAssessment }, { default: Landing }] = await Promise.all([
@@ -84,8 +86,9 @@ test('rendered public content uses bilingual reference labels, neutral wording a
       assert.match(assessment, lang === 'vi' ? /Phân tích dữ liệu quán/ : /Place data analysis/)
       const landing = render(h(Landing), lang)
       assert.doesNotMatch(landing, /FoodTrip AI/)
-      assert.match(landing, /bg-\[#17130f\]\/95/)
-      assert.match(landing, /sm:border-r/)
+      assert.match(landing, lang === 'vi' ? /Lịch trình mẫu Hội An/ : /Sample itinerary for two days in Hoi An/)
+      assert.doesNotMatch(landing, /địa điểm đã lưu|kept place/, 'no venue figure without real counts')
+      assert.match(landing, /<h1[^>]*text-shadow/, 'the title stays readable over the hero video')
     }
     const h1 = render(h(EmptyState, { headingAs: 'h1', title: 'Missing' }), 'en')
     const h2 = render(h(EmptyState, { title: 'Missing' }), 'en')

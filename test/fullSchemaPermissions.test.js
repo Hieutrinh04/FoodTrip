@@ -1661,12 +1661,12 @@ test('all migrations on one schema: tenants, roles and private data', async (t) 
     await t.test('all listed Demo airport pairs have stable inventory through 365 days',async()=>{
       await db.exec('reset role')
       assert.deepEqual((await rows('select iata from private.flight_demo_airports order by iata')).map(a=>a.iata),AIRPORTS.map(a=>a.iata).sort())
-      const [{n}]=await rows("select count(*)::int as n from private.flight_demo_airports a cross join private.flight_demo_airports b where a.iata<>b.iata and jsonb_array_length(public.flight_demo_search(a.iata,b.iata,(now() at time zone 'Asia/Ho_Chi_Minh')::date+360))=4")
+      const [{n}]=await rows("select count(*)::int as n from private.flight_demo_airports a cross join private.flight_demo_airports b where a.iata<>b.iata and jsonb_array_length(public.flight_demo_search(a.iata,b.iata,(now() at time zone 'Asia/Ho_Chi_Minh')::date+360))=7")
       assert.equal(n,AIRPORTS.length*(AIRPORTS.length-1),'all 462 directed airport pairs have flights')
       const date=(await rows("select ((now() at time zone 'Asia/Ho_Chi_Minh')::date+365)::text as d"))[0].d
       const search=async(from='SGN',to='HPH',day=date)=>(await rows('select public.flight_demo_search($1,$2,$3::date) as f',[from,to,day]))[0].f
       await as(null)
-      const flights=await search();assert.equal(flights.length,4)
+      const flights=await search();assert.equal(flights.length,7,'seven departures a day')
       assert.deepEqual(await search(' sgn ','hph'),flights,'IATA case and whitespace are normalized')
       await assert.rejects(search('SGN','XXX'),/invalid-airports/)
       await assert.rejects(search('SGN','SGN'),/invalid-airports/)
@@ -1695,10 +1695,16 @@ test('all migrations on one schema: tenants, roles and private data', async (t) 
       const [{n:stops}]=await rows('select count(*)::int as n from private.bus_demo_stops')
       assert.equal(stops,67)
       assert.deepEqual((await rows('select slug from private.bus_demo_stops order by slug')).map(s=>s.slug),GROUND_STOPS.map(s=>s.slug).sort())
-      const [{n:covered}]=await rows("select count(*)::int as n from private.bus_demo_stops a cross join private.bus_demo_stops b where a.slug<>b.slug and jsonb_array_length(public.bus_search(a.slug,b.slug,current_date+360))>=4")
+      // One origin per statement, with statistics refreshed as the tables grow: a single statement plans
+      // against empty tables and rescans every departure already created for that day.
+      let covered=0
+      for(const [i,{slug}] of (await rows('select slug from private.bus_demo_stops order by slug')).entries()){
+        covered+=(await rows("select count(*)::int as n from private.bus_demo_stops b where b.slug<>$1 and jsonb_array_length(public.bus_search($1,b.slug,current_date+360))=7",[slug]))[0].n
+        if(i<3||i%10===0)await db.exec('analyze public.bus_trips; analyze public.bus_routes; analyze public.bus_vehicles; analyze private.bus_demo_coverage')
+      }
       assert.equal(covered,stops*(stops-1),'all 4422 directed pairs have persisted departures')
       const search=async(from='ho-chi-minh-city',to='hai-phong')=>(await rows('select public.bus_search($1,$2,current_date+360) as trips',[from,to]))[0].trips
-      const trips=await search();assert.equal(trips.length,4)
+      const trips=await search();assert.equal(trips.length,7,'seven departures a day')
       assert.equal((await search())[0].id,trips[0].id,'repeated search returns the same stored departure')
       const out=trips[0]
       const [{seat}]=await rows("select layout->'seats'->0->>'code' as seat from public.bus_trips where id=$1",[out.id])
@@ -1706,7 +1712,7 @@ test('all migrations on one schema: tenants, roles and private data', async (t) 
       const ticket=(await rows("select public.bus_reserve($1,$2,'Demo coverage passenger','0900000000','online',$3,$4) as k",[out.id,[seat],crypto.randomUUID(),out.price]))[0].k
       assert.equal((await search())[0].seats_left,out.seats_left-1,'search reflects held seats')
       await db.exec('reset role')
-      await rows("update public.bus_trips set status='closed' where id=$1",[out.id]);assert.equal((await search()).length,3,'closed trip is not recreated')
+      await rows("update public.bus_trips set status='closed' where id=$1",[out.id]);assert.equal((await search()).length,6,'closed trip is not recreated')
       const [{route_id:route}]=await rows('select route_id from public.bus_trips where id=$1',[out.id])
       await rows('update public.bus_routes set published=false where id=$1',[route]);assert.equal((await search()).length,0,'paused route remains paused')
       await rows("update public.bus_operators set status='suspended' where id=$1",[demo]);assert.equal((await search('hanoi','con-dao-pier')).length,0,'suspended operator stays suspended')

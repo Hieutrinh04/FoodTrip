@@ -8,7 +8,7 @@
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "node --test",
+    "test": "node --test \"test/*.test.js\"",
     "preflight": "node scripts/preflight.mjs",
     "test:release-ui": "node scripts/release-browser-check.mjs",
     "benchmark:3d": "node scripts/benchmark-walk.mjs",
