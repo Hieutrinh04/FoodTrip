@@ -1,3 +1,4 @@
+import {approveItinerary} from '../fixtures/itineraryReview.js'
 import { test, expect } from '@playwright/test'
 import { mockBackend } from '../fixtures/backend.js'
 
@@ -19,7 +20,7 @@ async function setup(page, brokenReturn = false, options = {}) {
     let json = []
     if (name === 'bus_search') {
       if (body.p_from === 'sapa' && fail) return route.fulfill({ status: 503, json: { message: 'network-unavailable' } })
-      json = [body.p_from === 'sapa' ? back : out]
+      json = body.p_from === 'sapa' ? [{...back,...(options.earlyReturn?{departs_at:body.p_date+'T08:00:00+07:00'}:{})}] : Array.from({length:options.outCount??1},(_,i)=>({...out,id:i===0?outId:'80000000-0000-4000-8000-00000000001'+i,...(options.earlyReturn?{arrives_at:'2027-06-22T09:00:00+07:00'}:{})}))
     }
     if (name === 'bus_trip_detail') json = { ...(body.p_trip === backId ? back : out), taken:group ? ['A1','A2'] : [] }
     if (name === 'bus_reserve') json = ticket = { id: ticketId, trip: body.p_trip === backId ? back : out, seats: body.p_seats, passenger_name: body.p_name, phone: body.p_phone, total_price: body.p_expected_total, status: 'confirmed', payment_method: body.p_method, payment_status: 'unpaid', payment_code: 'FT1234567890' }
@@ -54,23 +55,32 @@ test('bus round trip searches both directions and keeps the journey through seat
   const outbound = page.getByRole('region', { name: 'Lượt đi', exact: true })
   const inbound = page.getByRole('region', { name: 'Lượt về', exact: true })
   await expect(outbound.getByTestId('bus-departure')).toHaveCount(1)
-  await expect(inbound.getByTestId('bus-departure')).toHaveCount(1)
+  await expect(inbound).toHaveCount(0)
   await expect(page.getByRole('complementary', { name: 'Thông tin tìm vé' })).toContainText('900.000')
   expect(mock.calls.some(c => c.name === 'bus_search' && c.body.p_from === 'sapa' && c.body.p_to === 'hanoi' && c.body.p_date === '2027-06-22')).toBe(true)
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
   await page.evaluate(() => window.scrollTo(0, 0))
   await page.screenshot({ path: `test-results/bus-round-trip-${page.viewportSize().width}.png`, fullPage: true })
   await outbound.getByRole('button', { name:'Chọn chuyến',exact:true }).click()
+  await expect(inbound.getByTestId('bus-departure')).toHaveCount(1)
+  await expect(page.locator('#bus-leg-back')).toBeFocused()
   await inbound.getByRole('button', { name:'Chọn chuyến',exact:true }).click()
+  await expect(page.locator('#bus-selection-next')).toBeFocused()
+  await page.screenshot({path:`test-results/bus-guided-next-${page.viewportSize().width}.png`,fullPage:true})
   await page.getByRole('link',{name:'Chọn ghế hai lượt',exact:true}).click()
   const outSeats=page.getByRole('region',{name:'Ghế lượt đi',exact:true}), backSeats=page.getByRole('region',{name:'Ghế lượt về',exact:true})
   const hold=page.getByRole('button',{name:'Giữ ghế và thanh toán chung',exact:true})
   for(const code of ['A1','A2']) await outSeats.getByRole('button',{name:`Ghế ${code}`,exact:true}).click()
   await expect(hold).toBeDisabled()
+  await page.getByRole('button',{name:'Tiếp tục: Chọn ghế lượt về',exact:true}).click()
+  await expect(page.locator('#bus-roundtrip-seats-back')).toBeFocused()
   for(const code of ['A1','A2']) await backSeats.getByRole('button',{name:`Ghế ${code}`,exact:true}).click()
+  await page.getByRole('button',{name:'Tiếp tục: Thông tin hành khách',exact:true}).click()
+  await expect(page.locator('#bus-roundtrip-passengers')).toBeFocused()
   await page.getByLabel('Họ tên người đi',{exact:true}).fill('Demo khứ hồi')
   await page.getByLabel('Số điện thoại',{exact:true}).fill('0900000000')
   await hold.click()
+  await approveItinerary(page)
   await expect(page.getByRole('heading',{name:'Một mã QR cho cả hai lượt',exact:true})).toBeVisible()
   await expect(page.getByRole('img',{name:/VietQR/})).toHaveCount(1)
   await expect(page.getByRole('article',{name:'Vé lượt đi'})).toContainText('A1, A2')
@@ -109,6 +119,7 @@ test('return-search errors keep outbound results and switching to one-way remove
   await page.goto('/tickets?type=bus&from=hanoi&to=sapa&date=2027-06-20&back=2027-06-22&people=2')
   const outbound = page.getByRole('region', { name: 'Lượt đi', exact: true }), inbound = page.getByRole('region', { name: 'Lượt về', exact: true })
   await expect(outbound.getByRole('button', { name: 'Chọn chuyến', exact: true })).toBeVisible()
+  await outbound.getByRole('button',{name:'Chọn chuyến',exact:true}).click()
   await expect(inbound.getByRole('heading', { name: 'Chưa tải được danh sách chuyến.', exact: true })).toBeVisible()
   mock.recover()
   await inbound.getByRole('button', { name: 'Thử lại', exact: true }).click()
@@ -162,4 +173,41 @@ test('payment racing cancellation requires reviewing the paid refund and preserv
   const cancels=mock.calls.filter(c=>c.name==='bus_cancel_roundtrip_checked')
   expect(cancels.map(c=>c.body.p_quote_token)).toEqual(['unpaid-quote','paid-quote'])
   mock.assertNoErrors()
+})
+
+
+test('several outbound results lead straight to return and stale search cannot book',async({page})=>{
+ const mock=await setup(page,false,{outCount:4})
+ await page.goto('/tickets?type=bus&from=hanoi&to=sapa&date=2027-06-20&back=2027-06-22&people=2')
+ await expect(page.getByTestId('bus-departure')).toHaveCount(4)
+ await page.getByRole('button',{name:'Chọn chuyến',exact:true}).first().click()
+ await expect(page.locator('#bus-leg-back')).toBeFocused()
+ await expect(page.getByTestId('bus-results')).toHaveCount(0)
+ await page.getByRole('button',{name:'Chọn chuyến',exact:true}).click()
+ await expect(page.getByRole('link',{name:'Chọn ghế hai lượt',exact:true})).toBeVisible()
+ await page.getByLabel('Ngày về',{exact:true}).fill('2027-06-23')
+ await expect(page.getByRole('link',{name:'Chọn ghế hai lượt',exact:true})).toHaveCount(0)
+ await expect(page.getByRole('button',{name:'Cập nhật tìm kiếm để chọn',exact:true})).toBeDisabled()
+ await page.getByRole('button',{name:'Cập nhật tìm kiếm',exact:true}).click()
+ await expect(page.locator('#bus-leg-back')).toBeVisible()
+ await expect(page.getByRole('region',{name:'Lựa chọn khứ hồi'})).toContainText("mô phỏng Round Trip")
+ await page.getByRole('button',{name:'Đổi chuyến đi',exact:true}).click()
+ await expect(page.getByRole('button',{name:'Đã chọn',exact:true})).toBeVisible()
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false)
+ mock.assertNoErrors()
+})
+
+test('overnight arrival explains blocked returns and preserves outbound after changing return date',async({page})=>{
+ const mock=await setup(page,false,{earlyReturn:true})
+ await page.goto('/tickets?type=bus&from=hanoi&to=sapa&date=2027-06-20&back=2027-06-22&people=2')
+ await page.getByRole('button',{name:'Chọn chuyến',exact:true}).click()
+ await expect(page.getByRole('button',{name:'Không thể ghép',exact:true})).toBeDisabled()
+ await page.getByRole('button',{name:'Đổi ngày về',exact:true}).click()
+ await expect(page.getByLabel('Ngày về',{exact:true})).toBeFocused()
+ await page.getByLabel('Ngày về',{exact:true}).fill('2027-06-23')
+ await page.getByRole('button',{name:'Cập nhật tìm kiếm',exact:true}).click()
+ await expect(page.getByRole('region',{name:'Lượt về',exact:true})).toBeVisible()
+ await page.getByRole('button',{name:'Chọn chuyến',exact:true}).click()
+ await expect(page.getByRole('link',{name:'Chọn ghế hai lượt',exact:true})).toBeVisible()
+ mock.assertNoErrors()
 })

@@ -68,47 +68,50 @@ export default function PartnerLanding() {
   ]
 
   return (
-    <div className="mx-auto max-w-[1180px] px-5 py-12 md:px-8 md:py-16">
+    <div className="mx-auto max-w-[1180px] px-4 py-6 md:px-8 md:py-10">
       <motion.div initial="hidden" animate="show" variants={staggerContainer(0.08)} className="max-w-[760px]">
         <motion.span variants={fadeUp} className="eyebrow eyebrow-tick">{t('Hợp tác với FoodTrip', 'Partner with FoodTrip')}</motion.span>
-        <motion.h1 variants={fadeUp} className="mt-3 text-3xl font-bold leading-[1.15] md:text-4xl">
-          {t('Đón du khách yêu ẩm thực — ngay lúc họ lên lịch trình.', 'Welcome food-loving travellers — right when they plan.')}
+        <motion.h1 variants={fadeUp} className="mt-2 text-3xl font-bold md:text-4xl">
+          {t('Chọn loại hình kinh doanh', 'Choose your business type')}
         </motion.h1>
-        <motion.p variants={fadeUp} className="mt-4 text-md text-ink-muted">
-          {t('Chọn loại đối tác để bắt đầu. Bạn dùng chính tài khoản FoodTrip của mình; chưa có thì tạo miễn phí ở bước đăng ký.', 'Pick the kind of partner you are. You use your own FoodTrip account; if you have none, create one for free when you sign up.')}
+        <motion.p variants={fadeUp} className="mt-2 text-base text-ink-muted">
+          {t('Dùng tài khoản FoodTrip hoặc đăng ký miễn phí.', 'Use your FoodTrip account or sign up for free.')}
         </motion.p>
       </motion.div>
 
-      <div className="mt-10 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+      <div className="mt-6 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         {kinds.map(({ icon: Icon, to, title, who, points, cta }) => (
-          <article key={to} className="flex flex-col rounded-2xl border border-line bg-surface p-6 shadow-soft">
+          <article key={to} className="flex min-w-0 flex-col rounded-2xl border border-line bg-surface p-4 sm:p-5">
             <span className="grid h-12 w-12 place-items-center rounded-full bg-chili/10 text-chili"><Icon size={26} weight="duotone" /></span>
-            <h2 className="mt-4 text-2xl font-bold">{title}</h2>
+            <h2 className="mt-3 text-xl font-bold">{title}</h2>
             <p className="mt-1 text-sm text-ink-muted">{who}</p>
-            <ul className="mt-4 flex-1 space-y-2">
-              {points.map((p) => <li key={p} className="flex items-start gap-2 text-md"><CheckCircle size={18} weight="fill" className="mt-0.5 shrink-0 text-herb" />{p}</li>)}
-            </ul>
-            <Link to={to} className="mt-6 inline-flex items-center justify-center gap-2 self-start rounded-full bg-chili px-6 py-3 font-utility text-md font-semibold text-chili-ink shadow-soft transition-shadow hover:shadow-lifted">
+            <details className="mt-3 flex-1">
+              <summary className="py-2.5 text-sm font-semibold text-herb">{t('Tính năng quản lý', 'Management tools')}</summary>
+              <ul className="space-y-2">
+                {points.map((p) => <li key={p} className="flex items-start gap-2 text-md"><CheckCircle size={18} weight="fill" className="mt-0.5 shrink-0 text-herb" />{p}</li>)}
+              </ul>
+            </details>
+            <Link to={to} className="mt-4 inline-flex min-h-11 items-center justify-center gap-2 sm:self-start rounded-full bg-chili px-6 py-3 font-utility text-md font-semibold text-chili-ink shadow-soft transition-shadow hover:shadow-lifted">
               {cta} <ArrowRight size={16} weight="bold" />
             </Link>
           </article>
         ))}
       </div>
 
-      <section className="mt-14">
+      <section className="mt-8 md:mt-10">
         <h2 className="text-2xl font-bold">{t('Bắt đầu trong 4 bước', 'Get started in 4 steps')}</h2>
-        <ol className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <ol className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {steps.map(([title, body], i) => (
-            <li key={title} className="rounded-2xl border border-line bg-surface p-5">
-              <span className="grid h-9 w-9 place-items-center rounded-full bg-chili font-utility text-md font-bold text-chili-ink">{i + 1}</span>
-              <div className="mt-3 font-bold">{title}</div>
+            <li key={title} className="grid grid-cols-[auto_1fr] gap-x-3 rounded-2xl border border-line bg-surface p-4 sm:block">
+              <span className="row-span-2 grid h-9 w-9 place-items-center rounded-full bg-chili font-utility text-md font-bold text-chili-ink">{i + 1}</span>
+              <div className="font-bold sm:mt-3">{title}</div>
               <p className="mt-1 text-sm text-ink-muted">{body}</p>
             </li>
           ))}
         </ol>
       </section>
 
-      <section className="mt-14 grid gap-5 md:grid-cols-3">
+      <section className="mt-8 md:mt-10 grid gap-5 md:grid-cols-3">
         {why.map(([Icon, title, body]) => (
           <div key={title} className="rounded-2xl bg-paper-2 p-5">
             <Icon size={26} className="text-herb" weight="duotone" />
@@ -118,7 +121,7 @@ export default function PartnerLanding() {
         ))}
       </section>
 
-      <p className="mt-12 flex items-center gap-2 text-sm text-ink-muted">
+      <p className="mt-8 flex flex-wrap items-center gap-2 text-sm text-ink-muted">
         <Handshake size={18} className="text-chili" />
         {t('Cần hỗ trợ đăng ký?', 'Need help signing up?')} <Link to="/contact" className="font-semibold text-chili hover:underline">{t('Liên hệ FoodTrip', 'Contact FoodTrip')}</Link>
       </p>

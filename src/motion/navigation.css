@@ -1,0 +1,97 @@
+/* The route accent never covers controls, even during rapid navigation. */
+.ft-route-accent {
+  position: fixed;
+  inset: 0 0 auto;
+  height: 3px;
+  z-index: 96;
+  background: linear-gradient(90deg, var(--herb), var(--chili) 68%, var(--lantern));
+  pointer-events: none;
+  transform-origin: left;
+  opacity: 0;
+}
+
+@keyframes ft-reading { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes ft-panel-in { from { opacity: .45; } to { opacity: 1; } }
+@keyframes ft-menu-in {
+  from { opacity: .35; transform: translateY(-8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes ft-peek {
+  from { opacity: .68; translate: 0 12px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@media screen {
+  :root[data-motion="on"] {
+    /* Native timelines follow scroll without React renders or scroll handlers. */
+    @supports (animation-timeline: scroll(root block)) {
+      :is(.ft-header, .ft-admin-header)::after {
+        content: "";
+        position: absolute;
+        pointer-events: none;
+        inset: auto 0 -1px;
+        height: 2px;
+        transform: scaleX(0);
+        transform-origin: left;
+        background: linear-gradient(90deg, var(--herb) 0%, var(--chili) 85%, var(--lantern));
+        animation: ft-reading linear both;
+        animation-timeline: scroll(root block);
+      }
+    }
+    @supports (animation-timeline: view()) and (animation-range: entry 0% entry 40%) {
+      &:not([data-effects="light"]) :is(#destination-list > li:nth-child(-n+6), .ft-tour-card, .community-post:not([data-detail="true"])):not(:focus-within) {
+        animation: ft-peek linear backwards;
+        animation-timeline: view(block);
+        animation-range: entry 0% entry 38%;
+      }
+    }
+    .ft-mobile-menu { animation: ft-menu-in .2s ease-out; }
+    #portal-content { animation: ft-panel-in .2s ease-out; }
+    .ft-tour-card, .community-post, .explore-result-actions :is(a,button) {
+      transition: box-shadow .22s ease, border-color .2s, background-color .18s;
+    }
+    :is(.ft-header, .ft-admin-header, #portal-content, .community-post-actions, .explore-result-actions) :is(button,a),
+    :is(.community-button, .tour-primary, .tour-secondary), [data-site-motion] :is(button,a).rounded-full:not(.ft-forward) {
+      transition-property: color, border-color, background-color, box-shadow, scale;
+      transition-duration: .16s;
+    }
+    :is(.ft-header, .ft-admin-header, #portal-content, .community-post-actions, .explore-result-actions) :is(button,a):not(:disabled):active,
+    :is(.community-button, .tour-primary, .tour-secondary):not(:disabled):active,
+    [data-site-motion] :is(button,a).rounded-full:not(.ft-forward):not(:disabled):active {
+      scale: .97;
+      transition-duration: .075s;
+    }
+    :is(.community-post-actions, .explore-result-actions, nav:has([aria-controls="portal-content"])) :is(a,button) svg,
+    button[aria-controls="destination-list"] svg, summary svg { transition: transform .2s, rotate .2s; }
+    @media (hover: hover) and (pointer: fine) {
+      :is(.ft-tour-card,.community-post):hover {
+        box-shadow: 0 10px 24px -16px rgb(18 53 47 / .34);
+      }
+      :is(.community-post-actions, .explore-result-actions) :is(a,button):hover svg { transform: translateY(-2px) rotate(-6deg); }
+    }
+  }
+}
+
+@keyframes ft-hero-zoom {
+  from { transform: scale(1.12); }
+  to { transform: none; }
+}
+@media screen and (min-width: 768px) and (hover: hover) and (pointer: fine) {
+  @supports (animation-timeline: scroll(root block)) and (animation-range: 0px 820px) {
+    :root[data-motion="on"][data-effects="full"] .ft-hero-media {
+      animation: ft-hero-zoom linear both;
+      animation-timeline: scroll(root block);
+      animation-range: 0px var(--hero-range);
+    }
+  }
+}
+
+/* Keep long steps stationary on light devices. The progress rail still moves. */
+@keyframes ft-step-in {
+  from { opacity: .55; transform: translateX(16px); }
+  to { opacity: 1; transform: none; }
+}
+@media screen {
+  :root[data-motion="on"][data-effects="full"] #planner-step-content {
+    animation: ft-step-in .28s cubic-bezier(.16, 1, .3, 1);
+  }
+}

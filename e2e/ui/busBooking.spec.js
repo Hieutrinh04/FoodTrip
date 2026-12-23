@@ -75,6 +75,9 @@ test('API lỗi: thử lại trong FoodTrip và giữ nguyên lượt tìm', asy
   await expect(page).toHaveURL(/people=2$/)
   mock.recover()
   await page.getByRole('button', { name: 'Thử lại', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Cập nhật tìm kiếm để chọn' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Dùng lại tìm kiếm cũ' }).click()
+  await expect(page.getByLabel('Số khách')).toHaveValue('2')
   await expect(page.getByRole('link', { name: 'Chọn ghế', exact: true })).toHaveAttribute('href', `/bus/trip/${tripId}?people=2`)
   mock.assertNoErrors()
 })
@@ -82,7 +85,7 @@ test('API lỗi: thử lại trong FoodTrip và giữ nguyên lượt tìm', asy
 test('không có chuyến: giữ nhóm 10 khách trong FoodTrip, không chuyển trang ngoài', async ({ page }) => {
   await setup(page, { empty: true })
   await page.goto(search.replace('people=2', 'people=10'))
-  await expect(page.getByRole('heading', { name: 'Chưa có nhà xe đối tác chạy tuyến này ngày này', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Chưa có chuyến phù hợp', exact: true })).toBeVisible()
   await expect(page.getByLabel('Số khách', { exact: true })).toHaveValue('10')
   await expect(page.locator('a[href*="12go"]')).toHaveCount(0)
 })
@@ -170,4 +173,13 @@ for (const method of ['online', 'direct']) test(`vé giả lập lưu lại sau 
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
   await page.screenshot({ path: info.outputPath('simulated-ticket.png'), fullPage: true })
   mock.assertNoErrors()
+})
+
+test('virtual bus seats can be saved for combined checkout',async({page})=>{
+ await setup(page,{simulated:true})
+ await page.goto(search)
+ await page.getByRole('link',{name:'Chọn ghế',exact:true}).click()
+ await expect(page.getByRole('button',{name:'Ghế A3, đã có người',exact:true})).toBeDisabled()
+ for(const seat of ['A1','A2'])await page.getByRole('button',{name:'Ghế '+seat,exact:true}).click()
+ await expect(page.getByRole('button',{name:'Lưu vé & xem lịch trình'})).toBeEnabled()
 })

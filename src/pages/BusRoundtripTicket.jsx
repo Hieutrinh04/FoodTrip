@@ -1,3 +1,4 @@
+import {serviceDisplayName} from '../lib/serviceDisplayName.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext.jsx'
@@ -32,7 +33,7 @@ function Order({ id }) {
     catch(e) { setFailure(busError(e,lang)); refresh() }
     finally { locked.current=false; setBusy(false) }
   }
-  return <div className="mx-auto max-w-[960px] px-5 py-10 md:px-8">
+  return <div className="service-page max-w-[920px]">
     <Link to="/bookings#bus" className="font-semibold text-chili">← {c.back}</Link>
     <h1 className="mt-5 text-3xl font-bold">{t('Vé xe khứ hồi','Round-trip bus tickets')}</h1>
     {error && <p role="alert" className="mt-4">{c.loadError} <button onClick={refresh} className="text-chili underline">{c.retry}</button></p>}
@@ -46,10 +47,10 @@ function Order({ id }) {
         <div className="mt-4 grid gap-4 md:grid-cols-2">{g.tickets.map((k,i) => <article key={k.id} className="min-w-0 rounded-xl border border-line p-4" aria-label={i===0?t('Vé lượt đi','Outbound ticket'):t('Vé lượt về','Return ticket')}>
           <h2 className="font-bold">{i===0?t('Lượt đi','Outbound'):t('Lượt về','Return')} · {k.trip.route.from_name} → {k.trip.route.to_name}</h2>
           <p className="mt-2">{busDate(k.trip.departs_at,lang)} · {busTime(k.trip.departs_at,lang)} → {busTime(k.trip.arrives_at,lang)}</p>
-          <p className="text-sm text-ink-muted">{k.trip.operator.name} · {k.trip.vehicle.name}</p>
+          <p className="text-sm text-ink-muted">{serviceDisplayName(k.trip.operator.name,lang)} · {serviceDisplayName(k.trip.vehicle.name,lang)}</p>
           <p className="mt-2 font-semibold">{c.seats}: {k.seats.join(', ')} · {busMoney(k.total_price)}</p>
           <p className="text-sm">{k.passenger_name} · {k.phone}</p>
-          <p className="mt-2 text-sm">{c.pickup}: {k.trip.route.pickup}<br />{c.dropoff}: {k.trip.route.dropoff}</p>
+          <p className="mt-2 text-sm">{c.pickup}: {serviceDisplayName(k.trip.route.pickup,lang)}<br />{c.dropoff}: {serviceDisplayName(k.trip.route.dropoff,lang)}</p>
           <p className="mt-2 text-sm font-semibold">{TICKET_STATUS[k.status]?.[lang]}{k.payment_status==='paid' ? ` · ${t('Đã thanh toán','Paid')}` : k.payment_status==='refunded' ? ` · ${c.refunded(busMoney(k.refund_amount))}` : k.payment_status==='refund_pending' ? ` · ${c.refundPending(busMoney(k.refund_amount))}` : ''}</p>
         </article>)}</div>
         <p className="mt-4 flex flex-wrap justify-between gap-2 border-t border-line pt-4 text-xl font-bold"><span>{t('Tổng hai lượt','Both legs total')}</span><span className="text-chili">{busMoney(g.total_price)}</span></p>

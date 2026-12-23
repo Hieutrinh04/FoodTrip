@@ -63,14 +63,14 @@ function buildPinElement({ label, background, color, caption, emphasise }) {
   pin.style.cssText = `width:${size}px;height:${size}px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:${background};display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.35)${emphasise ? ';border:2.5px solid #fff' : ''}`
   const inner = document.createElement('span')
   inner.textContent = label
-  inner.style.cssText = `transform:rotate(45deg);color:${color};font-size:${emphasise ? 13 : 12}px;font-weight:700;font-family:system-ui,sans-serif`
+  inner.style.cssText = `transform:rotate(45deg);color:${color};font-size:${emphasise ? 13 : 12}px;font-weight:700;font-family:var(--font-display)`
   pin.appendChild(inner)
   wrap.appendChild(pin)
 
   if (caption) {
     const tag = document.createElement('span')
     tag.textContent = caption
-    tag.style.cssText = `margin-top:3px;background:${background};color:${color};font-size:10px;font-weight:700;font-family:system-ui,sans-serif;padding:2px 7px;border-radius:99px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.25)`
+    tag.style.cssText = `margin-top:3px;background:${background};color:${color};font-size:10px;font-weight:700;font-family:var(--font-display);padding:2px 7px;border-radius:99px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.25)`
     wrap.appendChild(tag)
   }
   return wrap

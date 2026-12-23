@@ -116,8 +116,16 @@ export function tourDurationLabel(row, lang = 'vi') {
   return lang === 'vi' ? `${days + 1} ngày ${days} đêm` : `${days + 1}D${days}N`
 }
 
+export function withTourQuotes(tours, items, people) {
+  return tours.map(tour => {
+    const item = items.find(row => row.identity === 'tour:' + tour.id)
+    if (!item || !people) return tour
+    return { ...tour, partyTotal: item.total, averagePrice: item.total / people }
+  })
+}
+
 /** Per-person trip budget left once the chosen tours are paid for. */
 export function budgetAfterTours(budgetPerPerson, tours) {
-  const spent = (tours ?? []).reduce((sum, tour) => sum + Number(tour.price || 0), 0)
+  const spent = (tours ?? []).reduce((sum, tour) => sum + Number(tour.averagePrice ?? tour.price ?? 0), 0)
   return Math.max(0, (budgetPerPerson || 0) - spent)
 }

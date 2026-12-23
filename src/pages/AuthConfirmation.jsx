@@ -52,12 +52,12 @@ export default function AuthConfirmation() {
       try { setDestination(consumeAuthReturn(window.localStorage)) } catch { /* Continue to account if storage is unavailable. */ }
     }
   }, [loading, confirmed, linkError, toast])
-  return <section className="mx-auto max-w-lg px-5 py-16"><div className="rise rounded-2xl border border-line bg-surface p-6 shadow-soft">
+  return <section className="account-step"><div className="rise shadow-soft">
     {confirmed && !linkError ? <CheckCircle size={36} className="text-herb" /> : <EnvelopeSimple size={36} className="text-chili" />}
-    <h1 className="my-4 text-3xl font-bold">{loading ? c.title : confirmed && !linkError ? c.done : c.invalid}</h1>
+    <h1 className="mb-4 mt-2 text-2xl font-bold">{loading ? c.title : confirmed && !linkError ? c.done : c.invalid}</h1>
     {loading ? <p role="status" className="text-ink-muted">{c.checking}</p>
-      : confirmed && !linkError ? <><p role="status" className="text-ink-muted">{c.ready}</p><Link to={destination} className="mt-6 inline-flex rounded-full bg-chili px-5 py-3 font-semibold text-chili-ink">{c.next}</Link></>
-        : <><p role="alert" className="text-ink-muted">{!hasAuth ? c.unavailable : authError && !linkError ? c.network : c.hint}</p>{hasAuth && <button type="button" onClick={() => authError && !linkError ? window.location.reload() : setAuthOpen(true)} className="mt-6 rounded-full bg-chili px-5 py-3 font-semibold text-chili-ink">{authError && !linkError ? c.reload : c.retry}</button>}</>}
-    <Link to="/" className="mt-5 block text-sm text-chili underline">{c.home}</Link>
+      : confirmed && !linkError ? <><p role="status" className="text-ink-muted">{c.ready}</p><Link to={destination} className="mt-6 inline-flex w-full rounded-full bg-chili px-5 py-3 font-semibold text-chili-ink">{c.next}</Link></>
+        : <><p role="alert" className="text-ink-muted">{!hasAuth ? c.unavailable : authError && !linkError ? c.network : c.hint}</p>{hasAuth && <button type="button" onClick={() => authError && !linkError ? window.location.reload() : setAuthOpen(true)} className="mt-5 w-full rounded-full bg-chili px-5 py-3 font-semibold text-chili-ink">{authError && !linkError ? c.reload : c.retry}</button>}</>}
+    <Link to="/" className="mt-3 w-full text-sm font-semibold text-herb hover:underline">{c.home}</Link>
   </div>{authOpen && <AuthModal onClose={() => setAuthOpen(false)} reason={c.resendHint} initialVerification />}</section>
 }

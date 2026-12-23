@@ -78,22 +78,34 @@ export default function PointerEffects() {
     }
 
     // The ring trails the cursor a little.
+    let trail = 0
     const follow = () => {
+      trail = 0
+      const settled = Math.abs(target.x - ringAt.x) + Math.abs(target.y - ringAt.y) < .5
       ringAt.x += (target.x - ringAt.x) * 0.2
       ringAt.y += (target.y - ringAt.y) * 0.2
+      if (settled) { ringAt.x = target.x; ringAt.y = target.y }
       if (ring.current) ring.current.style.transform = `translate3d(${ringAt.x}px, ${ringAt.y}px, 0)`
-      trail = requestAnimationFrame(follow)
+      if (!settled) trail = requestAnimationFrame(follow)
     }
-    let trail = requestAnimationFrame(follow)
 
     const move = (e) => {
       if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') return
       target.x = e.clientX; target.y = e.clientY
       if (!visible) { visible = true; ringAt.x = target.x; ringAt.y = target.y; ring.current?.classList.add('is-on') }
       pending = e
+      if (!trail) trail = requestAnimationFrame(follow)
       if (!frame) frame = requestAnimationFrame(apply)
     }
-    const leave = () => { visible = false; release(); ring.current?.classList.remove('is-on') }
+    const leave = () => {
+      cancelAnimationFrame(frame)
+      cancelAnimationFrame(trail)
+      frame = trail = 0
+      pending = null
+      visible = false
+      release()
+      ring.current?.classList.remove('is-on', 'is-down')
+    }
     const down = () => ring.current?.classList.add('is-down')
     const up = () => ring.current?.classList.remove('is-down')
 

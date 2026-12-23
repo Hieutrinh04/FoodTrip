@@ -1,0 +1,76 @@
+/* The resting state is the completed illustration, including in print. */
+.ft-journey { pointer-events: none; filter: drop-shadow(0 2px 3px rgb(0 0 0 / .24)); }
+.ft-journey-plane { opacity: 0; }
+.ft-journey-pin, .ft-journey-ring { transform-origin: 0 0; }
+.ft-underline path { stroke-dasharray: 1 1; }
+
+@keyframes ft-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes ft-fly {
+  0% { offset-distance: 0%; opacity: 0; }
+  6%, 91% { opacity: 1; }
+  100% { offset-distance: 100%; opacity: 0; }
+}
+@keyframes ft-arrive {
+  0% { transform: translateY(-16px) scale(.7); opacity: 0; }
+  62% { transform: translateY(1px) scale(1.04,.94); opacity: 1; }
+  84% { transform: translateY(-3px); }
+  100% { transform: none; }
+}
+@keyframes ft-ring {
+  from { opacity: 0; transform: scale(.4); }
+  50% { opacity: 1; transform: scale(1.35); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes ft-pop {
+  from { scale: .84; }
+  58% { scale: 1.09; }
+  to { scale: 1; }
+}
+@keyframes ft-unfold {
+  from { opacity: 0; translate: 0 9px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@keyframes ft-fill-step { from { scale: .15 1; } to { scale: 1; } }
+@keyframes ft-turn { from { rotate: -36deg; } to { rotate: 0deg; } }
+
+@media screen {
+  :root[data-motion="on"] {
+    .ft-journey { --flight: 2.35s cubic-bezier(.32,.1,.4,1) .3s both; }
+    .ft-journey-ink { animation: ft-draw var(--flight); }
+    @supports (offset-path: path('M0 0L1 1')) {
+      .ft-journey-plane { animation: ft-fly var(--flight); }
+    }
+    .ft-journey-pin { animation: ft-arrive .52s 2.5s backwards; }
+    .ft-journey-ring { animation: ft-ring .54s 2.67s backwards; }
+    .ft-underline path { animation: ft-draw .62s ease-out .45s backwards; }
+    .ft-shortcuts > a, .ft-city, .ft-forward, button.ft-stat {
+      transition: translate .22s ease, scale .18s ease, box-shadow .22s, color .2s, border-color .2s, background-color .2s;
+    }
+    .ft-shortcuts > a > span, .ft-forward svg, .ft-city-arrow, .ft-nav-link svg {
+      transition: transform .32s cubic-bezier(.2,.85,.2,1.4);
+    }
+    .ft-city-photo { transition: transform .65s cubic-bezier(.2,.75,.25,1); }
+    .ft-shortcuts > a:active, .ft-city:active, .ft-forward:not(:disabled):active, button.ft-stat:active { scale: .97; }
+    .ft-picked, .ft-seat[aria-pressed="true"], .ft-bookmark[aria-pressed="true"] svg,
+    .ft-progress [aria-current="step"] > span:first-child, .ft-progress li svg {
+      animation: ft-pop .32s ease-out;
+    }
+    .ft-progress li { transition: background-color .22s, color .22s; }
+    .ft-nav-link[aria-current="page"] svg { animation: ft-turn .36s ease-out; }
+    .portal-workspace details[open] > :not(summary) { animation: ft-unfold .24s ease-out; }
+    #destination-list > li:nth-child(n + 7) { animation: ft-unfold .3s ease-out; }
+    @media (max-width: 1023px) {
+      .ft-progress [aria-current="step"] { transform-origin: left; animation: ft-fill-step .32s ease-out; }
+    }
+    @media (hover: hover) and (pointer: fine) {
+      :is(.ft-shortcuts > a,.ft-city,.ft-forward:not(:disabled),button.ft-stat):hover {
+        translate: 0 -3px;
+        box-shadow: 0 9px 20px -10px rgb(18 53 47 / .35);
+      }
+      .ft-city:hover .ft-city-photo { transform: scale(1.07); }
+      .ft-forward:hover svg, .ft-city:hover .ft-city-arrow { transform: translateX(4px); }
+      .ft-shortcuts > a:hover > span, .ft-nav-link:hover svg { transform: rotate(-9deg) scale(1.12); }
+      .ft-shortcuts > a:nth-child(4):hover > span { transform: translate(2px,-3px) rotate(10deg); }
+    }
+  }
+}

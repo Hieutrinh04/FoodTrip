@@ -244,7 +244,7 @@ const MARKET_STALLS = [[-15.8, -11.8], [-9.6, -5.6], [5.6, 9.6], [11.8, 15.8]].f
 
 export const SCENES = {
   'chua-mot-cot': {
-    radius: 20, ground: 'stone', spawn: [0, 13],
+    radius: 20, ground: 'stone', spawn: [0, 13], guideAt: [3, 13.5],
     floors: [
       { rect: [-2.5, -2.5, 2.5, 2.5], y: 3.4, hollow: true }, // the shrine's platform on its pillar
       { rect: [-0.9, 2.5, 0.9, 9], y: [3.4, 0], along: 'z', steps: 17 }, // the brick stairs up from the pond's edge
@@ -328,8 +328,8 @@ export const SCENES = {
     ],
     rooms: [{ rect: [-7, -1.8, 7, 1.8], y: [1, 4], roof: 'bridge' }, { rect: [-2.2, 1.8, 2.2, 4.8], y: [1, 4.5], roof: 'bridge' }],
     spots: [{ id: 'incense', kind: 'incense', at: [0, 3.15], y: 1.4 }, { id: 'lantern', kind: 'lantern', at: [-5.4, -6], dir: [1, 0] }, { id: 'photo', kind: 'photo', at: [9, 7] }],
-    decor: [['monkey', -10.6, -2.7], ['monkey', -10.6, 2.7], ['dog', 10.6, -2.7], ['dog', 10.6, 2.7], ['lanternstand', -11.8, -10, QUARTER], ['lanternstand', 11.8, -10, -QUARTER],
-      ['stall', -11.6, 14, QUARTER], ['pot', -12.2, 5], ['pot', 12.2, 4], ['bench', 12, 14, QUARTER]],
+    decor: [['monkey', -10.6, -2.7, Math.PI], ['monkey', -10.6, 2.7], ['dog', 10.6, -2.7, Math.PI], ['dog', 10.6, 2.7], ['lanternstand', -11.8, -10, QUARTER], ['lanternstand', 11.8, -10, -QUARTER],
+      ['stall', -11.6, 14, QUARTER], ['pot', -12.2, 5], ['pot', 12.2, 4], ['bench', 12, 14, -QUARTER]],
   },
   'thap-ba-ponagar': {
     radius: 30, ground: 'grass', spawn: [0, 25],

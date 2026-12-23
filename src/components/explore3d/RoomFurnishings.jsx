@@ -5,13 +5,13 @@ import { Block, Painted, PAL } from './kit.jsx'
 import { Beam } from './ArchitecturalDetails.jsx'
 
 /** Open vessel profiles: actual rims and interiors remain visible from above. */
-export function Vessel({ at = [0, 0, 0], scale = 1, basket = false, color = '#eee5d0', textureKind }) {
+export function Vessel({ at = [0, 0, 0], scale = 1, basket = false, segments = 20, color = '#eee5d0', textureKind }) {
   const geometry = useMemo(() => {
     const profile = basket
       ? [[0, 0], [0.16, 0], [0.23, 0.08], [0.27, 0.29], [0.265, 0.34], [0.24, 0.34], [0.235, 0.29], [0.19, 0.04], [0, 0.04]]
       : [[0, 0], [0.09, 0], [0.14, 0.08], [0.15, 0.2], [0.08, 0.31], [0.065, 0.4], [0.08, 0.42], [0.065, 0.42], [0.05, 0.39], [0.055, 0.32], [0.12, 0.19], [0.11, 0.06], [0, 0.035]]
-    return new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), 20)
-  }, [basket])
+    return new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(x, y)), segments)
+  }, [basket, segments])
   return <mesh geometry={geometry} position={at} scale={scale} castShadow receiveShadow><Painted kind={textureKind ?? (basket ? 'woven' : 'ceramic')} color={color} /></mesh>
 }
 

@@ -19,7 +19,8 @@ export default function TourCardMini({ tour, lang, className = 'w-[240px] shrink
     ? <div className="relative h-full"><img src={place.src} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" /><span className="absolute bottom-1.5 left-1.5 rounded-full bg-black/55 px-2 py-0.5 text-2xs text-white">{t(`Ảnh ${place.name.vi}`, `Photo of ${place.name.en}`)}</span></div>
     : <div className="flex h-full items-center justify-center"><Compass size={28} className="text-ink-faint" /></div>
   return (
-    <Link to={`/tour/${tour.tour_id}`} className={`group flex h-full flex-col overflow-hidden rounded-xl border border-line bg-surface transition-colors hover:border-chili ${className}`}>
+    <article className={`ft-tour-card group flex h-full flex-col overflow-hidden rounded-xl border border-line bg-surface transition-colors hover:border-chili ${className}`}>
+      <Link to={`/tour/${tour.tour_id}`} className="flex flex-1 flex-col">
       <div className={`${large ? 'aspect-[16/9]' : 'h-28'} w-full shrink-0 overflow-hidden bg-paper-2`}>
         <RemoteImage src={tour.cover_url} alt={tour.title} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" fallback={fallback} />
       </div>
@@ -32,6 +33,8 @@ export default function TourCardMini({ tour, lang, className = 'w-[240px] shrink
         </div>
         <div className={`mt-0.5 text-ink-faint ${large ? 'text-xs' : 'text-2xs'}`}>{tour.departures>0 ? t(`${tour.departures} lịch khởi hành`, `${tour.departures} departures`) : t('Đang chờ lịch khởi hành mới','New departure dates pending')}</div>
       </div>
-    </Link>
+      </Link>
+      {tour.departures > 0 && tour.next?.id && tour.bookable !== false && <Link to={`/tour/${tour.tour_id}?departure=${encodeURIComponent(tour.next.id)}#tour-reserve`} className="mx-3 mb-3 rounded-full bg-chili px-4 py-2.5 text-center font-utility text-xs font-semibold text-chili-ink">{t('Đặt tour','Book tour')}</Link>}
+    </article>
   )
 }

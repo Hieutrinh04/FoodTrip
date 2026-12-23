@@ -1,3 +1,4 @@
+import {approveItinerary, withCompletedItinerary} from '../fixtures/itineraryReview.js'
 import { test, expect } from '@playwright/test'
 import { mockBackend } from '../fixtures/backend.js'
 
@@ -23,7 +24,7 @@ async function setup(page, { historyFails = false, owner = false, paidDirect = f
       const snapshot=structuredClone(current)
       const requested=r.request().postDataJSON().p_ticket
       snapshot.id=requested
-      if(requested!==ticketId) snapshot.passenger_name='Demo vé thứ hai'
+      if(requested!==ticketId) snapshot.passenger_name='mô phỏng vé thứ hai'
       if(heldRead && requested===ticketId) await new Promise(resolve=>{releaseRead=resolve})
       return r.fulfill({json:snapshot})
     }
@@ -271,12 +272,12 @@ test('switching ticket routes ignores a delayed response from the previous ticke
   try {
     const next='40000000-0000-4000-8000-000000000009'
     await page.evaluate(id=>{history.pushState({},'', '/bus/ticket/'+id);window.dispatchEvent(new PopStateEvent('popstate'))},next)
-    await expect(page.getByTestId('bus-ticket')).toContainText('Demo vé thứ hai')
+    await expect(page.getByTestId('bus-ticket')).toContainText("mô phỏng vé thứ hai")
     const response=page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/rpc/bus_ticket')&&r.request().postDataJSON().p_ticket===ticketId)
     mock.release()
     await (await response).finished()
     await page.evaluate(()=>new Promise(resolve=>setTimeout(resolve,150)))
-    await expect(page.getByTestId('bus-ticket')).toContainText('Demo vé thứ hai')
+    await expect(page.getByTestId('bus-ticket')).toContainText("mô phỏng vé thứ hai")
   } finally {mock.release()}
   mock.assertNoErrors()
 })
@@ -301,7 +302,9 @@ test('a stalled QR request times out and retry loads transfer details',async({pa
     await route.fulfill({json:{status:'ok',qrUrl:'/favicon.svg',amount:200000,content:'FT1234567890',bank:'TEST BANK',accountNumber:'0123456789',accountName:'TEST HOLDER'}})
   })
   await page.clock.install()
+  await withCompletedItinerary(page)
   await page.goto('/bus/ticket/'+ticketId)
+  await approveItinerary(page)
   try {
     await expect.poll(()=>!!release).toBe(true)
     await page.clock.fastForward(16000)
@@ -318,7 +321,9 @@ test('the payment QR disappears immediately when the hold deadline passes',async
   const mock=await setup(page,{awaitingOnline:true})
   await page.route('**/functions/v1/sepay-create-payment',route=>route.fulfill({json:{status:'ok',qrUrl:'/favicon.svg',amount:200000,content:'FT1234567890',bank:'TEST BANK',accountNumber:'0123456789'}}))
   await page.clock.install()
+  await withCompletedItinerary(page)
   await page.goto('/bus/ticket/'+ticketId)
+  await approveItinerary(page)
   await expect(page.getByRole('img',{name:/VietQR/})).toBeVisible()
   await page.clock.fastForward(901000)
   await expect(page.getByRole('img',{name:/VietQR/})).toHaveCount(0)

@@ -14,12 +14,13 @@ export function roofEdgingGeometry(options) {
   const { width, depth, height, gable } = options
   const radius = Math.min(width, depth) * 0.009
   const curves = []
+  const segments = options.edgeSegments ?? 24
   const add = (point) => {
     const points = Array.from({ length: 25 }, (_, i) => {
       const [x, z] = point(i / 24)
       return new THREE.Vector3(x, roofHeight(x, z, options) + radius * 0.1, z)
     })
-    curves.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 24, radius, 6, false))
+    curves.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), segments, radius, 6, false))
   }
   for (const side of [-1, 1]) {
     add((t) => [(t - 0.5) * width, side * depth / 2])

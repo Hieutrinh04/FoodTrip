@@ -1,0 +1,45 @@
+export function CurvedRoof({ width, depth, height, lift = height * 0.35, gable = false, at = [0, 0, 0], tex = 'tiles', color = '#ffffff', ridge = true, ridgeColor = PAL.tileDark, sceneryBudget = false }) {
+  const root = useRef(null)
+  const shape = useMemo(() => {
+    const geometry = roofGeometry({ width, depth, height, lift, gable, ...(sceneryBudget ? { segmentsX: 16, segmentsZ: 12 } : {}) })
+    if (!sceneryBudget) return { shell: geometry }
+    // One material per surface lets StaticBatch merge neighbouring shop roofs.
+    const surfaces = roofMaterialSurfaces(geometry)
+    geometry.dispose()
+    return { surfaces }
+  }, [width, depth, height, lift, gable, sceneryBudget])
+  const edging = useMemo(() => roofEdgingGeometry({ width, depth, height, lift, gable, ...(sceneryBudget ? { edgeSegments: 12 } : {}) }), [width, depth, height, lift, gable, sceneryBudget])
+  useLayoutEffect(() => {
+    const geometries = new Set(), materials = new Set()
+    root.current.traverse(object => {
+      if (object.geometry && ![WALK_BLOCK, WALK_COLUMN, WALK_COLUMN_BASE, WALK_ROOF_CURL, WALK_ROOF_FINIAL].includes(object.geometry)) geometries.add(object.geometry)
+      for (const material of (Array.isArray(object.material) ? object.material : [object.material])) if (material) materials.add(material)
+    })
+    // Also release replaced roof buffers when quality changes inside one world.
+    // Retired materials keep shader ownership until the incoming frame is drawn.
+    return () => {
+      for (const geometry of geometries) geometry.dispose()
+      for (const material of materials) if (!material.userData.retiredForScene) material.dispose()
+    }
+  }, [shape, edging])
+  return (
+    <group ref={root} position={at}>
+      {shape.surfaces ? <>
+        <mesh geometry={shape.surfaces[0]} castShadow receiveShadow><Painted kind={tex} rx={Math.max(0.5, width / 4)} ry={Math.max(0.5, depth / 4)} color={color} /></mesh>
+        <mesh geometry={shape.surfaces[1]} castShadow receiveShadow><meshStandardMaterial color={ridgeColor} roughness={0.86} /></mesh>
+      </> : <mesh geometry={shape.shell} castShadow receiveShadow>
+        <Painted attach="material-0" kind={tex} rx={Math.max(0.5, width / 4)} ry={Math.max(0.5, depth / 4)} color={color} />
+        <meshStandardMaterial attach="material-1" color={ridgeColor} roughness={0.86} />
+      </mesh>}
+      <mesh geometry={edging} castShadow receiveShadow><meshStandardMaterial color={tex === 'wood' ? '#514335' : ridgeColor} roughness={0.78} /></mesh>
+      {ridge && gable && <Block size={[width * 0.86, height * 0.1, height * 0.1]} at={[0, height * 0.98, 0]} color={ridgeColor} />}
+      {ridge && gable && [-1, 1].map((s) => (
+        <mesh key={s} geometry={WALK_ROOF_CURL} scale={height} position={[s * width * 0.43, height * 1.12, 0]} rotation={[0, 0, s * -0.6]} castShadow>
+          <meshStandardMaterial color={ridgeColor} />
+        </mesh>
+      ))}
+      {ridge && !gable && <mesh geometry={WALK_ROOF_FINIAL} scale={height} position={[0, height * 1.06, 0]} castShadow><meshStandardMaterial color={PAL.gold} metalness={0.4} roughness={0.35} /></mesh>}
+    </group>
+  )
+}
+

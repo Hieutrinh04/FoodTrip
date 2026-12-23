@@ -1,4 +1,5 @@
-import { useContext, useRef } from 'react'
+import { LANTERN_RELEASE } from '../../lib/walkAnimation.js'
+import { useContext, useRef, useLayoutEffect } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
 import { advanceGait, characterPose, gestureKind } from '../../lib/walkAnimation.js'
@@ -23,22 +24,43 @@ function Part({ at, size, color, geometry = LIMB }) {
 
 /** One articulated rig for visitors, peers and locals; root feet stay on y=0. */
 export default function CharacterRig({ color = '#3d6bd1', look = 'visitor', hat = 'nonla', objectRef, movementRef, action, motion = true, animated = true, detailed = true, seated = false }) {
+  const silhouette = useRef(null)
   const root = useRef(null), body = useRef(null), head = useRef(null)
   const leftArm = useRef(null), rightArm = useRef(null), leftElbow = useRef(null), rightElbow = useRef(null)
   const leftLeg = useRef(null), rightLeg = useRef(null), leftKnee = useRef(null), rightKnee = useRef(null)
   const leftFoot = useRef(null), rightFoot = useRef(null)
   const leftWrist = useRef(null), rightWrist = useRef(null), eyes = useRef(null)
+  const oars=useRef({})
   const props = useRef({})
   const blended = useRef(null)
   const gesture = useRef({})
   const gait = useRef({ phase: 0, speed: 0, weight: 0 })
+  // A hidden rig may still contain dozens of bones. Three updates their
+  // transforms even when a different level of detail is being rendered.
+  useLayoutEffect(() => {
+    if (!animated) return
+    const group = body.current
+    const update = group.updateMatrixWorld
+    group.updateMatrixWorld = function(force) {
+      if (this.visible && this.parent?.parent?.visible !== false) update.call(this,force)
+    }
+    return () => { group.updateMatrixWorld = update }
+  }, [animated])
   const grounding = useRef(null)
   const phaseOffset = [...`${look}${color}`].reduce((sum, char) => sum + char.charCodeAt(0), 0) * 0.1
   const cloth = look === 'monk' ? '#b47b45' : look === 'hmong' ? '#34445f' : look === 'guard' ? '#a9503d' : color
   const skin = '#dfb592', trousers = look === 'monk' ? '#8e6446' : '#3c4545'
-  useFrame(({ clock }, dt) => {
+  useFrame(({ clock, camera }, dt) => {
     if (!animated || !root.current || root.current.parent?.visible === false) return
     const m = movementRef?.current ?? { distance: 0, speed: 0 }
+    // The avatar occupies just a few pixels in the wide orbit. Keep the
+    // original rig mounted for instant zoom-in, including active interactions.
+    if (silhouette.current) {
+      const distant = Boolean(camera.userData.distantOrbit && !action && !m.life)
+      silhouette.current.visible = distant
+      body.current.visible = !distant
+      if (distant) return
+    }
     advanceGait(gait.current, m.airborne ? 0 : m.distance, m.airborne ? 0 : m.speed, Math.min(dt, 0.1), motion, m.strideLength,m.turn)
     const age = action ? (performance.now() - action.born) / 1000 : Infinity
     const kind = gestureKind(gesture.current, action, age, m.speed)
@@ -60,7 +82,23 @@ export default function CharacterRig({ color = '#3d6bd1', look = 'visitor', hat 
     leftKnee.current.rotation.x = pose.leftKnee; rightKnee.current.rotation.x = pose.rightKnee
     leftFoot.current.rotation.set(pose.leftFoot,0,0); rightFoot.current.rotation.set(pose.rightFoot,0,0)
     leftLeg.current.rotation.z = rightLeg.current.rotation.z = 0
-    if (m.world) {
+    const life=m.life
+    if (life?.kind==='boat' || oars.current[1]?.visible) for (const oar of Object.values(oars.current)) if (oar) {
+      oar.visible=life?.kind==='boat' && life.weight>.9
+      if (oar.visible) oar.rotation.x=(life.leaving?-1:1)*.56*Math.sin(life.phase*2*Math.PI)
+    }
+    if (life?.kind==='sit' || life?.kind==='boat') {
+      const t=life.weight, row=life.kind==='boat', stroke=Math.sin(life.phase*2*Math.PI)
+      body.current.rotation.set(t*(row?.12+.16*stroke:.045),0,0)
+      body.current.position.y=0
+      for (const [leg,knee,foot,arm,elbow] of [[leftLeg,leftKnee,leftFoot,leftArm,leftElbow],[rightLeg,rightKnee,rightFoot,rightArm,rightElbow]]) {
+        leg.current.rotation.x=-1.46*t
+        knee.current.rotation.x=1.46*t
+        foot.current.rotation.x=0
+        arm.current.rotation.set(-t*(row?.94+.41*stroke:.42),0,0)
+        elbow.current.rotation.x=-t*(row?.64-.24*stroke:.45)
+      }
+    } else if (m.world) {
       const rig = grounding.current ??= footRig()
       root.current.updateWorldMatrix(true,false)
       rig.point.setFromMatrixPosition(root.current.matrixWorld)
@@ -104,12 +142,24 @@ export default function CharacterRig({ color = '#3d6bd1', look = 'visitor', hat 
       root.current.userData.footTransition=rig.rest.active>=0?'settling':'grounded'
       root.current.userData.restSteps=rig.rest.steps??0
     }
+    if (life?.kind==='door') {
+      const reach=Math.min(1,life.age*2.4)*Math.max(0,Math.min(1,(1.3-life.age)*2))
+      rightArm.current.rotation.set(-1.5*reach,0,0)
+      rightElbow.current.rotation.x=-.15*reach
+      body.current.rotation.x=.08*reach
+    }
+    if (life?.kind==='talk' || m.speaking) {
+      const beat=motion?Math.sin(clock.elapsedTime*6):0
+      head.current.rotation.x=.08*beat
+      rightArm.current.rotation.x=-.55+.14*beat
+      rightElbow.current.rotation.x=-.95+.21*beat
+    }
     leftWrist.current.rotation.z = pose.leftWrist; rightWrist.current.rotation.z = pose.rightWrist
     for (const [kind, group] of Object.entries(props.current)) if (group) {
-      group.visible = pose.active === kind.split(':')[0] && (kind !== 'lantern' || age < (motion ? 0.8 : 0.2))
+      group.visible = pose.active === kind.split(':')[0] && (kind !== 'lantern' || age < (motion ? LANTERN_RELEASE : 0.2))
       group.scale.setScalar(pose.propScale)
     }
-    root.current.userData.pose = pose.active ?? (m.airborne ? 'fall' : m.speed > 5 ? 'run' : m.speed > 0.05 ? 'walk' : 'idle')
+    root.current.userData.pose = life?.kind ?? pose.active ?? (m.airborne ? 'fall' : m.speed > 5 ? 'run' : m.speed > 0.05 ? 'walk' : 'idle')
     root.current.userData.gaitPhase = gait.current.phase; root.current.userData.strideWeight = gait.current.weight
     root.current.userData.runBlend=gait.current.run;root.current.userData.bodyRoll=pose.roll
     root.current.userData.interruptedAction = gesture.current.interrupted ? gesture.current.id : null
@@ -118,6 +168,16 @@ export default function CharacterRig({ color = '#3d6bd1', look = 'visitor', hat 
   const robe = ['monk', 'aodai', 'cham'].includes(look)
   const conical = hat === 'nonla' && !['monk', 'guard', 'hmong', 'cham'].includes(look)
   return <group ref={(el) => { root.current = el; if (objectRef) objectRef.current = el }} userData={animated ? { dynamic: true } : undefined} scale={look === 'child' ? 0.68 : 1}>
+    {animated && detailed && <group ref={silhouette} visible={false}>
+      <StaticBatch>
+        <Part at={[0,.28,0]} size={[.135,.19,.12]} color={trousers} />
+        <Part at={[0,.77,0]} size={[.22,.2,.15]} color={cloth} />
+        <Part at={[0,1.2,0]} size={[.16,.18,.16]} geometry={BALL} color={skin} />
+        {conical && <mesh position={[0,1.42,0]} material={material('#d7c38c')} castShadow>
+          <coneGeometry args={[.3,.14,10]} />
+        </mesh>}
+      </StaticBatch>
+    </group>}
     <group ref={body} rotation={[seated ? 0.16 : 0, 0, 0]}>
       <Part at={[0, 0.78, 0]} size={[robe ? 0.17 : 0.19, 0.15, 0.135]} color={cloth} />
       <Part at={[0, 0.54, 0]} size={[0.17, 0.065, 0.13]} color={trousers} />
@@ -137,6 +197,12 @@ export default function CharacterRig({ color = '#3d6bd1', look = 'visitor', hat 
           <group ref={s < 0 ? leftElbow : rightElbow} position={[0, -0.22, 0]} rotation={[seated ? -0.4 : 0, 0, 0]}>
             <Part at={[0, -0.09, 0]} size={[0.042, 0.075, 0.042]} color={skin} />
             <group ref={s < 0 ? leftWrist : rightWrist} position={[0, -0.205, 0]}>
+              {movementRef && look==='visitor' && <group visible={false} ref={el=>{oars.current[s]=el}}>
+                <group rotation={[0,s*.71,0]}>
+                  <Part at={[s*.68,0,0]} size={[.77,.022,.022]} color="#b38046"/>
+                  <Part at={[s*1.5,0,0]} size={[.26,.032,.115]} color="#854427"/>
+                </group>
+              </group>}
               <StaticBatch>
               <Part at={[0, 0, 0]} size={[0.04, 0.05, 0.028]} color={skin} geometry={BALL} />
               {detailed && <>
@@ -192,7 +258,7 @@ export default function CharacterRig({ color = '#3d6bd1', look = 'visitor', hat 
         </group>)}
       </group>}
       {animated && detailed && <>
-        <group ref={propRef('lantern')} visible={false} position={[0, 0.6, 0.3]}>
+        <group name="held-lantern" ref={propRef('lantern')} visible={false} position={[0, 0.6, 0.3]}>
           <mesh rotation={[-Math.PI / 2, 0, 0]} material={material('#d9a29f')}><circleGeometry args={[0.11, 8]} /></mesh>
           <mesh position={[0, 0.045, 0]}><cylinderGeometry args={[0.045, 0.035, 0.08, 8]} /><meshStandardMaterial color="#e8b775" emissive="#cf8c35" emissiveIntensity={0.6} /></mesh>
         </group>

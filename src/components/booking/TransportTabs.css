@@ -1,0 +1,35 @@
+/* Both ticket forms keep the same source order for keyboard navigation. */
+.route-fields {
+  display: grid;
+  align-items: end;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr);
+}
+.route-fields > label { min-width: 0; }
+.route-fields > button { grid-column: 2; grid-row: 1; }
+.route-fields > label:nth-child(4) { grid-column: 1; }
+.route-fields > label:nth-child(5) { grid-column: 3; }
+@media (min-width: 640px) and (max-width: 1023px) {
+  .route-fields[data-return="true"] > label:last-child { grid-column: 1 / -1; }
+}
+@media (min-width: 1024px) {
+  .route-fields { grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr) 160px 110px; }
+  .route-fields[data-return="true"] { grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr) 150px 150px 100px; }
+  .route-fields > label:nth-child(n+4) { grid-column: auto; }
+}
+@media (max-width: 639px) {
+  .route-fields { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 44px; gap: 10px; }
+  .route-fields > label:nth-child(-n+3) { grid-column: 1 / 3; }
+  .route-fields > button { grid-column: 3; grid-row: 1 / 3; align-self: center; transform: rotate(90deg); }
+  .route-fields > label:nth-child(5) { grid-column: 2 / 4; }
+  .route-fields[data-return="true"] > label:last-child { grid-column: 1 / -1; }
+  .route-fields[data-return="true"] { grid-template-columns: calc(50% - 5px) minmax(0,1fr) 44px; }
+  .route-fields input { padding-inline: 8px; }
+}
+@media (max-width: 389px) {
+  .route-fields[data-return="true"] > label:nth-child(n+4) { grid-column: 1 / -1; }
+  .route-fields { grid-template-columns: 155px minmax(0,1fr) 44px; }
+}
+@media (max-width: 339px) {
+  .route-fields > label:nth-child(n+4) { grid-column: 1 / -1; }
+}

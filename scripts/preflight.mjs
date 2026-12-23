@@ -2,7 +2,7 @@ import { readdir, readFile } from 'node:fs/promises'
 import { resolve, relative } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-const OPTIONAL_FRONTEND = new Set(['VITE_TRACK_ASIA_API_KEY', 'VITE_TRACK_ASIA_API_KEY_BACKUP', 'VITE_GOOGLE_MAPS_EMBED_KEY'])
+const OPTIONAL_FRONTEND = new Set(['VITE_DEMO_MODE', 'VITE_TRACK_ASIA_API_KEY', 'VITE_TRACK_ASIA_API_KEY_BACKUP', 'VITE_TRACK_ASIA_API_KEY_BACKUP_2', 'VITE_GOOGLE_MAPS_EMBED_KEY'])
 const MARKERS = ['HOTELBEDS', 'SERPER', 'SERVICE_ROLE', 'ANTHROPIC', 'sk-ant']
 
 export function frontendNames(sources) {

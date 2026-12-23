@@ -23,3 +23,9 @@ test('1M+ rooms are over the budget of a 1.5M-a-head weekend for two', () => {
   assert.deepEqual(groups.match.map((h) => h.id), ['c'])
   assert.deepEqual(groups.value.map((h) => h.id), ['d'])
 })
+
+test('priced rooms stay over-budget rather than unknown when tours consume the lodging budget', () => {
+  const groups=groupHotelsByBudgetTier([priced('partner',900000)],0)
+  assert.deepEqual(groups.premium.map(h=>h.id),['partner'])
+  assert.equal(groups.unknown.length,0)
+})

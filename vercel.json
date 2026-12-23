@@ -34,7 +34,7 @@
         },
         {
           "key": "Permissions-Policy",
-          "value": "geolocation=(self), camera=(), microphone=(), payment=(), usb=(), magnetometer=(), gyroscope=()"
+          "value": "geolocation=(self), camera=(), microphone=(self), payment=(), usb=(), magnetometer=(), gyroscope=()"
         },
         {
           "key": "Cross-Origin-Opener-Policy",

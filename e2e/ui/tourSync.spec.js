@@ -1,3 +1,4 @@
+import {approveItinerary, withCompletedItinerary} from '../fixtures/itineraryReview.js'
 import {test,expect} from '@playwright/test'
 import {mockBackend} from '../fixtures/backend.js'
 
@@ -7,7 +8,9 @@ const payment={status:'ok',amount:400000,content:'FTTOUR000001',bank:'QA BANK',a
 for(const [status,title] of [['cancelled','Đơn tour đã huỷ'],['operator-collects','Thanh toán trực tiếp cho đơn vị tour'],['refund-pending','Đang chờ hoàn tiền tour'],['departure-started','Chuyến đã khởi hành — liên hệ nhà tour để đối chiếu']])test(`QR is removed when eligibility changes to ${status}`,async({page})=>{
   const mock=await mockBackend(page,{role:'customer'});let current=payment
   await page.route('**/functions/v1/sepay-create-payment',r=>r.fulfill({json:current}))
+  await withCompletedItinerary(page)
   await page.goto(`/pay/tour/${id}`)
+  await approveItinerary(page)
   await expect(page.getByRole('img',{name:/VietQR/})).toBeVisible()
   current={status,tour}
   await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
@@ -18,9 +21,11 @@ for(const [status,title] of [['cancelled','Đơn tour đã huỷ'],['operator-co
 test('payment reads recover from errors and refresh requested, paid and refunded states',async({page})=>{
   const mock=await mockBackend(page,{role:'customer'});let state='not-confirmed',broken=false
   await page.route('**/functions/v1/sepay-create-payment',r=>broken?r.fulfill({status:503,json:{error:'offline'}}):r.fulfill({json:state==='ok'?payment:{status:state,tour}}))
+  await withCompletedItinerary(page)
   await page.goto(`/pay/tour/${id}`)
   await expect(page.getByText('Đơn vị tour chưa xác nhận chỗ',{exact:true})).toBeVisible()
   state='ok';await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
+  await approveItinerary(page)
   await expect(page.getByRole('img',{name:/VietQR/})).toBeVisible()
   broken=true;await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
   await expect(page.getByText('Chưa tải được thông tin thanh toán.',{exact:true})).toBeVisible()
@@ -63,10 +68,13 @@ test('tour history keeps saved rows on refresh errors and follows operator chang
 test('partial-payment refresh asks only for the remaining amount',async({page})=>{
   const mock=await mockBackend(page,{role:'customer'});let data=payment
   await page.route('**/functions/v1/sepay-create-payment',r=>r.fulfill({json:data}))
+  await withCompletedItinerary(page)
   await page.goto(`/pay/tour/${id}`)
+  await approveItinerary(page)
   await expect(page.getByRole('img',{name:/VietQR 400.000/})).toBeVisible()
   data={...payment,amount:300000,receivedAmount:100000,totalAmount:400000}
   await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
+  await approveItinerary(page)
   await expect(page.getByText('Đã nhận 100.000đ. Còn cần thanh toán 300.000đ.',{exact:true})).toBeVisible()
   await expect(page.getByRole('img',{name:/VietQR 300.000/})).toBeVisible()
   mock.assertNoErrors()

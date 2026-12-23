@@ -1,3 +1,5 @@
+import { tripReceiptMessage, type TripReceipt } from './tripReceipt.ts'
+
 type Notice = {id:string;user_id:string;kind:string;title:string;body:string;link:string|null;created_at:string;email_claim_token:string}
 type Payload = {from:string;to:string;subject:string;html:string;text:string}
 type Config = {key:string;from:string;site:string}
@@ -8,6 +10,7 @@ type Queue = {
   prepare:(n:Notice,payload:Payload)=>Promise<{skipped?:string;payload?:Payload}>;
   finish:(n:Notice,status:string,error?:string,providerId?:string)=>Promise<boolean>;
   flightContext?:(n:Notice)=>Promise<{skipped?:string;context?:FlightContext}>;
+  tripReceipt?:(n:Notice)=>Promise<TripReceipt>;
 }
 const escapeHtml=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!))
 const reserved=(host:string)=>/(^|\.)(localhost|test|invalid|example|local)$/.test(host)||host==='example.com'||host==='example.org'||host==='example.net'
@@ -84,7 +87,16 @@ export async function deliverNotificationEmails(queue:Queue,config:Config,fetche
         await finish(n,'pending','flight-context-unavailable');failed++;continue
       }
     }
-    const prepared=await queue.prepare(n,notificationEmailPayload(n,to,config,flight))
+    let message=n
+    if(n.kind==='trip.paid'){
+      try{
+        if(!queue.tripReceipt)throw new Error('receipt-unavailable')
+        message={...n,...tripReceiptMessage(await queue.tripReceipt(n))}
+      }catch{
+        await finish(n,'pending','receipt-unavailable');failed++;continue
+      }
+    }
+    const prepared=await queue.prepare(n,notificationEmailPayload(message,to,config,flight))
     if(prepared.skipped){skipped++;continue}
     if(!prepared.payload)throw new Error('email-payload-unavailable')
     if(prepared.payload.to!==to){await finish(n,'failed','recipient-changed');failed++;continue}
@@ -92,11 +104,11 @@ export async function deliverNotificationEmails(queue:Queue,config:Config,fetche
     await pause()
     try{
       const response=await fetcher('https://api.resend.com/emails',{method:'POST',
-        headers:{authorization:`Bearer ${config.key}`,'content-type':'application/json','Idempotency-Key':`foodtrip-notification/${n.id}`},
+        headers:{authorization:`Bearer ${config.key.trim()}`,'content-type':'application/json','Idempotency-Key':`foodtrip-notification/${n.id}`},
         body:JSON.stringify(prepared.payload),signal:AbortSignal.timeout(8000)})
       if(!response.ok){errorCode=`provider-http-${response.status}`;terminal=response.status<500&&![408,409,425,429].includes(response.status)}
       else {const data=await response.json();if(typeof data.id!=='string'||!data.id)throw new Error('missing-provider-id');providerId=data.id}
-    }catch{errorCode='provider-response-unknown'}
+    }catch(error){errorCode='provider-response-unknown';console.error('resend request failed',(error as Error)?.name,String((error as Error)?.message??'').slice(0,160))}
     await finish(n,providerId?'sent':terminal?'failed':'pending',errorCode,providerId)
     if(providerId)accepted++;else failed++
   }

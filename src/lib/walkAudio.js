@@ -1,3 +1,4 @@
+import { DRUM_HITS, LANTERN_RELEASE, LANTERN_DROP } from './walkAnimation.js'
 import { clampVolume, soundMix } from './walkEnvironment.js'
 
 /** Locally synthesised ambience. Nothing downloads or plays before the sound button is pressed. */
@@ -86,15 +87,15 @@ export class WalkAudio {
   activity(kind, distance = 0, pan = 0) {
     if (distance > 20) return
     const v = 1 / (1 + distance * distance * 0.08)
-    if (kind === 'drum') for (let i = 0; i < 3; i++) {
-      this.tone(125, 48, 0.55, 0.22 * v, i * 0.42, 'sine', pan); this.rustle(0.09, 0.1 * v, 1500, i * 0.42, pan)
-      if (this.sheltered) this.tone(100, 48, 0.3, 0.032 * v, i * 0.42 + 0.09, 'sine', pan * 0.5)
+    if (kind === 'drum') for (const hit of DRUM_HITS) {
+      this.tone(125, 48, 0.55, 0.22 * v, hit, 'sine', pan); this.rustle(0.09, 0.1 * v, 1500, hit, pan)
+      if (this.sheltered) this.tone(100, 48, 0.3, 0.032 * v, hit + 0.09, 'sine', pan * 0.5)
     }
     if (kind === 'flute') [523.25, 659.25, 783.99, 659.25].forEach((note, i) => {
       this.tone(note, note * 0.997, 0.48, 0.065 * v, i * 0.48, 'sine', pan)
       if (this.sheltered) this.tone(note, note * 0.997, 0.28, 0.01 * v, i * 0.48 + 0.11, 'sine', pan * 0.5)
     })
-    if (kind === 'lantern') this.tone(480, 140, 0.18, 0.045 * v, 0.8, 'sine', pan)
+    if (kind === 'lantern') this.tone(480, 140, 0.18, 0.045 * v, LANTERN_RELEASE + LANTERN_DROP, 'sine', pan)
     if (kind === 'fire') this.rustle(1.8, 0.17 * v, 1600, 0, pan)
     if (kind === 'photo') this.rustle(0.06, 0.11 * v, 4500, 0, pan)
   }

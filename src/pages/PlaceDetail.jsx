@@ -118,95 +118,97 @@ export default function PlaceDetail() {
   }
 
   return (
-    <div className="pb-20">
-      <div className="max-w-[1180px] mx-auto px-5 md:px-8 pt-8">
-        <Link to="/explore" className="inline-flex items-center gap-2 text-md font-utility font-semibold text-ink-muted hover:text-chili transition-colors">
+    <div className="pb-20 font-display">
+      <div className="max-w-[1180px] mx-auto flex flex-wrap items-center justify-between gap-2 px-4 md:px-8 pt-4 sm:pt-6">
+        <Link to="/explore" className="inline-flex items-center gap-2 min-h-11 text-sm font-display font-semibold text-ink-muted hover:text-chili transition-colors">
           <ArrowLeft size={16} /> {c.back}
         </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          {landmark3d && <Link to={explore3dPath(landmark3d.id)} className="press flex min-h-11 items-center bg-surface gap-2 rounded-full border-[1.5px] border-line-strong px-4 py-2.5 font-display text-sm font-semibold hover:border-chili hover:text-chili"><CubeFocus size={16} />{lang === 'vi' ? '3D & 360°' : '3D & 360°'}</Link>}
+          <ShareButton compact className="grid size-11 place-items-center rounded-full border border-line-strong bg-surface hover:border-chili hover:text-chili" title={place.name[lang]} text={place.shortDesc?.[lang]} />
+          <button
+            onClick={toggleSave}
+            aria-pressed={saved}
+            className={`ft-bookmark shrink-0 flex min-h-11 items-center gap-2 font-display text-sm font-semibold px-4 py-2.5 rounded-full border-[1.5px] transition-colors ${saved ? 'bg-herb border-herb text-herb-ink' : 'border-line-strong bg-surface hover:border-chili'}`}
+          >
+            <BookmarkSimple size={16} weight={saved ? 'fill' : 'regular'} />
+            {saved ? c.saved : c.save}
+          </button>
+        </div>
       </div>
 
-      <div className="max-w-[1180px] mx-auto px-5 md:px-8 mt-5 grid gap-8 md:grid-cols-[1.1fr_0.9fr]">
-        <motion.div
-          initial={{ opacity: 0, scale: 0.96 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-          className="relative h-[240px] md:h-[340px] rounded-2xl overflow-hidden"
-        >
-          {place.image ? (
-            <img src={place.image} alt={place.name[lang]} className="h-full w-full object-cover" />
-          ) : (
-            <CityPattern pattern={city.pattern} accent={city.accent} className="h-full" />
-          )}
-          <span className="absolute top-4 left-4 w-10 h-10 rounded-full bg-surface/90 backdrop-blur flex items-center justify-center">
-            <CategoryIcon category={place.category} size={18} />
-          </span>
-        </motion.div>
-
-        <motion.div initial="hidden" animate="show" variants={staggerContainer(0.08)} className="flex flex-col gap-4">
-          {/* The save button shares the eyebrow's row, not the title's: beside
-              the title it squeezed a three-word name to one word per line. */}
-          <motion.div variants={fadeUp}>
-            <div className="flex items-center justify-between gap-3">
-              <span className="font-utility text-xs font-bold uppercase tracking-wide text-ink-faint"><Link to={`/thanh-pho/${city.id}`} className="hover:text-chili">{city.name[lang]}</Link> · {CATEGORY_LABEL[place.category][lang]}</span>
-              <div className="flex shrink-0 items-center gap-2">
-              {landmark3d && <Link to={explore3dPath(landmark3d.id)} className="press flex items-center gap-2 rounded-full border-[1.5px] border-line-strong px-4 py-2.5 font-utility text-sm font-semibold hover:border-chili hover:text-chili"><CubeFocus size={16} />{lang === 'vi' ? '3D & 360°' : '3D & 360°'}</Link>}
-              <ShareButton compact title={place.name[lang]} text={place.shortDesc?.[lang]} />
-              <button
-                onClick={toggleSave}
-                aria-pressed={saved}
-                className={`shrink-0 flex items-center gap-2 font-utility text-sm font-semibold px-4 py-2.5 rounded-full border-[1.5px] transition-colors ${saved ? 'bg-herb border-herb text-herb-ink' : 'border-line-strong hover:border-chili'}`}
-              >
-                <BookmarkSimple size={16} weight={saved ? 'fill' : 'regular'} />
-                {saved ? c.saved : c.save}
-              </button>
-              </div>
-            </div>
-            <h1 className="text-3xl md:text-4xl font-bold leading-tight mt-2">{place.name[lang]}</h1>
-          </motion.div>
-
-          <motion.div variants={fadeUp} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 font-utility font-bold text-md text-lantern">
-            {/* The curated rating is invented for the demo dataset; it says so
-                next to the number rather than passing for a real score. */}
-            {place.rating != null && <span className="flex items-center gap-2">
-              <Star size={16} weight="fill" /> {place.rating.toFixed(1)}
-              <span className="font-normal text-xs text-ink-faint">({c.sampleRating})</span>
-            </span>}
-            {enrichment.status === 'ready' && enrichment.data?.rating != null && (
-              <span className="flex items-center gap-1.5 text-sm font-semibold text-ink-muted">
-                <Star size={13} weight="fill" className="text-chili" />
-                {enrichment.data.rating.toFixed(1)} · Google ({enrichment.data.userRatingCount ?? 0})
-              </span>
+      <div className="max-w-[1180px] mx-auto px-4 md:px-8 mt-4">
+        <div className="grid overflow-hidden rounded-2xl border border-line bg-surface lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
+            className="relative h-52 overflow-hidden sm:h-72 lg:h-auto lg:min-h-96"
+          >
+            {place.image ? (
+              <img src={place.image} alt={place.name[lang]} className="absolute inset-0 h-full w-full object-cover" />
+            ) : (
+              <CityPattern pattern={city.pattern} accent={city.accent} className="h-full" />
             )}
-            <span className="text-ink-faint font-normal">{'đ'.repeat(place.price || 1)}</span>
+            <span className="absolute top-4 left-4 w-10 h-10 rounded-full bg-surface/90 backdrop-blur flex items-center justify-center">
+              <CategoryIcon category={place.category} size={18} />
+            </span>
           </motion.div>
 
-          <motion.p variants={fadeUp} className="text-base text-ink-muted">{place.longDesc[lang]}</motion.p>
-          <PlaceAssessment key={`${place.id}:${lang}`} place={place} lang={lang} />
+          <motion.div initial="hidden" animate="show" variants={staggerContainer(0.08)} className="flex min-w-0 flex-col gap-3 p-4 sm:p-6">
+            <motion.div variants={fadeUp}>
+              <div className="inline-flex flex-wrap items-center gap-1.5 rounded-xl bg-herb/10 px-3 py-1.5 text-sm font-semibold text-herb">
+                <Link to={`/thanh-pho/${city.id}`} className="hover:underline">{city.name[lang]}</Link> · {CATEGORY_LABEL[place.category][lang]}
+              </div>
+              <h1 className="break-words text-2xl sm:text-3xl font-bold leading-tight mt-2">{place.name[lang]}</h1>
+            </motion.div>
 
-          <motion.div variants={fadeUp} className="flex flex-col gap-3 bg-paper-2 rounded-xl p-4">
-            <div className="flex items-center gap-2 text-md">
-              <MapPin size={16} className="text-chili shrink-0" /> {place.address[lang]}
-            </div>
-            <div className="flex items-center gap-2 text-md">
-              <Clock size={16} className="text-chili shrink-0" /> {c.hours(place.hours.open, place.hours.close)}
-              <span className={`ml-2 inline-flex items-center gap-1 font-utility text-xs font-bold ${open ? 'text-herb' : 'text-ink-faint'}`}>
-                {open ? <CheckCircle size={14} /> : <XCircle size={14} />}
-                {open ? c.openNow : c.closedNow}
-              </span>
-            </div>
-          </motion.div>
+            <motion.div variants={fadeUp} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 font-display font-bold text-md text-lantern">
+              {/* The curated rating is invented for the demo dataset; it says so
+                  next to the number rather than passing for a real score. */}
+              {place.rating != null && <span className="flex items-center gap-2">
+                <Star size={16} weight="fill" /> {place.rating.toFixed(1)}
+                <span className="font-normal text-xs text-ink-muted">({c.sampleRating})</span>
+              </span>}
+              {enrichment.status === 'ready' && enrichment.data?.rating != null && (
+                <span className="flex items-center gap-1.5 text-sm font-semibold text-ink-muted">
+                  <Star size={13} weight="fill" className="text-chili" />
+                  {enrichment.data.rating.toFixed(1)} · Google ({enrichment.data.userRatingCount ?? 0})
+                </span>
+              )}
+              {place.price != null && <span className="text-sm font-medium text-ink-muted">{c.priceLabel} <strong className="text-herb">{'đ'.repeat(place.price || 1)}</strong></span>}
+            </motion.div>
 
-          <motion.div variants={fadeUp} className="flex flex-wrap gap-2">
-            {place.tags.map((tag) => (
-              <span key={tag} className="font-utility text-xs font-semibold px-3 py-1.5 rounded-full bg-paper-2 text-ink-muted">
-                {TAGS[tag][lang]}
-              </span>
-            ))}
+            <motion.div variants={fadeUp} className="flex flex-col gap-3 bg-paper/60 rounded-xl border border-line p-3">
+              <div className="flex items-center gap-2 text-sm">
+                <MapPin size={16} className="text-chili shrink-0" /> {place.address[lang]}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <Clock size={16} className="text-chili shrink-0" /> {c.hours(place.hours.open, place.hours.close)}
+                <span className={`inline-flex items-center gap-1 rounded-full bg-surface px-2 py-1 font-display text-xs font-bold ${open ? 'text-herb' : 'text-ink-muted'}`}>
+                  {open ? <CheckCircle size={14} /> : <XCircle size={14} />}
+                  {open ? c.openNow : c.closedNow}
+                </span>
+              </div>
+            </motion.div>
+
+            <motion.p variants={fadeUp} className="text-base leading-relaxed text-ink-muted">{place.longDesc[lang]}</motion.p>
+            <PlaceAssessment key={`${place.id}:${lang}`} place={place} lang={lang} />
+
+            <motion.div variants={fadeUp} className="flex flex-wrap gap-2">
+              {place.tags.map((tag) => (
+                <span key={tag} className="font-display text-xs font-semibold px-3 py-1.5 rounded-full bg-paper-2 text-ink-muted">
+                  {TAGS[tag][lang]}
+                </span>
+              ))}
+            </motion.div>
           </motion.div>
-        </motion.div>
+        </div>
       </div>
 
-      {place.reviews?.length > 0 && <div className="max-w-[1180px] mx-auto px-5 md:px-8 mt-14">
+      <PlaceCommunityReviews placeId={place.id} lang={lang} savedTick={saved ? 1 : 0} />
+
+      {place.reviews?.length > 0 && <div className="max-w-[1180px] mx-auto px-4 md:px-8 mt-8">
         <motion.h2 initial="hidden" whileInView="show" viewport={viewportOnce} variants={fadeUp} className="text-xl font-bold mb-5">
           {c.reviewsTitle}
         </motion.h2>
@@ -219,7 +221,7 @@ export default function PlaceDetail() {
           className="grid gap-4 grid-cols-1 md:grid-cols-2"
         >
           {place.reviews.map((r) => (
-            <motion.div key={r.name} variants={fadeUp} className="bg-surface border border-line rounded-xl p-5 flex flex-col gap-2.5">
+            <motion.div key={r.name} variants={fadeUp} className="bg-surface border border-line rounded-2xl p-4 flex flex-col gap-2.5">
               <div className="flex items-center justify-between">
                 <span className="font-bold text-md">{r.name}</span>
                 <div className="flex gap-0.5 text-lantern">
@@ -231,7 +233,7 @@ export default function PlaceDetail() {
               <p className="text-md text-ink-muted">"{r.quote[lang]}"</p>
               <div className="flex flex-wrap gap-1.5">
                 {r.tags.map((t) => (
-                  <span key={t} className="font-utility text-2xs font-semibold px-2.5 py-1 rounded-full bg-paper-2 text-ink-muted">{t}</span>
+                  <span key={t} className="font-display text-xs font-semibold px-2.5 py-1 rounded-full bg-paper-2 text-ink-muted">{t}</span>
                 ))}
               </div>
             </motion.div>
@@ -239,14 +241,13 @@ export default function PlaceDetail() {
         </motion.div>
       </div>}
 
-      <PlaceCommunityReviews placeId={place.id} lang={lang} savedTick={saved ? 1 : 0} />
 
       {enrichment.status === 'ready' && enrichment.data?.reviews?.length > 0 && (
-        <div className="max-w-[1180px] mx-auto px-5 md:px-8 mt-14">
+        <div className="max-w-[1180px] mx-auto px-4 md:px-8 mt-8">
           <motion.div initial="hidden" whileInView="show" viewport={viewportOnce} variants={fadeUp} className="flex items-center justify-between gap-3 mb-5 flex-wrap">
             <h2 className="text-xl font-bold">{c.googleReviewsTitle}</h2>
             {enrichment.data.mapsUri && (
-              <a href={enrichment.data.mapsUri} target="_blank" rel="noreferrer" className="font-utility text-sm font-semibold text-chili hover:underline">
+              <a href={enrichment.data.mapsUri} target="_blank" rel="noreferrer" className="font-display text-sm font-semibold text-chili hover:underline">
                 {c.viewOnGoogle} ↗
               </a>
             )}
@@ -259,7 +260,7 @@ export default function PlaceDetail() {
             className="grid gap-4 grid-cols-1 md:grid-cols-2"
           >
             {enrichment.data.reviews.map((r, i) => (
-              <motion.div key={i} variants={fadeUp} className="bg-surface border border-line rounded-xl p-5 flex flex-col gap-2.5">
+              <motion.div key={i} variants={fadeUp} className="bg-surface border border-line rounded-2xl p-4 flex flex-col gap-2.5">
                 <div className="flex items-center justify-between gap-3">
                   <span className="font-bold text-md">{r.author}</span>
                   <div className="flex gap-0.5 text-lantern">
@@ -270,7 +271,7 @@ export default function PlaceDetail() {
                 </div>
                 {r.text && <p className="text-md text-ink-muted line-clamp-4">"{r.text}"</p>}
                 {r.relativePublishTime && (
-                  <span className="font-utility text-xs text-ink-faint">{r.relativePublishTime}</span>
+                  <span className="font-display text-xs text-ink-muted">{r.relativePublishTime}</span>
                 )}
               </motion.div>
             ))}
@@ -282,10 +283,10 @@ export default function PlaceDetail() {
       <TikTokAutoSuggestSection query={`${place.name.vi} ${city.name.vi}`} name={place.name.vi} location={city.name.vi} />
 
       {videoReviews.length > 0 && (
-        <div className="max-w-[1180px] mx-auto px-5 md:px-8 mt-14">
+        <div className="max-w-[1180px] mx-auto px-4 md:px-8 mt-8">
           <motion.div initial="hidden" whileInView="show" viewport={viewportOnce} variants={fadeUp} className="flex items-center justify-between gap-3 mb-5 flex-wrap">
             <h2 className="text-xl font-bold">{c.videoReviewsTitle}</h2>
-            <Link to="/share" className="font-utility text-sm font-semibold text-chili hover:underline">
+            <Link to="/share" className="font-display text-sm font-semibold text-chili hover:underline">
               {c.shareVideoCta} ↗
             </Link>
           </motion.div>
@@ -306,7 +307,7 @@ export default function PlaceDetail() {
       )}
 
       {related.length > 0 && (
-        <div className="max-w-[1180px] mx-auto px-5 md:px-8 mt-16">
+        <div className="max-w-[1180px] mx-auto px-4 md:px-8 mt-8">
           <motion.h2 initial="hidden" whileInView="show" viewport={viewportOnce} variants={fadeUp} className="text-xl font-bold mb-5">
             {c.relatedTitle(city.name[lang])}
           </motion.h2>

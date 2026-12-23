@@ -1,3 +1,4 @@
+import {serviceDisplayName} from '../../lib/serviceDisplayName.js'
 import { useCallback, useEffect, useState } from 'react'
 import { CheckCircle, Circle, ImageSquare } from '@phosphor-icons/react'
 import { CITIES } from '../../data/destinations.js'
@@ -65,7 +66,7 @@ export function OperatorChecklist({ operator, onSaved }) {
         <div className="flex items-center gap-3">
           {operator.logo_url || form.logoUrl ? <img src={form.logoUrl || operator.logo_url} alt="" className="h-12 w-12 rounded-full object-cover" /> : <span className="grid h-12 w-12 place-items-center rounded-full bg-paper-2 text-ink-faint"><ImageSquare size={22} /></span>}
           <div>
-            <h2 className="!m-0">{operator.name}</h2>
+            <h2 className="!m-0">{serviceDisplayName(operator.name,lang)}</h2>
             <p className="!m-0 text-sm text-ink-muted">{OPERATOR_TYPES[operator.operator_type]?.[lang] ?? t('Đơn vị tour', 'Tour operator')}{operator.cities?.length ? ` · ${operator.cities.join(', ')}` : ''}</p>
           </div>
         </div>

@@ -100,7 +100,7 @@ export default function BookingRefund({ booking: b, lang, onChanged }) {
           {!quote.pay_at_property && <p className="text-xs text-ink-muted">{CANCELLATION_TEXT[quote.policy]?.[lang] ?? quote.policy} · {t(`còn ${quote.days_before} ngày đến ngày nhận phòng`, `${quote.days_before} days before check-in`)}</p>}
           <p className="font-semibold">
             {quote.pay_at_property ? t('Bạn chưa trả tiền (thanh toán tại khách sạn) nên huỷ không mất phí.', 'You pay at the hotel, so nothing has been paid and cancelling is free.')
-              : quote.demo ? t('Đơn thanh toán ở chế độ demo — không có tiền để hoàn.', 'Paid in demo mode — there is no money to refund.')
+              : quote.demo ? t("Đơn thanh toán ở chế độ mô phỏng — không có tiền để hoàn.", "Paid in simulated mode — there is no money to refund.")
               : quote.refund_amount > 0 ? t(`Bạn được hoàn ${formatVnd(quote.refund_amount)} (${quote.refund_pct}%).`, `You get ${formatVnd(quote.refund_amount)} back (${quote.refund_pct}%).`)
               : t('Theo chính sách, huỷ lúc này không được hoàn tiền.', 'Under the policy, cancelling now refunds nothing.')}
           </p>

@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { MapPin, NavigationArrow, Star, ArrowsClockwise, Warning, Ruler, MagnifyingGlass, SlidersHorizontal, ForkKnife, ArrowSquareOut, MapTrifold, X } from '@phosphor-icons/react'
 import { searchNearbyFood, searchFoodByText, getPosition } from '../lib/nearbySearch.js'
-import { fetchPlaceReviews } from '../lib/placeReviews.js'
+import { fetchPlaceDetails } from '../lib/placeDetails.js'
+import { cidFromMapsUrl, fetchPlaceReviews } from '../lib/placeReviews.js'
 import RemoteImage from '../components/ui/RemoteImage.jsx'
-import SplitHeadline from '../components/ui/SplitHeadline.jsx'
-import ExploreMap from '../components/map/ExploreMap.jsx'
+import { personalPage, PersonalHeader } from '../components/account/PersonalPage.jsx'
 import MapPlacePreview from '../components/map/MapPlacePreview.jsx'
 import NavigationBanner from '../components/map/NavigationBanner.jsx'
 import { useLiveNavigation } from '../hooks/useLiveNavigation.js'
@@ -19,6 +19,8 @@ import { useLanguage } from '../i18n/LanguageContext.jsx'
 import { useAuth } from '../auth/AuthContext.jsx'
 import { supabase } from '../lib/supabaseClient.js'
 import { fadeUp, staggerContainer, easeOut } from '../motion/variants.js'
+
+const ExploreMap = lazy(() => import('../components/map/ExploreMap.jsx'))
 
 const WHEEL_STORAGE_KEY = 'ft_food_wheel_items_v1'
 
@@ -36,10 +38,9 @@ function loadWheelItems() {
 
 const C = {
   vi: {
-    eyebrow: 'Ăn gì bây giờ?',
+    eyebrow: 'Ăn gì gần đây?',
     otherWays: 'Hoặc tìm theo cách khác',
-    title: 'Chưa biết ăn gì? Quay một vòng, để FoodTrip chọn giúp bạn.',
-    sub: 'Quay vòng để chọn món, FoodTrip sẽ tìm ngay quán ăn gần bạn — dù bạn đang ở Hà Nội, Bình Dương hay bất kỳ đâu.',
+    sub: 'Quay để chọn món hoặc tìm quán gần bạn.',
     cta: 'Định vị & gợi ý cho tôi',
     locating: 'Đang xác định vị trí của bạn…',
     searching: 'Đang tìm quán ăn quanh bạn…',
@@ -66,7 +67,7 @@ const C = {
     revealRespin: 'Quay lại',
     customize: 'Tuỳ chỉnh vòng quay',
     customizeClose: 'Đóng',
-    quickTitle: 'Món quen, tìm quanh đây một chạm',
+    quickTitle: 'Chọn món nhanh',
     editorHint: 'Mỗi dòng là một món trên vòng quay (tối thiểu 2 món):',
     editorPlaceholder: 'Cơm tấm\nPhở bò\nBún bò Huế\n...',
     editorSave: 'Lưu vòng quay',
@@ -85,10 +86,9 @@ const C = {
     distance: (km) => `${km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`} đường chim bay`,
   },
   en: {
-    eyebrow: 'What to eat now?',
+    eyebrow: 'Where to eat nearby?',
     otherWays: 'Or find a place another way',
-    title: "Don't know what to eat? Spin the wheel and let FoodTrip decide.",
-    sub: 'Spin to pick a dish, then FoodTrip finds real places near you — wherever you are, from Hanoi to Binh Duong and beyond.',
+    sub: 'Spin for a dish or find food nearby.',
     cta: 'Locate me & suggest',
     locating: 'Finding your location…',
     searching: 'Looking for places to eat around you…',
@@ -115,7 +115,7 @@ const C = {
     revealRespin: 'Spin again',
     customize: 'Customize wheel',
     customizeClose: 'Close',
-    quickTitle: 'A favourite dish, near you in one tap',
+    quickTitle: 'Quick picks',
     editorHint: 'One dish per line on the wheel (at least 2):',
     editorPlaceholder: 'Broken rice\nBeef pho\nHue noodle\n...',
     editorSave: 'Save wheel',
@@ -145,22 +145,57 @@ const FEATURED_REVIEW_COUNT = 2
  * id so they are about this exact place. Renders nothing for a place that has
  * no Google listing (the Track-Asia fallback), rather than an empty box.
  */
-function FeaturedReviews({ place, c }) {
-  const [state, setState] = useState({ status: 'idle', reviews: [] })
-
+function useFeaturedReviews(place) {
+  const [result, setResult] = useState(null)
+  const mapsUrl = place?.mapsUri
+  const placeId = place?.explore?.googlePlaceId
+  const key = mapsUrl || placeId
   useEffect(() => {
-    if (!place?.mapsUri) {
-      setState({ status: 'none', reviews: [] })
-      return undefined
-    }
-    let cancelled = false
-    setState({ status: 'loading', reviews: [] })
-    fetchPlaceReviews({ mapsUrl: place.mapsUri }).then((result) => {
-      if (!cancelled) setState(result)
+    if (!key) return
+    let active = true
+    fetchPlaceReviews({ mapsUrl, placeId }).then(data => {
+      if (active) setResult({ key, data })
     })
-    return () => { cancelled = true }
-  }, [place?.mapsUri])
+    return () => { active = false }
+  }, [key, mapsUrl, placeId])
+  if (!key) return { status: 'none', reviews: [] }
+  return result?.key === key ? result.data : { status: 'loading', reviews: [] }
+}
 
+// Mounted only after the search thumbnail and any review photos fail.
+function DetailPhoto({ place, lang }) {
+  const [src, setSrc] = useState(null)
+  const cid = cidFromMapsUrl(place.mapsUri)
+  const placeId = place.explore?.googlePlaceId
+  useEffect(() => {
+    if (!cid && !placeId) return
+    let active = true
+    fetchPlaceDetails(place).then(({ place: match }) => {
+      if (!active || !match?.thumbnailUrl || match.thumbnailUrl === place.thumbnailUrl) return
+      const matchCid = cidFromMapsUrl(match.mapsUrl)
+      const samePlace = cid && matchCid ? cid === matchCid : placeId && placeId === match.placeId
+      if (samePlace) setSrc(match.thumbnailUrl)
+    }).catch(() => {})
+    return () => { active = false }
+  }, [place, cid, placeId])
+  return <RemoteImage src={src} alt={place.name} loading="eager" retryOriginal className="h-48 w-full object-cover md:h-64"
+    fallback={<div className="flex h-32 items-center justify-center gap-2 bg-paper-2 text-sm text-ink-muted">
+      <ForkKnife size={22} />{lang === 'vi' ? 'Chưa có ảnh quán' : 'No photo available'}
+    </div>} />
+}
+
+function FeaturedPhoto({ place, state, lang }) {
+  const photos = [...new Set([place.thumbnailUrl, ...state.reviews.flatMap(r => r.photos ?? [])].filter(Boolean))].slice(0, 4)
+  const fallback = state.status === 'loading'
+    ? <div className="h-48 bg-paper-2 md:h-64" />
+    : <DetailPhoto place={place} lang={lang} />
+  return photos.reduceRight((next, src) => (
+    <RemoteImage key={src} src={src} alt={place.name} loading="eager" sizeHint="w900-h360-k-no"
+      className="h-48 w-full object-cover md:h-64" fallback={next} retryOriginal />
+  ), fallback)
+}
+
+function FeaturedReviews({ place, c, state }) {
   if (state.status === 'none' || state.status === 'no-id') return null
   if (state.status === 'ok' && !state.reviews.length) return null
   if (state.status === 'error' || state.status === 'provider-error' || state.status === 'no-key') return null
@@ -168,20 +203,20 @@ function FeaturedReviews({ place, c }) {
   return (
     <div className="mt-5 border-t border-dashed border-line pt-4">
       <div className="mb-3 flex items-center justify-between gap-3">
-        <span className="font-utility text-xs font-bold uppercase tracking-wide text-ink-faint">{c.reviewsTitle}</span>
-        <a href={place.mapsUri} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-utility text-xs font-semibold text-chili hover:underline">
+        <span className="font-display text-xs font-bold uppercase tracking-wide text-ink-muted">{c.reviewsTitle}</span>
+        {place.mapsUri && <a href={place.mapsUri} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-display text-xs font-semibold text-chili hover:underline">
           {c.reviewsAll} <ArrowSquareOut size={12} />
-        </a>
+        </a>}
       </div>
       {state.status === 'loading' ? (
-        <p className="text-sm text-ink-faint">{c.reviewsLoading}</p>
+        <p className="text-sm text-ink-muted">{c.reviewsLoading}</p>
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
           {state.reviews.slice(0, FEATURED_REVIEW_COUNT).map((review) => (
             <figure key={review.id} className="rounded-xl bg-paper-2 p-3.5">
               <div className="flex items-center justify-between gap-2">
                 <figcaption className="truncate text-sm font-semibold">{review.author}</figcaption>
-                <span className="shrink-0 font-utility text-micro text-ink-faint">{review.date}</span>
+                <span className="shrink-0 font-display text-micro text-ink-muted">{review.date}</span>
               </div>
               {review.rating != null && (
                 <div className="mt-0.5 flex gap-0.5 text-lantern" aria-label={`${review.rating}/5`}>
@@ -483,16 +518,17 @@ export default function NearbyEats() {
   }
 
   const featured = results[featuredIndex]
+  const reviews = useFeaturedReviews(status === 'ready' ? featured : null)
   const others = results.filter((_, i) => i !== featuredIndex)
 
   // Rendered in two places: full width inside the side card, and centred and
   // capped under an error message where it stands alone.
   const renderTextForm = (inCard) => (
     <form onSubmit={handleTextSearch} className={`flex w-full flex-col gap-2.5 ${inCard ? '' : 'max-w-[440px] items-center'}`}>
-      <p className="text-sm text-ink-faint">{c.textFallbackLabel}</p>
+      <p className="text-sm text-ink-muted">{c.textFallbackLabel}</p>
       <div className={`flex w-full gap-2 ${inCard ? 'flex-col' : ''}`}>
         <span className="relative min-w-0 flex-1">
-          <MagnifyingGlass size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-faint" />
+          <MagnifyingGlass size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-muted" />
           <input
             type="text"
             value={textQuery}
@@ -504,7 +540,7 @@ export default function NearbyEats() {
         <button
           type="submit"
           disabled={!textQuery.trim()}
-          className={`press inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-chili px-4 py-2.5 font-utility text-md font-semibold text-chili-ink disabled:opacity-40 ${inCard ? 'w-full' : ''}`}
+          className={`press inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-chili px-4 py-2.5 font-display text-md font-semibold text-chili-ink disabled:opacity-40 ${inCard ? 'w-full' : ''}`}
         >
           <MagnifyingGlass size={15} /> {c.textSubmit}
         </button>
@@ -513,39 +549,34 @@ export default function NearbyEats() {
   )
 
   return (
-    <div className="max-w-[1080px] mx-auto px-5 md:px-8 pt-10 pb-12 md:pt-12 md:pb-16">
-      <motion.div initial="hidden" animate="show" variants={staggerContainer(0.08)} className="mb-8 text-center">
-        <motion.span variants={fadeUp} className="eyebrow eyebrow-tick">
-          {c.eyebrow}
-        </motion.span>
-        <motion.div variants={fadeUp}><SplitHeadline text={c.title} className="text-2xl md:text-4xl font-bold leading-[1.2] mt-4 max-w-[22ch] mx-auto" /></motion.div>
-        <motion.p variants={fadeUp} className="text-md text-ink-muted leading-relaxed mt-4 max-w-[46ch] mx-auto">{c.sub}</motion.p>
-      </motion.div>
+    <div className={personalPage}>
+      <PersonalHeader icon={ForkKnife} title={c.eyebrow} />
+      {status === 'idle' && !revealPick && <p className="mb-5 leading-relaxed text-ink-muted">{c.sub}</p>}
 
       {/* Two ways in, side by side on a wide screen: spin the wheel, or skip it.
           Stacked in one column they sat below a 460px wheel, so the faster
           route — "just show me what's near" — was only found by scrolling. */}
       {status === 'idle' && !revealPick && (
-        <div className="rise relative mx-auto max-w-[1000px] overflow-hidden rounded-[32px] border border-line bg-surface/60 px-5 pb-10 pt-14 sm:px-10">
+        <div className="relative overflow-hidden rounded-2xl border border-line bg-surface px-3 py-6 sm:p-8">
           <div aria-hidden="true" className="pointer-events-none absolute inset-0">
             <div className="absolute -left-24 -top-24 h-80 w-80 rounded-full bg-chili/15 blur-3xl" />
             <div className="absolute -bottom-28 -right-20 h-80 w-80 rounded-full bg-lantern/25 blur-3xl" />
             <div className="absolute inset-0 opacity-40 [background-image:radial-gradient(var(--line-strong)_1px,transparent_1px)] [background-size:22px_22px] [mask-image:radial-gradient(ellipse_at_center,black,transparent_75%)]" />
           </div>
-        <div className="relative grid items-center gap-12 lg:grid-cols-2">
-          <div className="flex flex-col items-center gap-6">
-            <p className="font-utility text-sm font-bold uppercase tracking-wide text-ink-faint">{c.wheelTitle}</p>
+        <div className="relative grid items-center gap-6 lg:grid-cols-2">
+          <div className="flex min-w-0 flex-col items-center gap-4">
+            <p className="mb-5 text-center font-display text-base font-bold text-herb">{c.wheelTitle}</p>
             <FoodWheel items={wheelItems} onResult={handleWheelResult} spinLabel={c.wheelSpin} spinningLabel={c.wheelSpinning} />
               {!showEditor ? (
                 <button
                   onClick={openEditor}
-                  className="inline-flex items-center gap-1.5 font-utility text-sm font-semibold text-ink-faint hover:text-chili transition-colors"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line-strong bg-surface px-4 text-sm font-semibold text-ink-muted hover:text-chili transition-colors"
                 >
                   <SlidersHorizontal size={14} /> {c.customize}
                 </button>
               ) : (
                 <div className="w-full max-w-[380px] flex flex-col gap-2.5">
-                  <p className="text-sm text-ink-faint">{c.editorHint}</p>
+                  <p className="text-sm text-ink-muted">{c.editorHint}</p>
                   <textarea
                     value={editorText}
                     onChange={(e) => setEditorText(e.target.value)}
@@ -557,19 +588,19 @@ export default function NearbyEats() {
                     <button
                       onClick={saveWheelItems}
                       disabled={editorText.split('\n').map((s) => s.trim()).filter(Boolean).length < 2}
-                      className="inline-flex items-center gap-1.5 font-utility font-semibold text-sm px-4 py-2 rounded-full bg-chili text-chili-ink disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 font-display font-semibold text-sm px-4 py-2 rounded-full bg-chili text-chili-ink disabled:opacity-50"
                     >
                       {c.editorSave}
                     </button>
                     <button
                       onClick={resetWheelItems}
-                      className="inline-flex items-center gap-1.5 font-utility font-semibold text-sm px-4 py-2 rounded-full border-[1.5px] border-line-strong hover:border-chili transition-colors"
+                      className="inline-flex items-center gap-1.5 font-display font-semibold text-sm px-4 py-2 rounded-full border-[1.5px] border-line-strong hover:border-chili transition-colors"
                     >
                       {c.editorReset}
                     </button>
                     <button
                       onClick={() => setShowEditor(false)}
-                      className="inline-flex items-center gap-1.5 font-utility font-semibold text-sm px-4 py-2 rounded-full border-[1.5px] border-line-strong hover:border-chili transition-colors"
+                      className="inline-flex items-center gap-1.5 font-display font-semibold text-sm px-4 py-2 rounded-full border-[1.5px] border-line-strong hover:border-chili transition-colors"
                     >
                       {c.customizeClose}
                     </button>
@@ -578,26 +609,26 @@ export default function NearbyEats() {
               )}
           </div>
 
-          <aside className="w-full max-w-[400px] justify-self-center rounded-[24px] border border-line bg-surface p-6 shadow-lifted">
-            <p className="font-utility text-xs font-bold uppercase tracking-wide text-ink-faint">{c.otherWays}</p>
+          <aside className="w-full max-w-[400px] justify-self-center rounded-2xl border border-line bg-surface p-4 sm:p-6">
+            <p className="font-display text-xs font-bold uppercase tracking-wide text-ink-muted">{c.otherWays}</p>
             {/* Dark rather than chili: the wheel's spin button is the page's
                 primary action, and two identical red pills competed for it. */}
             <button
               onClick={handleLocate}
-              className="magnetic press mt-4 inline-flex w-full items-center justify-center gap-2.5 rounded-full bg-ink px-6 py-3.5 font-utility text-md font-semibold text-paper hover:opacity-90"
+              className="magnetic press mt-4 inline-flex w-full items-center justify-center gap-2.5 rounded-full bg-ink px-6 py-3.5 font-display text-md font-semibold text-paper hover:opacity-90"
             >
               <span className="relative grid h-5 w-5 place-items-center"><span className="absolute inset-0 animate-ping rounded-full bg-chili/70" /><NavigationArrow size={15} weight="fill" className="relative" /></span> {c.cta}
             </button>
-            <div className="my-5 flex items-center gap-3 font-utility text-xs font-bold uppercase tracking-wide text-ink-faint">
+            <div className="my-5 flex items-center gap-3 font-display text-xs font-bold uppercase tracking-wide text-ink-muted">
               <span className="h-px flex-1 bg-line" />{c.or}<span className="h-px flex-1 bg-line" />
             </div>
             {renderTextForm(true)}
             <div className="mt-6 border-t border-line pt-5">
-              <p className="font-utility text-xs font-bold uppercase tracking-wide text-ink-faint">{c.quickTitle}</p>
+              <p className="font-display text-xs font-bold uppercase tracking-wide text-ink-muted">{c.quickTitle}</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 {wheelItems.slice(0, 6).map((item, i) => (
                   <button key={`${i}-${wheelItemLabel(item, lang)}`} type="button" onClick={() => searchWheel(item)}
-                    className="press rounded-full border border-line-strong bg-paper px-3.5 py-1.5 font-utility text-xs font-semibold text-ink-muted hover:border-chili hover:bg-chili/5 hover:text-chili">
+                    className="press rounded-full border border-line-strong bg-paper px-3.5 py-1.5 font-display text-xs font-semibold text-ink-muted hover:border-chili hover:bg-chili/5 hover:text-chili">
                     {wheelItemLabel(item, lang)}
                   </button>
                 ))}
@@ -615,18 +646,18 @@ export default function NearbyEats() {
           className="flex flex-col items-center gap-5 py-10 text-center"
         >
           <span className="text-4xl">{c.revealEmoji}</span>
-          <p className="font-utility text-sm font-bold uppercase tracking-wide text-ink-faint">{c.wheelTitle}</p>
+          <p className="font-display text-sm font-bold uppercase tracking-wide text-ink-muted">{c.wheelTitle}</p>
           <h2 className="font-display text-3xl md:text-4xl font-bold text-chili">{wheelItemLabel(revealPick, lang)}</h2>
           <div className="flex gap-3 flex-wrap justify-center">
             <button
               onClick={confirmWheelSearch}
-              className="inline-flex items-center gap-2.5 font-utility font-semibold text-md px-7 py-4 rounded-full bg-chili text-chili-ink shadow-soft hover:shadow-lifted transition-shadow"
+              className="inline-flex items-center gap-2.5 font-display font-semibold text-md px-7 py-4 rounded-full bg-chili text-chili-ink shadow-soft hover:shadow-lifted transition-shadow"
             >
               <MagnifyingGlass size={18} weight="bold" /> {c.revealCta}
             </button>
             <button
               onClick={respinFromReveal}
-              className="inline-flex items-center gap-2 font-utility font-semibold text-md px-6 py-3 rounded-full border-[1.5px] border-line-strong hover:border-chili transition-colors"
+              className="inline-flex items-center gap-2 font-display font-semibold text-md px-6 py-3 rounded-full border-[1.5px] border-line-strong hover:border-chili transition-colors"
             >
               🎡 {c.revealRespin}
             </button>
@@ -660,15 +691,15 @@ export default function NearbyEats() {
                   re-run GPS, even after a failed text search. */}
               <button
                 onClick={retry}
-                className="inline-flex items-center gap-2 rounded-full bg-ink px-6 py-3 font-utility text-md font-semibold text-paper transition-opacity hover:opacity-90"
+                className="inline-flex items-center gap-2 rounded-full bg-ink px-6 py-3 font-display text-md font-semibold text-paper transition-opacity hover:opacity-90"
               >
                 <ArrowsClockwise size={16} /> {c.retry}
               </button>
-              <span className="font-utility text-xs font-bold uppercase tracking-wide text-ink-faint">{c.or}</span>
+              <span className="font-display text-xs font-bold uppercase tracking-wide text-ink-muted">{c.or}</span>
               {renderTextForm(false)}
             </>
           )}
-          <button onClick={spinAgain} className="font-utility text-sm font-semibold text-ink-faint transition-colors hover:text-chili">
+          <button onClick={spinAgain} className="font-display text-sm font-semibold text-ink-muted transition-colors hover:text-chili">
             🎡 {c.backToWheel}
           </button>
         </div>
@@ -678,31 +709,23 @@ export default function NearbyEats() {
         <>
           <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: easeOut }}>
             {wheelPick && (
-              <p className="text-center font-utility text-sm font-bold text-ink-faint mb-1.5">🎡 {c.wheelPicked(wheelItemLabel(wheelPick, lang))}</p>
+              <p className="text-center font-display text-sm font-bold text-ink-muted mb-1.5">🎡 {c.wheelPicked(wheelItemLabel(wheelPick, lang))}</p>
             )}
-            <p className="text-center font-utility text-sm font-bold uppercase tracking-wide text-chili mb-3">{c.featuredLabel}</p>
+            <p className="text-center font-display text-sm font-bold uppercase tracking-wide text-chili mb-3">{c.featuredLabel}</p>
             <div className="group overflow-hidden rounded-[24px] border border-chili/60 bg-surface shadow-lifted ring-4 ring-chili/10">
               <div className="zoom-media relative">
-              {/* Eager: this is the hero of the result, and a lazy image that
-                  measures 0x0 on first paint is never fetched at all. */}
-              <RemoteImage
-                src={featured.thumbnailUrl}
-                alt={featured.name}
-                loading="eager"
-                sizeHint="w900-h360-k-no"
-                className="h-48 w-full object-cover md:h-64"
-              />
+              <FeaturedPhoto key={featured.id} place={featured} state={reviews} lang={lang} />
               <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent" />
-              {featured.distanceKm != null && <span className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-surface/95 px-3 py-1 font-utility text-xs font-bold text-ink shadow-soft"><Ruler size={13} className="text-chili" />{c.distance(featured.distanceKm)}</span>}
+              {featured.distanceKm != null && <span className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-surface/95 px-3 py-1 font-display text-xs font-bold text-ink shadow-soft"><Ruler size={13} className="text-chili" />{c.distance(featured.distanceKm)}</span>}
               </div>
               <div className="p-6">
               <div className="flex items-start justify-between gap-3 flex-wrap mb-2">
                 <h2 className="font-display text-2xl font-bold">{featured.name}</h2>
                 {featured.rating != null && (
-                  <span className="flex items-center gap-1.5 font-utility font-bold text-md text-lantern shrink-0">
+                  <span className="flex items-center gap-1.5 font-display font-bold text-md text-lantern shrink-0">
                     <Star size={16} weight="fill" /> {featured.rating.toFixed(1)}
                     {featured.userRatingCount != null && (
-                      <span className="text-ink-faint font-normal text-sm">({c.ratingsCount(featured.userRatingCount)})</span>
+                      <span className="text-ink-muted font-normal text-sm">({c.ratingsCount(featured.userRatingCount)})</span>
                     )}
                   </span>
                 )}
@@ -717,13 +740,13 @@ export default function NearbyEats() {
                 <button
                   onClick={reroll}
                   disabled={results.length < 2}
-                  className="magnetic press shine inline-flex items-center gap-2 font-utility font-semibold text-md px-5 py-2.5 rounded-full bg-chili text-chili-ink disabled:opacity-50"
+                  className="magnetic press shine inline-flex items-center gap-2 font-display min-h-11 font-semibold text-sm px-4 py-2.5 rounded-full bg-chili text-chili-ink disabled:opacity-50"
                 >
                   <ArrowsClockwise size={16} /> {c.reroll}
                 </button>
                 <button
                   onClick={() => showOnMap(featured.id)}
-                  className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-line-strong px-5 py-2.5 font-utility text-md font-semibold transition-colors hover:border-chili"
+                  className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-line-strong px-5 py-2.5 font-display text-md font-semibold transition-colors hover:border-chili"
                 >
                   <MapTrifold size={16} /> {c.showOnMap}
                 </button>
@@ -732,25 +755,25 @@ export default function NearbyEats() {
                     href={featured.mapsUri}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-2 font-utility font-semibold text-md px-5 py-2.5 rounded-full border-[1.5px] border-line-strong hover:border-chili transition-colors"
+                    className="inline-flex items-center gap-2 font-display min-h-11 font-semibold text-sm px-4 py-2.5 rounded-full border-[1.5px] border-line-strong hover:border-chili transition-colors"
                   >
                     {c.viewOnMaps} ↗
                   </a>
                 )}
                 <button
                   onClick={handleLocate}
-                  className="inline-flex items-center gap-2 font-utility font-semibold text-md px-5 py-2.5 rounded-full border-[1.5px] border-line-strong hover:border-chili transition-colors"
+                  className="inline-flex items-center gap-2 font-display min-h-11 font-semibold text-sm px-4 py-2.5 rounded-full border-[1.5px] border-line-strong hover:border-chili transition-colors"
                 >
                   <NavigationArrow size={15} /> {c.restart}
                 </button>
                 <button
                   onClick={spinAgain}
-                  className="inline-flex items-center gap-2 font-utility font-semibold text-md px-5 py-2.5 rounded-full border-[1.5px] border-line-strong hover:border-chili transition-colors"
+                  className="inline-flex items-center gap-2 font-display min-h-11 font-semibold text-sm px-4 py-2.5 rounded-full border-[1.5px] border-line-strong hover:border-chili transition-colors"
                 >
                   🎡 {c.spinAgain}
                 </button>
               </div>
-              <FeaturedReviews place={featured} c={c} />
+              <FeaturedReviews place={featured} c={c} state={reviews} />
               </div>
             </div>
           </motion.div>
@@ -760,6 +783,7 @@ export default function NearbyEats() {
               ref={mapSectionRef}
               className="relative mt-8 h-[72vh] min-h-[520px] scroll-mt-24 overflow-hidden rounded-2xl border border-line bg-paper-2 shadow-soft"
             >
+              <Suspense fallback={<p role="status" className="p-5 text-sm">{lang === 'vi' ? 'Đang tải bản đồ…' : 'Loading map…'}</p>}>
               <ExploreMap
                 places={mapPlaces}
                 criterion="overall"
@@ -772,6 +796,7 @@ export default function NearbyEats() {
                 onUserMove={() => setFollowing(false)}
                 className="h-full"
               />
+              </Suspense>
               {/* The place panel covers the top of the map, so the live banner
                   takes over only once the camera follows the traveller. */}
               {navigating && following && selectedPlace && (
@@ -780,7 +805,7 @@ export default function NearbyEats() {
               {!following && <button
                 type="button"
                 onClick={() => { setMapOpen(false); setSelectedId(null) }}
-                className="absolute right-14 top-3 z-20 inline-flex items-center gap-1.5 rounded-full border border-line bg-surface/95 px-3 py-2 font-utility text-xs font-semibold shadow-soft transition-colors hover:border-chili hover:text-chili"
+                className="absolute right-14 top-3 z-20 inline-flex items-center gap-1.5 rounded-full border border-line bg-surface/95 px-3 py-2 font-display text-xs font-semibold shadow-soft transition-colors hover:border-chili hover:text-chili"
               >
                 <X size={13} /> {c.closeMap}
               </button>}
@@ -815,11 +840,12 @@ export default function NearbyEats() {
                   >
                     <span className="zoom-media block h-full"><RemoteImage
                       src={p.thumbnailUrl}
+                      retryOriginal
                       alt={p.name}
                       sizeHint="w192-h240-k-no"
                       className="h-full min-h-[104px] w-full object-cover"
                       fallback={
-                        <div className="flex h-full min-h-[104px] w-full items-center justify-center bg-paper-2 text-ink-faint">
+                        <div className="flex h-full min-h-[104px] w-full items-center justify-center bg-paper-2 text-ink-muted">
                           <ForkKnife size={22} />
                         </div>
                       }
@@ -827,16 +853,16 @@ export default function NearbyEats() {
                     <div className="flex min-w-0 flex-col gap-1 p-3.5">
                       <span className="truncate text-md font-semibold">{p.name}</span>
                       {p.rating != null && (
-                        <span className="flex items-center gap-1 font-utility text-xs font-bold text-lantern">
+                        <span className="flex items-center gap-1 font-display text-xs font-bold text-lantern">
                           <Star size={12} weight="fill" /> {p.rating.toFixed(1)}
                           {p.userRatingCount != null && (
-                            <span className="font-normal text-ink-faint">({c.ratingsCount(p.userRatingCount)})</span>
+                            <span className="font-normal text-ink-muted">({c.ratingsCount(p.userRatingCount)})</span>
                           )}
                         </span>
                       )}
-                      <span className="truncate text-sm text-ink-faint">{p.address}</span>
+                      <span className="truncate text-sm text-ink-muted">{p.address}</span>
                       {p.distanceKm != null && (
-                        <span className="mt-auto font-utility text-xs text-ink-faint">{c.distance(p.distanceKm)}</span>
+                        <span className="mt-auto font-display text-xs text-ink-muted">{c.distance(p.distanceKm)}</span>
                       )}
                     </div>
                   </motion.button>

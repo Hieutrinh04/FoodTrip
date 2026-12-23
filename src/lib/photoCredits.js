@@ -2,7 +2,7 @@
 // from the CREDITS.md next to them. CC BY and CC BY-SA require the author and
 // licence wherever a photo is shown, so the galleries caption each one.
 
-export const CREDIT_FILES = ['/media/tours/CREDITS.md', '/media/cities/CREDITS.md']
+export const CREDIT_FILES = ['/media/tours/CREDITS.md', '/media/cities/CREDITS.md', '/media/stays/CREDITS.md']
 
 const LINK = /^\[([^\]]*)\]\((\S+)\)$/
 

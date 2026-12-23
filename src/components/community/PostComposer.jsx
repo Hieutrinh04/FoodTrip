@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useToast } from '../ui/Toast.jsx'
-import { Camera, MapPin, MagnifyingGlass, X } from '@phosphor-icons/react'
+import { PublishingTitle, PostPreview } from './Publishing.jsx'
+import { PenNib, PencilSimple, PaperPlaneTilt, Check, Camera, MapPin, MagnifyingGlass, X } from '@phosphor-icons/react'
 import { useAuth } from '../../auth/AuthContext.jsx'
-import { createCommunityPost, updateCommunityPost, prepareCommunityPhoto, discardCommunityDraft } from '../../lib/community.js'
+import { communityPhotoUrl, createCommunityPost, updateCommunityPost, prepareCommunityPhoto, discardCommunityDraft } from '../../lib/community.js'
 import { coordinates, postPayload, MAX_PHOTOS } from '../../lib/communityValidation.js'
 import { verifyPlaceQuery } from '../../lib/videoShare.js'
 import { communityError, readCommunityName, rememberCommunityName, useCommunityText } from './communityUi.js'
@@ -125,36 +126,46 @@ export default function PostComposer({ post, onSaved, onCancel, onLogin }) {
     finally { lock.current = false; if (alive.current) setBusy(false) }
   }
 
+  const images = post ? (post.photo_paths ?? []).map(communityPhotoUrl) : photos.map(photo => photo.url)
   return <section className="community-composer community-card" aria-label={t('Soạn bài chia sẻ', 'Write a post')}>
-    <div className="community-row"><h2>{post ? t('Chỉnh sửa bài viết', 'Edit post') : t('Một nơi đáng để đi.', 'Somewhere worth going.')}</h2><button type="button" className="community-icon" disabled={busy || preparing} onClick={cancel} aria-label={t('Đóng bản nháp', 'Close draft')}><X size={20} /></button></div>
+    <div className="flex items-center justify-between gap-2">
+      <PublishingTitle icon={post ? PencilSimple : PenNib}>{post ? t('Chỉnh sửa bài viết', 'Edit post') : t('Tạo bài viết', 'Create a post')}</PublishingTitle>
+      <button type="button" className="community-icon" disabled={busy || preparing} onClick={cancel} aria-label={t('Đóng bản nháp', 'Close draft')}><X size={20} /></button></div>
     <p className="community-help">{t('Chia sẻ trải nghiệm thật, những góc đẹp và điều bạn ước mình biết trước chuyến đi.', 'Share real experiences, lovely corners and things you wish you knew before visiting.')}</p>
     <form onSubmit={submit}>
       <fieldset disabled={frozen || preparing}>
         <label>{t('Tên hiển thị công khai', 'Public display name')}<input required minLength={2} maxLength={60} value={draft.author_name} onChange={(e) => change('author_name', e.target.value)} autoComplete="nickname" placeholder={t('Ví dụ: Minh thích đi', 'E.g. Alex explores')} /></label>
-        <label>{t('Câu chuyện của bạn', 'Your story')}<textarea required maxLength={3000} rows={5} value={draft.body} onChange={(e) => change('body', e.target.value)} placeholder={t('Nơi này có gì thú vị? Đi lúc nào đẹp, chi phí và lưu ý…', 'What makes this place special? Best time, costs and tips…')} /><span className="community-help">{draft.body.length}/3000</span></label>
+        <label>{t('Câu chuyện của bạn', 'Your story')}<textarea required maxLength={3000} rows={5} value={draft.body} onChange={(e) => change('body', e.target.value)} placeholder={t('Nơi này có gì thú vị? Đi lúc nào đẹp, chi phí và lưu ý…', 'What makes this place special? Best time, costs and tips…')} /><span aria-hidden="true" className="block text-right text-xs font-normal tabular-nums text-ink-muted">{draft.body.length} / 3000</span></label>
         {!post && <div>
-          <label className="community-upload"><Camera size={20} />{t('Thêm ảnh', 'Add photos')} <span>{photos.length}/4</span><input type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={addPhotos} aria-label={t('Chọn ảnh địa điểm', 'Choose place photos')} /></label>
+          <label className="community-upload"><Camera size={20} />{t('Thêm ảnh', 'Add photos')} <span>{photos.length} / {MAX_PHOTOS}</span><input type="file" disabled={photos.length >= MAX_PHOTOS} multiple accept="image/jpeg,image/png,image/webp" onChange={addPhotos} aria-label={t('Chọn ảnh địa điểm', 'Choose place photos')} /></label>
           <p className="community-help">{t('JPG, PNG, WebP · tối đa 10 MB/ảnh. Ảnh được nén và bỏ dữ liệu GPS gốc.', 'JPG, PNG, WebP · up to 10 MB each. Photos are compressed and original GPS metadata removed.')}</p>
           <div className="community-photo-previews">{photos.map((photo, index) => <div key={photo.id}><img src={photo.url} alt={t(`Ảnh đã chọn ${index + 1}`, `Selected photo ${index + 1}`)} /><button type="button" onClick={() => removePhoto(photo.id)} aria-label={t(`Bỏ ảnh ${index + 1}`, `Remove photo ${index + 1}`)}><X size={16} /></button></div>)}</div>
         </div>}
-        {post && <p className="community-help">{t('Ảnh đã đăng được giữ nguyên khi chỉnh sửa nội dung.', 'Published photos are preserved when editing text.')}</p>}
+        {post && images.length > 0 && <div>
+          <div className="community-photo-previews">{images.map(url => <div key={url}><img src={url} alt={t('Ảnh đã đăng', 'Published photo')} /></div>)}</div>
+          <p className="community-help">{t('Ảnh đã đăng được giữ nguyên khi chỉnh sửa nội dung.', 'Published photos are preserved when editing text.')}</p>
+        </div>}
         <div className="community-place-editor">
           <h3><MapPin size={18} />{t('Địa điểm cụ thể', 'Exact location')}</h3>
-          <label>{t('Tìm địa điểm', 'Find a place')}<div className="community-search-row"><input maxLength={300} value={query} onChange={(e) => { setQuery(e.target.value); searchToken.current++; setSearching(false); setCandidates([]); setSearchNotice('') }} placeholder={t('Tên địa điểm, tỉnh/thành phố', 'Place name, city or region')} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); search() } }} /><button className="community-button" type="button" onClick={search} disabled={searching || query.trim().length < 2}><MagnifyingGlass size={18} />{searching ? '…' : t('Tìm', 'Find')}</button></div></label>
+          <p className="text-sm text-ink-muted">{t('Chọn kết quả tìm kiếm để điền địa chỉ và tọa độ, hoặc nhập tay và ghim trên bản đồ.', 'Select a search result to fill the address and coordinates, or enter details and pin the location on the map.')}</p>
+          <div className="community-search-row"><label className="min-w-0 flex-1 text-sm font-semibold">{t('Tìm địa điểm', 'Find a place')}<input maxLength={300} value={query} onChange={(e) => { setQuery(e.target.value); searchToken.current++; setSearching(false); setCandidates([]); setSearchNotice('') }} placeholder={t('Tên địa điểm, tỉnh/thành phố', 'Place name, city or region')} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); search() } }} /></label><button className="community-button" type="button" onClick={search} disabled={searching || query.trim().length < 2}><MagnifyingGlass size={18} />{searching ? '…' : t('Tìm', 'Find')}</button></div>
           {searchNotice && <p className="community-help" role="status">{searchNotice}</p>}
           <div className="community-candidates">{candidates.map((place, index) => <button type="button" key={place.placeId || index} onClick={() => { setDraft((old) => ({ ...old, place_name: place.name, address: place.address || '', ...place.location })); setCandidates([]); setMapOpen(true) }}><strong>{place.name}</strong><span>{place.address}</span></button>)}</div>
+          <div className="grid gap-3 text-sm font-semibold sm:grid-cols-2">
           <label>{t('Tên địa điểm', 'Place name')}<input required minLength={2} maxLength={200} value={draft.place_name} onChange={(e) => change('place_name', e.target.value)} /></label>
           <label>{t('Địa chỉ / khu vực', 'Address / area')}<input required minLength={2} maxLength={500} value={draft.address} onChange={(e) => change('address', e.target.value)} /></label>
+          </div>
           <div className="community-coordinates"><label>{t('Vĩ độ', 'Latitude')}<input required type="number" min="-90" max="90" step="any" value={draft.lat} onChange={(e) => change('lat', e.target.value)} placeholder="10.7769" /></label><label>{t('Kinh độ', 'Longitude')}<input required type="number" min="-180" max="180" step="any" value={draft.lng} onChange={(e) => change('lng', e.target.value)} placeholder="106.7009" /></label></div>
           <button type="button" className="community-text-button" onClick={() => setMapOpen((value) => !value)} aria-expanded={mapOpen}><MapPin size={16} />{mapOpen ? t('Ẩn bản đồ', 'Hide map') : t('Chọn / kiểm tra ghim trên bản đồ', 'Choose / check the pin on the map')}</button>
           {mapOpen && <Suspense fallback={<p role="status">{t('Đang tải bản đồ…', 'Loading map…')}</p>}><CommunityMap lat={point?.lat ?? 16.0471} lng={point?.lng ?? 108.2068} onChoose={frozen ? undefined : (location) => setDraft((old) => ({ ...old, ...location }))} /></Suspense>}
         </div>
+        <PostPreview t={t} byline={draft.author_name} text={draft.body} photos={images} places={[{ name: draft.place_name, address: draft.address }]} />
         <label className="community-consent"><input type="checkbox" required checked={consent} onChange={(e) => setConsent(e.target.checked)} />{t('Tôi đồng ý công khai nội dung, ảnh và vị trí địa điểm này. Không chia sẻ địa chỉ riêng tư của người khác.', 'I agree to publish this content, photos and place location. Do not share someone else’s private address.')}</label>
       </fieldset>
       {preparing && <p role="status">{t('Đang xử lý ảnh…', 'Preparing photos…')}</p>}
       {error && <p className="community-error" role="alert">{error}</p>}
       {attempted && !busy && <p className="community-help">{t('Nhấn “Thử đăng lại” để kiểm tra và hoàn tất đúng bài này, tránh đăng trùng. Nội dung tạm khóa trong lúc xác minh.', 'Choose “Retry publishing” to verify and finish this same post without duplicates. The draft is temporarily locked.')}</p>}
-      <div className="community-actions"><button type="submit" className="community-button community-primary" disabled={busy || preparing}>{busy ? progress || t('Đang lưu…', 'Saving…') : post ? t('Lưu thay đổi', 'Save changes') : attempted ? t('Thử đăng lại', 'Retry publishing') : t('Đăng chia sẻ', 'Publish post')}</button><button type="button" className="community-button" disabled={busy || preparing} onClick={cancel}>{t('Hủy', 'Cancel')}</button></div>
+      <div className="community-actions"><button type="submit" className="community-button community-primary" disabled={busy || preparing}>{post ? <Check size={18} /> : <PaperPlaneTilt size={18} />}{busy ? progress || t('Đang lưu…', 'Saving…') : post ? t('Lưu thay đổi', 'Save changes') : attempted ? t('Thử đăng lại', 'Retry publishing') : t('Đăng chia sẻ', 'Publish post')}</button><button type="button" className="community-button" disabled={busy || preparing} onClick={cancel}>{t('Hủy', 'Cancel')}</button></div>
     </form>
   </section>
 }

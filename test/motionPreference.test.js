@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MOTION_KEY, effectiveMotion, nextMotionChoice, readMotionChoice, saveMotionChoice } from '../src/lib/motionPreference.js'
+import { lightEffects, MOTION_KEY, effectiveMotion, nextMotionChoice, readMotionChoice, saveMotionChoice } from '../src/lib/motionPreference.js'
 
 function memoryStorage() {
   const m = new Map()
@@ -32,4 +32,12 @@ test('the choice is remembered, auto leaves nothing stored, junk reads as auto',
   const broken = { getItem() { throw new Error('blocked') }, setItem() { throw new Error('blocked') } }
   assert.equal(readMotionChoice(broken), 'auto')
   assert.doesNotThrow(() => saveMotionChoice('on', broken))
+})
+
+test('limited hardware or data saver reduce decorative layers only', () => {
+  assert.equal(lightEffects({}), false)
+  assert.equal(lightEffects({ hardwareConcurrency: 8, deviceMemory: 8 }), false)
+  assert.equal(lightEffects({ hardwareConcurrency: 4 }), true)
+  assert.equal(lightEffects({ deviceMemory: 2 }), true)
+  assert.equal(lightEffects({ connection: { saveData: true } }), true)
 })

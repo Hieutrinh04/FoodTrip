@@ -1,3 +1,4 @@
+import {approveItinerary,withCompletedItinerary} from '../fixtures/itineraryReview.js'
 import {test,expect} from '@playwright/test'
 import {mockBackend} from '../fixtures/backend.js'
 
@@ -19,7 +20,9 @@ for(const roundtrip of [false,true])test(`Demo small transfer shows actual balan
     return r.fulfill({json:[]})
   })
   await page.route('**/functions/v1/sepay-create-payment',r=>r.fulfill({json:{status:'ok',amount:1920-received,totalAmount:1920,receivedAmount:received,catalogueAmount:1920000,demoTransfer:true,content:'FTSMALL00001',bank:'QA BANK',accountNumber:'0123456789',accountName:'DEMO QA',qrUrl:'https://example.test/small-qr.png'}}))
+  await withCompletedItinerary(page)
   await page.goto(roundtrip?'/bus/roundtrip/ticket/'+id:'/bus/ticket/'+id)
+  await approveItinerary(page)
   await expect(page.getByRole('note')).toContainText('Giá minh hoạ 1.920.000đ')
   await expect(page.getByRole('note')).toContainText('chỉ 1.920đ')
   await expect(page.getByRole('img',{name:/VietQR 1.920đ/})).toBeVisible()

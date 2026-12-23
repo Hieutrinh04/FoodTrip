@@ -22,6 +22,7 @@ export default defineConfig(({ mode }) => ({
       'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify(process.env.VITE_SUPABASE_ANON_KEY ?? 'sb_publishable_e2e_mock_only'),
       'import.meta.env.VITE_TRACK_ASIA_API_KEY': JSON.stringify(''),
       'import.meta.env.VITE_TRACK_ASIA_API_KEY_BACKUP': JSON.stringify(''),
+      'import.meta.env.VITE_TRACK_ASIA_API_KEY_BACKUP_2': JSON.stringify(''),
       'import.meta.env.VITE_GOOGLE_MAPS_EMBED_KEY': JSON.stringify(''),
     },
   } : {}),

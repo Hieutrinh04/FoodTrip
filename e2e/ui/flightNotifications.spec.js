@@ -1,3 +1,4 @@
+import {approveItinerary, withCompletedItinerary} from '../fixtures/itineraryReview.js'
 import {test,expect} from '@playwright/test'
 import {mockBackend} from '../fixtures/backend.js'
 
@@ -32,7 +33,9 @@ test('flight notices refresh immediately, filter, open the exact ticket and keep
     add(notice('flight_demo.refunded','Đã huỷ vé và hoàn tiền máy bay Demo','Đã hoàn 4.000.000đ Demo. Ghế cả hai lượt đã được trả lại.','refund-notice'))
     return r.fulfill({json:row})
   })
-  await page.goto('/bookings')
+  // An active ticket search keeps the itinerary available for payment review.
+  await withCompletedItinerary(page)
+  await page.goto('/tickets?type=flight')
   await page.getByRole('button',{name:/^Thông báo/}).click()
   const menu=page.getByRole('menu',{name:'Danh sách thông báo'})
   await menu.getByRole('button',{name:'Máy bay',exact:true}).click()
@@ -40,13 +43,14 @@ test('flight notices refresh immediately, filter, open the exact ticket and keep
   await menu.getByRole('menuitem').click()
   await expect(page).toHaveURL(new RegExp('/flights/ticket/'+id))
   const feed=page.getByRole('region',{name:'Thông báo của vé'})
-  await expect(feed.getByRole('heading',{name:'Đã giữ chỗ vé máy bay Demo',exact:true})).toBeVisible()
-  await page.getByRole('button',{name:'Xác nhận thanh toán Demo',exact:true}).click()
-  await expect(feed.getByRole('heading',{name:'Đã xác nhận thanh toán vé máy bay Demo',exact:true})).toBeVisible()
+  await expect(feed.getByRole('heading',{name:"Đã giữ chỗ vé máy bay mô phỏng",exact:true})).toBeVisible()
+  await approveItinerary(page)
+  await page.getByRole('button',{name:"Xác nhận thanh toán mô phỏng",exact:true}).click()
+  await expect(feed.getByRole('heading',{name:"Đã xác nhận thanh toán vé máy bay mô phỏng",exact:true})).toBeVisible()
   await expect(page.getByRole('button',{name:'Thông báo (2 chưa đọc)',exact:true})).toBeVisible()
-  await page.getByRole('button',{name:'Huỷ vé Demo',exact:true}).click()
-  await page.getByRole('button',{name:'Xác nhận huỷ Demo',exact:true}).click()
-  await expect(feed.getByRole('heading',{name:'Đã huỷ vé và hoàn tiền máy bay Demo',exact:true})).toBeVisible()
+  await page.getByRole('button',{name:"Huỷ vé",exact:true}).click()
+  await page.getByRole('button',{name:"Xác nhận huỷ mô phỏng",exact:true}).click()
+  await expect(feed.getByRole('heading',{name:"Đã huỷ vé và hoàn tiền máy bay mô phỏng",exact:true})).toBeVisible()
   await expect(feed.locator('li')).toHaveCount(3)
   feedBroken=true;await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
   await expect(feed.getByRole('alert')).toBeVisible();await expect(feed.locator('li')).toHaveCount(3)
@@ -75,7 +79,7 @@ test('expired notification opens canonical expired ticket and menu fits a short 
   await menu.getByRole('button',{name:'Máy bay',exact:true}).click()
   await menu.getByRole('menuitem').click()
   await expect(page.getByTestId('flight-ticket')).toContainText('Hết hạn giữ chỗ')
-  await expect(page.getByRole('button',{name:'Xác nhận thanh toán Demo',exact:true})).toHaveCount(0)
-  await expect(page.getByRole('link',{name:'Tìm chuyến Demo khác',exact:true})).toBeVisible()
+  await expect(page.getByRole('button',{name:"Xác nhận thanh toán mô phỏng",exact:true})).toHaveCount(0)
+  await expect(page.getByRole('link',{name:"Tìm chuyến mô phỏng khác",exact:true})).toBeVisible()
   mock.assertNoErrors()
 })

@@ -1,6 +1,6 @@
+import { personalPage, PersonalHeader, personalAction } from '../components/account/PersonalPage.jsx'
 import { useEffect, useMemo, useState } from 'react'
 import { useParams, Link } from 'react-router-dom'
-import { motion } from 'framer-motion'
 import { MapTrifold, LinkBreak } from '@phosphor-icons/react'
 import ItineraryTicket from '../components/ticket/ItineraryTicket.jsx'
 import { getCity, getPlace, registerCustomPlaces } from '../data/destinations.js'
@@ -12,7 +12,6 @@ import { fetchCustomPlaces } from '../lib/customPlacesCache.js'
 import EmptyState from '../components/ui/EmptyState.jsx'
 import Spinner from '../components/ui/Spinner.jsx'
 import { useLanguage } from '../i18n/LanguageContext.jsx'
-import { fadeUp, staggerContainer } from '../motion/variants.js'
 
 const C = {
   vi: {
@@ -84,13 +83,7 @@ export default function SharedTrip() {
   }, [id])
 
   return (
-    <div className="max-w-[1180px] mx-auto px-5 md:px-8 py-12 md:py-16">
-      <motion.div initial="hidden" animate="show" variants={staggerContainer(0.08)} className="max-w-[700px] mb-10">
-        <motion.span variants={fadeUp} className="eyebrow eyebrow-tick">
-          {c.eyebrow}
-        </motion.span>
-      </motion.div>
-
+    <div className={personalPage}>
       {status === 'loading' && <Spinner label={c.loading} />}
       {status === 'not-found' && (
         <EmptyState
@@ -108,20 +101,10 @@ export default function SharedTrip() {
 
       {status === 'ready' && trip && (
         <>
-          {trip.start_date && (
-            <GettingThere
-              originId={originChoice}
-              onOriginChange={setOriginChoice}
-              cityId={trip.city_id}
-              cityName={tripCity(trip)?.name?.[lang] ?? trip.custom_city_name}
-              location={tripLocation}
-              startDate={trip.start_date}
-              duration={trip.duration}
-              people={trip.people}
-              lang={lang}
-            />
-          )}
-          <ItineraryTicket
+          <PersonalHeader title={c.eyebrow} icon={MapTrifold}>
+            <Link to="/plan" className={personalAction}>{c.cta}</Link>
+          </PersonalHeader>
+          <ItineraryTicket savedView key={id}
             city={tripCity(trip)}
             days={trip.days}
             tours={trip.tours ?? []}
@@ -133,14 +116,19 @@ export default function SharedTrip() {
             preferredTags={trip.prefs ?? []}
             animate="mount"
           />
-          <div className="text-center mt-8">
-            <Link
-              to="/plan"
-              className="inline-flex items-center gap-2 font-utility font-semibold text-md px-6 py-[14px] rounded-full bg-chili text-chili-ink shadow-soft hover:shadow-lifted transition-shadow"
-            >
-              <MapTrifold size={16} /> {c.cta}
-            </Link>
-          </div>
+          {trip.start_date && (
+            <div className="no-print mt-5"><GettingThere
+              originId={originChoice}
+              onOriginChange={setOriginChoice}
+              cityId={trip.city_id}
+              cityName={tripCity(trip)?.name?.[lang] ?? trip.custom_city_name}
+              location={tripLocation}
+              startDate={trip.start_date}
+              duration={trip.duration}
+              people={trip.people}
+              lang={lang}
+            /></div>
+          )}
         </>
       )}
     </div>

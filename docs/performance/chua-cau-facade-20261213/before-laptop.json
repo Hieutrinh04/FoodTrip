@@ -1,0 +1,95 @@
+{
+  "measuredAt": "2026-12-13T01:25:15.782Z",
+  "width": 1280,
+  "cpuRate": 1,
+  "sceneId": "chua-cau",
+  "revisit": true,
+  "viaHome": true,
+  "warmMs": 0,
+  "environment": "Headless Chromium software GPU; 2 CPU/2GB hints, mocked backend, no network throttle. DPR/ambient policy recorded in config. Single run; submitted FPS is renderer callback throughput, not displayed/GPU-complete FPS. Input timings include CDP protocol latency.",
+  "config": {
+    "facadeBaseline": true,
+    "legacy": false,
+    "coldCache": false,
+    "switchBaseline": false,
+    "fixedDpr": true,
+    "settlingProbe": true,
+    "rawEntry": false,
+    "lanternBaseline": false,
+    "roofBaseline": false,
+    "normalBaseline": false,
+    "cacheProbe": true,
+    "priorityBaseline": false,
+    "staticRenderBaseline": false,
+    "cpuProfile": false,
+    "entrySourceBaseline": false,
+    "waterBaseline": false,
+    "renderHistoryBaseline": false,
+    "ambientTime": 12
+  },
+  "windowMs": 6000,
+  "firstFrameAtMs": 29390.70000000298,
+  "entryToFirstFrameMs": 6051,
+  "rafTicks": 8,
+  "rafGapP95Ms": 902.2999999970198,
+  "longestRafGapMs": 902.2999999970198,
+  "submittedFrames": 8,
+  "submittedGapP95Ms": 972.2000000029802,
+  "longTaskOverlapMs": 5970.29999999702,
+  "inputHandlerLatencyMs": 893,
+  "inputSentOffsetMs": 5,
+  "inputSimulationLatencyMs": 940,
+  "inputSubmittedLatencyMs": 968,
+  "gpu": null,
+  "modelRequests": 0,
+  "renderTimes": [
+    {
+      "at": 30340.5,
+      "duration": 22.30000001192093
+    },
+    {
+      "at": 31131.30000001192,
+      "duration": 9.399999991059303
+    },
+    {
+      "at": 31912,
+      "duration": 9.900000005960464
+    },
+    {
+      "at": 32635.5,
+      "duration": 9.400000005960464
+    },
+    {
+      "at": 33376.40000000596,
+      "duration": 10.299999997019768
+    },
+    {
+      "at": 34238.80000001192,
+      "duration": 9.399999991059303
+    },
+    {
+      "at": 34999.70000000298,
+      "duration": 21.900000005960464
+    }
+  ],
+  "facadePaints": {
+    "colourPaints": 8,
+    "glowPaints": 8
+  },
+  "imageCacheAtReturn": {
+    "entries": 18,
+    "bytes": 4161536,
+    "maxBytes": 4194304,
+    "surfaceBytes": 2097152,
+    "facadeBytes": 2064384
+  },
+  "entryDpr": 0.85,
+  "canvasDpr": 0.85,
+  "steady": {
+    "windowMs": 6025.899999991059,
+    "submittedFrames": 8,
+    "submittedFps": 1.3276025158087372
+  },
+  "activeJSHeapBytes": 29092572,
+  "errors": []
+}

@@ -1,11 +1,15 @@
 import * as THREE from 'three'
 
-/** Distant matte scenery keeps painted colour and lit volume without PBR reflections.
- * Metals, glass and foreground architecture retain their original materials. */
-export function sceneryMaterial(source) {
-  if (source.type !== 'MeshStandardMaterial' || source.roughness < 0.75 || source.metalness > 0.05 ||
+/** Matte surfaces keep painted colour and lit volume without PBR reflections.
+ * Callers preserve mapped foreground architecture; metals, glass, relief and
+ * custom shaders always retain their original materials. */
+export function canSimplifySceneryMaterial(source) {
+  return !(source.type !== 'MeshStandardMaterial' || source.roughness < 0.75 || source.metalness > 0.05 ||
     source.transparent || source.normalMap || source.bumpMap || source.roughnessMap || source.metalnessMap || source.aoMap || source.envMap ||
-    source.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) return source.clone()
+    source.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile)
+}
+export function sceneryMaterial(source) {
+  if (!canSimplifySceneryMaterial(source)) return source.clone()
   return new THREE.MeshLambertMaterial({
     color: source.color, map: source.map, emissive: source.emissive, emissiveMap: source.emissiveMap,
     emissiveIntensity: source.emissiveIntensity, vertexColors: source.vertexColors,

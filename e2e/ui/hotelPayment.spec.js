@@ -1,3 +1,4 @@
+import {approveItinerary, withCompletedItinerary} from '../fixtures/itineraryReview.js'
 import { test, expect } from '@playwright/test'
 import { mockBackend } from '../fixtures/backend.js'
 
@@ -21,7 +22,7 @@ async function hotelBackend(page, { mode }) {
   })
   const summary = () => ({ id: BOOKING, hotelName: 'Homestay giả lập', roomName: 'Phòng đôi', checkIn: day(5), checkOut: day(6), nights: 1, guests: 2, holdUntil: new Date(Date.now() + 1800000).toISOString(), mock: mode === 'mock' })
   await page.route('**/rpc/hotel_booking_status', (route) => json(route, [{ hotel_place_id: HOTEL, name: 'Homestay giả lập', address: 'Đà Nẵng', cancellation_policy: 'flexible' }]))
-  await page.route('**/rpc/hotel_room_quote', (route) => json(route, { managed: true, rooms: [{ id: ROOM, name: 'Phòng đôi', capacity: 2, total_price: 650000, rooms_left: 3 }] }))
+  await page.route('**/rpc/hotel_room_quote', (route) => json(route, { managed: true, payment: { online: true }, rooms: [{ id: ROOM, name: 'Phòng đôi', capacity: 2, total_price: 650000, rooms_left: 3 }] }))
   await page.route('**/rpc/reserve_partner_room', (route) => { state.reserve.push(route.request().postDataJSON()); return json(route, booking()) })
   await page.route('**/rpc/mock_sepay_transfer', (route) => {
     const body = route.request().postDataJSON()
@@ -43,20 +44,32 @@ async function hotelBackend(page, { mode }) {
   return { mock, state }
 }
 
-async function bookRoom(page, button) {
-  await page.goto(`/booking/${HOTEL}?in=${day(5)}&out=${day(6)}&guests=2`, { waitUntil: 'domcontentloaded' })
-  await page.getByRole('button', { name: /Phòng đôi/ }).click()
+test('lưu phòng vào lịch trình trước khi tạo đơn', async ({page}) => {
+  const {mock, state} = await hotelBackend(page, {mode:'ready'})
+  await page.goto(`/booking/${HOTEL}?in=${day(5)}&out=${day(6)}&guests=2`)
+  await page.getByRole('button', {name:/Phòng đôi/}).click()
   await page.locator('input[autocomplete="name"]').fill('Nguyễn An')
   await page.locator('input[autocomplete="tel"]').fill('0912345678')
-  await page.getByRole('button', { name: button }).click()
-  await expect(page).toHaveURL(new RegExp(`/pay/${BOOKING}$`))
+  await page.getByRole('button', {name:'Lưu phòng & xem lịch trình'}).click()
+  await expect(page).toHaveURL(/\/plan$/)
+  const selected = page.getByRole('region', {name:'Dịch vụ đã chọn'})
+  await expect(selected).toContainText('Phòng đôi')
+  await expect(selected).toContainText('650.000')
+  expect(state.reserve).toHaveLength(0)
+  mock.assertNoErrors()
+})
+
+async function openExistingBooking(page) {
+  await withCompletedItinerary(page)
+  await page.goto('/pay/' + BOOKING)
+  await expect(page.getByRole('img', {name:/VietQR/})).toHaveCount(0)
 }
 
-test('khách sạn, chế độ mock: đặt phòng, mô phỏng đúng số tiền, thấy phiếu đặt phòng', async ({ page }) => {
+test('khách sạn, chế độ mock: mô phỏng đúng số tiền, thấy phiếu đặt phòng', async ({ page }) => {
   const { mock, state } = await hotelBackend(page, { mode: 'mock' })
-  await bookRoom(page, 'Đặt phòng & thử thanh toán SePay')
-  expect(state.reserve[0]).toMatchObject({ p_room: ROOM, p_in: day(5), p_out: day(6), p_guests: 2, p_total: 650000, p_phone: '0912345678' })
+  await openExistingBooking(page)
   await expect(page.getByRole('heading', { name: 'Thử thanh toán SePay' })).toBeVisible()
+  await approveItinerary(page)
   await page.getByRole('button', { name: 'Đúng số tiền' }).click()
   await expect(page.getByText('Đủ tiền: đơn đã thanh toán thử')).toBeVisible()
   expect(state.simulate[0]).toMatchObject({ p_booking: BOOKING, p_scenario: 'exact' })
@@ -68,8 +81,9 @@ test('khách sạn, chế độ mock: đặt phòng, mô phỏng đúng số ti�
 
 test('khách sạn, SePay thật: hiện QR và thông tin chuyển khoản, tự chuyển sang đã nhận khi tiền về', async ({ page }) => {
   const { mock, state } = await hotelBackend(page, { mode: 'ready' })
-  await bookRoom(page, 'Đặt phòng & chuyển khoản')
+  await openExistingBooking(page)
   await expect(page.getByRole('heading', { name: 'Quét mã để thanh toán' })).toBeVisible()
+  await approveItinerary(page)
   await expect(page.getByText('962471C8L9')).toBeVisible()
   await expect(page.getByText('650.000đ').first()).toBeVisible()
   state.status = 'paid'

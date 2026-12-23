@@ -1,3 +1,4 @@
+import {serviceDisplayName} from '../lib/serviceDisplayName.js'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Bus, ArrowRight, MapPin, Phone, Handshake } from '@phosphor-icons/react'
@@ -23,7 +24,7 @@ export default function BusOperators() {
     busOperatorDirectory().then((operators) => { if (live) setState({ operators }) }).catch((error) => { if (live) setState({ error }) })
     return () => { live = false }
   }, [attempt])
-  return <div className="mx-auto max-w-[1120px] px-5 py-10 md:px-8 md:py-14">
+  return <div className="service-page max-w-[1120px]">
     <span className="eyebrow eyebrow-tick">FoodTrip · Bus</span>
     <h1 className="mt-3 text-3xl font-bold md:text-4xl">{t('Chọn nhà xe cho hành trình của bạn', 'Choose an operator for your journey')}</h1>
     <p className="mt-3 max-w-[65ch] text-ink-muted">{t('Xem giới thiệu, loại xe và các tuyến của từng nhà xe. Các chuyến giả lập được ghi nhãn riêng; vé xe thật do nhà xe đối tác vận hành.', 'Browse each operator’s profile, coaches and routes. Simulation departures are labelled; real transport is operated by partner companies.')}</p>
@@ -31,7 +32,7 @@ export default function BusOperators() {
     {state.loading ? <Spinner label="…" /> : state.error ? <div role="alert"><p>{busError(state.error, lang)}</p><button type="button" onClick={() => setAttempt(attempt + 1)} className={`${ghost} mt-3`}>{t('Thử lại', 'Retry')}</button></div> : <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
       {state.operators.length === 0 && <p>{t('Chưa có nhà xe mở tuyến.', 'No operators have published routes yet.')}</p>}
       {state.operators.map((o) => <article key={o.id} className="flex min-w-0 flex-col rounded-2xl border border-line bg-surface p-5 shadow-soft">
-        <Bus size={30} className="text-chili" /><h2 className="mt-3 text-xl font-bold">{o.name}</h2>
+        <Bus size={30} className="text-chili" /><h2 className="mt-3 text-xl font-bold">{serviceDisplayName(o.name,lang)}</h2>
         {o.is_simulated && <div className="mt-2"><SimulationBadge lang={lang} /></div>}
         <p className="mt-3 line-clamp-3 text-sm text-ink-muted">{o.description || t('Xem tuyến, loại xe và điểm đón trả của nhà xe.', 'View this operator’s routes, coaches and pick-up points.')}</p>
         <p className="mt-3 text-sm font-semibold">{o.routes} {t('tuyến', 'routes')} · {o.vehicles} {t('xe đang hoạt động', 'active coaches')}</p>
@@ -52,7 +53,7 @@ function OperatorProfile({ id }) {
   const [state, setState] = useState({ loading: true })
   const [date, setDate] = useState(today)
   const [attempt, setAttempt] = useState(0)
-  usePageMeta({ title: state.operator?.name ?? t('Nhà xe', 'Bus operator') })
+  usePageMeta({ title: serviceDisplayName(state.operator?.name,lang) ?? t('Nhà xe', 'Bus operator') })
   useEffect(() => {
     let live = true
     publicBusOperator(id).then((operator) => { if (live) setState({ operator }) }).catch((error) => { if (live) setState({ error }) })
@@ -61,9 +62,9 @@ function OperatorProfile({ id }) {
   if (state.loading) return <div className="py-16"><Spinner label="…" /></div>
   if (state.error) return <div role="alert" className="mx-auto max-w-[900px] px-5 py-14"><h1 className="text-2xl font-bold">{t('Chưa tải được nhà xe', 'Operator unavailable')}</h1><p className="mt-2">{busError(state.error, lang)}</p><div className="mt-4 flex gap-3"><button type="button" className={ghost} onClick={() => setAttempt(attempt + 1)}>{t('Thử lại', 'Retry')}</button><Link to="/bus/operators" className={button}>{t('Nhà xe khác', 'Other operators')}</Link></div></div>
   const o = state.operator
-  return <div className="mx-auto max-w-[1120px] px-5 py-10 md:px-8 md:py-14">
+  return <div className="service-page max-w-[1120px]">
     <Link to="/bus/operators" className="text-sm text-chili underline">{t('Tất cả nhà xe', 'All operators')}</Link>
-    <h1 className="mt-4 text-3xl font-bold md:text-4xl">{o.name}</h1>
+    <h1 className="mt-4 text-3xl font-bold md:text-4xl">{serviceDisplayName(o.name,lang)}</h1>
     {o.is_simulated && <BusSimulationNotice lang={lang} />}
     <p className="mt-4 max-w-[70ch] whitespace-pre-line text-ink-muted">{o.description}</p>
     <div className="mt-4 flex flex-wrap gap-4 text-sm"><span className="flex items-center gap-2"><MapPin size={17} />{o.address}</span>{o.phone && <a href={`tel:${o.phone.replace(/[^\d+]/g, '')}`} className="flex items-center gap-2 text-chili"><Phone size={17} />{o.phone}</a>}</div>
@@ -72,7 +73,7 @@ function OperatorProfile({ id }) {
       {o.routes.length === 0 && <p className="mt-4 text-ink-muted">{t('Nhà xe chưa mở tuyến. Hãy quay lại sau.', 'No routes published yet. Please check back later.')}</p>}
       <ul className="mt-5 grid gap-3">{o.routes.map((r) => <li key={r.id} className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line p-4"><div><h3 className="font-bold">{r.from_name} → {r.to_name}</h3><p className="mt-1 text-sm text-ink-muted">{r.pickup} → {r.dropoff} · {r.duration_minutes} {t('phút dự kiến', 'estimated minutes')}</p></div><Link aria-disabled={!date || date < today()} onClick={(e) => { if (!date || date < today()) e.preventDefault() }} to={`/bus?${new URLSearchParams({ from: r.from_stop, to: r.to_stop, date, people: '1', operator: o.id })}`} className={button}>{t('Tìm chuyến nhà xe này', 'Search this operator')}</Link></li>)}</ul>
     </section>
-    <section className="mt-8"><h2 className="text-xl font-bold">{t('Đội xe', 'Coaches')}</h2><div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{o.vehicles.map((v, i) => <article key={`${v.name}-${i}`} className="rounded-xl border border-line bg-surface p-4"><Bus size={22} className="text-chili" /><h3 className="mt-2 font-bold">{v.name}</h3><p className="mt-1 text-sm text-ink-muted">{VEHICLE_KINDS[v.kind]?.[lang]} · {v.seat_count} {t('chỗ', 'seats')}</p></article>)}</div></section>
+    <section className="mt-8"><h2 className="text-xl font-bold">{t('Đội xe', 'Coaches')}</h2><div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{o.vehicles.map((v, i) => <article key={`${v.name}-${i}`} className="rounded-xl border border-line bg-surface p-4"><Bus size={22} className="text-chili" /><h3 className="mt-2 font-bold">{serviceDisplayName(v.name,lang)}</h3><p className="mt-1 text-sm text-ink-muted">{VEHICLE_KINDS[v.kind]?.[lang]} · {v.seat_count} {t('chỗ', 'seats')}</p></article>)}</div></section>
   </div>
 }
 

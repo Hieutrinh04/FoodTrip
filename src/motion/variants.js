@@ -33,18 +33,10 @@ export function staggerContainer(stagger = 0.08, delay = 0) {
 
 export const viewportOnce = { once: true, amount: 0.2, margin: '0px 0px -80px 0px' }
 
+// Do not transform the page root: fixed modals and sticky controls live inside it.
 export const pageVariants = {
-  initial: { opacity: 0, y: 18 },
-  animate: {
-    opacity: 1,
-    y: 0,
-    transition: { duration: 0.45, ease: easeOut, when: 'beforeChildren' },
-  },
-  exit: {
-    opacity: 0,
-    y: -10,
-    transition: { duration: 0.3, ease: easeInOut },
-  },
+  initial: { opacity: 0.55 },
+  animate: { opacity: 1, transition: { duration: 0.22, ease: easeOut } },
 }
 
 export const cardHover = {

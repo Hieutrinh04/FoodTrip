@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import PlacePhotos from './PlacePhotos.jsx'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowSquareOut, Article, CaretDown, Clock, FacebookLogo, Globe, InstagramLogo, MapPin, NavigationArrow, Phone, PlayCircle, SpinnerGap, Star, TiktokLogo, YoutubeLogo, X , Motorcycle, Car, PersonSimpleWalk } from '@phosphor-icons/react'
 import { fetchYoutubeShorts } from '../../lib/youtubeShorts.js'
@@ -75,60 +76,47 @@ function routeDuration(seconds, copy) {
 function StartNavigationButton({ onStart, copy }) {
   if (!onStart) return null
   return (
-    <button type="button" onClick={onStart} className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-full bg-[#2583d8] px-4 py-2.5 font-utility text-sm font-semibold text-white shadow-soft transition-shadow hover:shadow-lifted">
+    <button type="button" onClick={onStart} className="mt-2.5 flex w-full items-center justify-center gap-2 min-h-11 rounded-full bg-chili px-4 py-2.5 font-display text-sm font-semibold text-chili-ink shadow-soft transition-shadow hover:shadow-lifted">
       <NavigationArrow size={15} weight="fill" />{copy.startNavigation}
     </button>
   )
 }
 
 function RouteBar({ route, status, hasOrigin, transport, onTransportChange, onStartNavigation, copy }) {
-  // Navigation finds the traveller itself, so it is offered even before a
-  // starting point is known.
-  if (!hasOrigin) {
-    return (
-      <div className="mt-3">
-        <p className="rounded-xl border border-dashed border-line-strong px-3 py-2.5 text-xs text-ink-muted">
-          {copy.routeNeedsOrigin}
-        </p>
-        <StartNavigationButton onStart={onStartNavigation} copy={copy} />
-      </div>
-    )
-  }
-
   return (
-    <div className="mt-3 rounded-xl border border-line bg-paper-2 px-3 py-2.5">
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <div className="font-utility text-micro uppercase tracking-wide text-ink-faint">{copy.routeTitle}</div>
-          <div className="mt-0.5 font-utility text-sm font-bold text-ink">
-            {status === 'loading' && <span className="font-normal text-ink-muted">{copy.routeLoading}</span>}
-            {status === 'error' && <span className="font-normal text-ink-muted">{copy.routeError}</span>}
-            {status === 'ready' && route && (
-              <>
-                {routeDistance(route.distanceMeters ?? 0)}
-                <span className="mx-1.5 text-ink-faint">·</span>
-                {routeDuration(route.durationSeconds ?? 0, copy)}
-              </>
-            )}
-          </div>
+    <section aria-label={copy.directions} className="mt-3 rounded-2xl border border-line bg-paper/60 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 font-display text-sm font-bold">
+        <h3 className="flex items-center gap-2">
+          <NavigationArrow size={18} weight="duotone" className="text-herb" />
+          {copy.directions}
+        </h3>
+        <div role="status" className="text-herb tabular-nums">
+          {hasOrigin && status === 'loading' && copy.routeLoading}
+          {hasOrigin && status === 'error' && <span className="text-chili">{copy.routeError}</span>}
+          {hasOrigin && status === 'ready' && route && (
+            <>{routeDistance(route.distanceMeters ?? 0)}{route.durationSeconds != null && ' · ' + routeDuration(route.durationSeconds, copy)}</>
+          )}
         </div>
-        <div className="flex shrink-0 gap-1">
+      </div>
+      {!hasOrigin && <p className="mt-1 text-sm leading-relaxed text-ink-muted">{copy.routeNeedsOrigin}</p>}
+      {onTransportChange && (
+        <div className="mt-2.5 grid grid-cols-3 gap-1 rounded-xl border border-line bg-surface p-1">
           {TRANSPORT_MODES.map(({ id, icon: Icon }) => (
             <button
               key={id}
               type="button"
-              onClick={() => onTransportChange?.(id)}
-              aria-label={copy.transportMode[id]}
+              onClick={() => onTransportChange(id)}
               aria-pressed={transport === id}
-              className={`grid h-8 w-8 place-items-center rounded-lg border transition-colors ${transport === id ? 'border-chili bg-chili text-chili-ink' : 'border-line bg-surface text-ink-muted hover:border-chili hover:text-chili'}`}
+              className={`flex min-h-11 flex-wrap items-center justify-center gap-1 rounded-lg px-1 py-1 font-display text-xs font-semibold transition-colors ${transport === id ? 'bg-herb text-herb-ink' : 'text-ink-muted hover:bg-paper hover:text-ink'}`}
             >
-              <Icon size={15} weight={transport === id ? 'fill' : 'regular'} />
+              <Icon size={17} weight={transport === id ? 'fill' : 'regular'} />
+              {copy.transportMode[id]}
             </button>
           ))}
         </div>
-      </div>
+      )}
       <StartNavigationButton onStart={onStartNavigation} copy={copy} />
-    </div>
+    </section>
   )
 }
 
@@ -142,6 +130,28 @@ export default function MapPlacePreview({ place, criterion, onClose, route = nul
   const [sources, setSources] = useState(EMPTY_SOURCES)
   const [activeTab, setActiveTab] = useState('all')
   const [playingUrl, setPlayingUrl] = useState(null)
+  const panel = useRef(null)
+  const header = useRef(null)
+  const reviewsSection = useRef(null)
+  const videosSection = useRef(null)
+  const player = useRef(null)
+  const [section, setSection] = useState(0)
+  function updateSection() {
+    const container = panel.current
+    const edge = header.current.getBoundingClientRect().bottom + 12
+    const atEnd = container.scrollTop + container.clientHeight >= container.scrollHeight - 2
+    if (container.scrollTop <= 1) setSection(0)
+    else if (atEnd || videosSection.current.getBoundingClientRect().top <= edge) setSection(2)
+    else setSection(reviewsSection.current.getBoundingClientRect().top <= edge ? 1 : 0)
+  }
+  function jumpTo(target) {
+    const container = panel.current
+    container.scrollTop = target ? container.scrollTop + target.getBoundingClientRect().top - header.current.getBoundingClientRect().bottom - 8 : 0
+  }
+  useEffect(() => { panel.current.scrollTop = 0; setSection(0) }, [place.id, place.name.vi])
+  useEffect(() => {
+    if (playingUrl && player.current) jumpTo(player.current)
+  }, [playingUrl])
   const [webSearchMissing, setWebSearchMissing] = useState(false)
   const [details, setDetails] = useState(null)
   const score = scoreForCriterion(place, criterion)
@@ -215,8 +225,24 @@ export default function MapPlacePreview({ place, criterion, onClose, route = nul
   const tabs = [['all', copy.all], ['youtube', copy.youtube], ['tiktok', copy.tiktok], ['social', copy.social], ['articles', copy.articles]]
     .filter(([id]) => id === 'all' || counts[id] > 0)
 
-  return <aside className="absolute inset-x-3 bottom-3 z-20 max-h-[calc(100%-24px)] overflow-y-auto rounded-2xl border border-line bg-surface/95 p-4 shadow-lifted backdrop-blur-md sm:left-4 sm:right-auto sm:w-[440px]" aria-label={place.name[lang]}>
-    <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h2 className="truncate text-lg font-bold">{place.name[lang]}</h2><p className="mt-1 line-clamp-2 flex items-start gap-1.5 text-xs text-ink-muted"><MapPin size={13} className="mt-0.5 shrink-0 text-chili" />{place.address?.[lang]}</p></div><button type="button" onClick={onClose} aria-label="Đóng" className="shrink-0 rounded-full border border-line p-1.5 text-ink-muted hover:border-chili hover:text-chili"><X size={15} /></button></div>
+  return <aside ref={panel} onScroll={updateSection} className="absolute inset-x-3 bottom-3 z-20 max-h-[calc(100%-24px)] overflow-y-auto overscroll-contain rounded-2xl border border-line bg-surface px-3 pb-4 font-display shadow-lifted [overflow-wrap:anywhere] sm:px-4 sm:left-4 sm:right-auto sm:w-[min(440px,calc(100%-2rem))]" aria-label={place.name[lang]}>
+    <div ref={header} className="sticky top-0 z-10 -mx-3 border-b border-line bg-surface px-3 pt-3 sm:-mx-4 sm:px-4">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h2 className="line-clamp-2 text-lg font-bold leading-tight">{place.name[lang]}</h2>
+          <p className="mt-1 flex items-start gap-1.5 text-sm text-ink-muted">
+            <MapPin size={16} className="mt-0.5 shrink-0 text-chili" /><span className="line-clamp-2">{place.address?.[lang]}</span>
+          </p>
+        </div>
+        <button type="button" onClick={onClose} aria-label={lang === 'vi' ? 'Đóng' : 'Close'} className="grid size-11 shrink-0 place-items-center rounded-full border border-line text-ink-muted hover:border-chili hover:text-chili"><X size={19} /></button>
+      </div>
+      <nav className="mt-2 grid grid-cols-3 gap-1 pb-2" aria-label={lang === 'vi' ? 'Nội dung địa điểm' : 'Place sections'}>
+        {[[null, lang === 'vi' ? 'Thông tin' : 'Info'], [reviewsSection, lang === 'vi' ? 'Đánh giá' : 'Reviews'], [videosSection, 'Video']].map(([ref, label], index) =>
+          <button type="button" key={label} aria-current={section === index ? "location" : undefined} onClick={() => jumpTo(ref?.current)}
+            className="min-h-11 rounded-xl bg-herb/10 px-1 text-sm font-semibold text-herb hover:bg-herb/20 aria-[current=location]:bg-herb aria-[current=location]:text-herb-ink">{label}</button>
+        )}
+      </nav>
+    </div>
     {showRoute && <RouteBar route={route} status={routeStatus} hasOrigin={hasRouteOrigin} transport={transport} onTransportChange={onTransportChange} onStartNavigation={onStartNavigation} copy={copy} />}
     <PlaceFacts details={details} copy={copy} lang={lang} place={place} />
     <PlaceAssessment key={`${place.id}:${place.name.vi}:${lang}`} place={place} details={details} lang={lang} />
@@ -224,18 +250,28 @@ export default function MapPlacePreview({ place, criterion, onClose, route = nul
         prefer it when the listing resolved — the panorama snaps to whichever
         captured street is nearest the point it is given. */}
     <StreetView360 location={details?.place?.location ?? place.location} name={place.name[lang]} />
-    <div className="mt-3 flex items-center justify-between rounded-xl bg-paper-2 px-3 py-2.5"><div><div className="font-utility text-micro uppercase tracking-wide text-ink-faint">{criterion === 'overall' ? copy.score : FOODTRIP_CRITERIA[criterion]?.[lang]}</div><div className="mt-0.5 flex items-center gap-1 font-utility text-lg font-bold text-chili">{score?.toFixed(1) ?? '—'} <Star size={14} weight="fill" className="text-lantern" /></div></div>{place.distanceKm != null && <span title={copy.straightLineHint} className="rounded-full bg-surface px-2.5 py-1 font-utility text-2xs font-semibold text-ink-muted">{place.distanceKm < 1 ? `${Math.round(place.distanceKm * 1000)} m` : `${place.distanceKm.toFixed(1)} km`} {copy.straightLine}</span>}{!isLivePlace(place) && <Link to={`/place/${place.id}`} className="inline-flex items-center gap-1 font-utility text-xs font-semibold text-chili hover:underline">{copy.detail}<ArrowSquareOut size={13} /></Link>}</div>
+    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-paper/60 px-3 py-2.5"><div><div className="font-display text-xs uppercase tracking-wide text-ink-muted">{criterion === 'overall' ? copy.score : FOODTRIP_CRITERIA[criterion]?.[lang]}</div><div className="mt-0.5 flex items-center gap-1 font-display text-lg font-bold text-chili">{score?.toFixed(1) ?? '—'} <Star size={14} weight="fill" className="text-lantern" /></div></div>{place.distanceKm != null && <span title={copy.straightLineHint} className="rounded-full bg-surface px-2.5 py-1 font-display text-xs font-semibold text-ink-muted">{place.distanceKm < 1 ? `${Math.round(place.distanceKm * 1000)} m` : `${place.distanceKm.toFixed(1)} km`} {copy.straightLine}</span>}{!isLivePlace(place) && <Link to={`/place/${place.id}`} className="inline-flex min-h-11 items-center gap-1 rounded-full bg-chili px-4 text-sm font-bold text-chili-ink">{copy.detail}<ArrowSquareOut size={13} /></Link>}</div>
     <WebsiteAssessment place={place} copy={copy} lang={lang} />
-    <GoogleReviews details={details} copy={copy} lang={lang} />
-    <div className="mt-3"><div className="mb-2 flex items-center justify-between"><div className="font-utility text-2xs font-bold uppercase tracking-wide text-ink-muted">{copy.content}</div>{status === 'ready' && <span className="text-micro text-ink-faint">{items.length}</span>}</div>
-      {(status === 'ready' || status === 'loading') && <div className="no-scrollbar mb-3 flex gap-1.5 overflow-x-auto">{tabs.map(([id, label]) => <button key={id} type="button" onClick={() => { setActiveTab(id); setPlayingUrl(null) }} className={`shrink-0 rounded-full px-3 py-1.5 font-utility text-2xs font-semibold ${activeTab === id ? 'bg-ink text-paper' : 'border border-line bg-surface text-ink-muted'}`}>{label}{counts[id] > 0 && <span className={activeTab === id ? 'ml-1 opacity-70' : 'ml-1 text-ink-faint'}>{counts[id]}</span>}</button>)}</div>}
+    <div ref={reviewsSection}><GoogleReviews details={details} copy={copy} lang={lang} /></div>
+    <div ref={videosSection} className="mt-4 border-t border-line pt-4">
+      <div className="mb-3 flex items-center gap-2">
+        <PlayCircle size={22} weight="duotone" className="text-herb" />
+        <h3 className="text-base font-bold">{copy.content}</h3>
+        {status === 'ready' && <span className="rounded-full bg-herb/10 px-2.5 py-1 text-xs font-bold text-herb">{items.length}</span>}
+      </div>
+      {(status === 'ready' || status === 'loading') && <div className="mb-3 flex flex-wrap gap-1.5">{tabs.map(([id, label]) => <button key={id} type="button" aria-pressed={activeTab === id} onClick={() => { setActiveTab(id); setPlayingUrl(null) }} className={`min-h-11 shrink-0 rounded-full px-2.5 py-1.5 font-display text-xs font-semibold sm:px-3 sm:text-sm ${activeTab === id ? 'bg-herb text-herb-ink' : 'border border-line bg-surface text-ink-muted'}`}>{label}{counts[id] > 0 && <span className={activeTab === id ? 'ml-1 opacity-70' : 'ml-1 text-ink-muted'}>{counts[id]}</span>}</button>)}</div>}
       {status === 'loading' && <div className="flex items-center gap-2 rounded-xl border border-line px-3 py-5 text-xs text-ink-muted"><SpinnerGap size={16} className="animate-spin text-chili" />{copy.loading}</div>}
       {status === 'empty' && <div className="rounded-xl border border-dashed border-line-strong px-3 py-5 text-center text-xs text-ink-muted">{copy.empty}</div>}
-      {status === 'ready' && playingUrl && <div className="relative mb-3"><VideoEmbed url={playingUrl} autoPlay title={copy.content} /><button type="button" onClick={() => setPlayingUrl(null)} aria-label={copy.closePlayer} className="absolute right-2 top-2 z-10 rounded-full bg-ink/70 p-1.5 text-paper backdrop-blur-sm transition-colors hover:bg-ink"><X size={13} /></button><a href={playingUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-micro font-semibold text-chili hover:underline">{copy.open}<ArrowSquareOut size={10} /></a></div>}
+      {status === 'ready' && playingUrl && <div ref={player} className="relative mb-3 scroll-mt-24"><VideoEmbed url={playingUrl} autoPlay title={copy.content} /><button type="button" onClick={() => setPlayingUrl(null)} aria-label={copy.closePlayer} className="absolute right-2 top-2 z-10 grid size-11 place-items-center rounded-full bg-ink/70 text-paper backdrop-blur-sm transition-colors hover:bg-ink"><X size={13} /></button><a href={playingUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-chili hover:underline">{copy.open}<ArrowSquareOut size={10} /></a></div>}
       {status === 'ready' && !filteredItems.length && <div className="rounded-xl border border-dashed border-line-strong px-3 py-4 text-center text-xs text-ink-muted">{copy.empty}</div>}
-      {status === 'ready' && filteredItems.length > 0 && <div className="no-scrollbar flex max-h-[230px] flex-col gap-2 overflow-y-auto pr-1">{filteredItems.map((item) => <ContentCard key={item.id} item={item} copy={copy} onPlay={setPlayingUrl} />)}</div>}
-      {status === 'ready' && searching && <p className="mt-2 flex items-center gap-1.5 text-micro text-ink-faint"><SpinnerGap size={11} className="animate-spin text-chili" />{copy.loadingMore}</p>}
-      {webSearchMissing && <p className="mt-2 text-micro leading-relaxed text-ink-faint">{copy.limited}</p>}
+      {status === 'ready' && filteredItems.length > 0 && (
+        <div key={activeTab} role="group" aria-label={copy.content}
+          className="grid max-h-[min(42dvh,340px)] auto-rows-max grid-cols-1 gap-2 overflow-y-auto pr-1">
+          {filteredItems.map(item => <ContentCard key={item.id} item={item} copy={copy} onPlay={setPlayingUrl} />)}
+        </div>
+      )}
+      {status === 'ready' && searching && <p className="mt-2 flex items-center gap-1.5 text-xs text-ink-muted"><SpinnerGap size={11} className="animate-spin text-chili" />{copy.loadingMore}</p>}
+      {webSearchMissing && <p className="mt-2 text-xs leading-relaxed text-ink-muted">{copy.limited}</p>}
     </div>
   </aside>
 }
@@ -254,55 +290,48 @@ function StarRow({ value, size = 12 }) {
   )
 }
 
-function ReviewCard({ review, copy }) {
+function ReviewCard({ review, copy, lang }) {
   const [expanded, setExpanded] = useState(false)
   const [replyOpen, setReplyOpen] = useState(false)
   const long = (review.text?.length ?? 0) > 220
   const initial = (review.author?.[0] ?? '?').toUpperCase()
 
   return (
-    <article className="rounded-xl border border-line bg-surface p-3">
+    <article className="rounded-2xl border border-line bg-paper/50 p-3">
       <div className="flex items-start gap-2.5">
         <RemoteImage
           src={review.authorAvatar}
           alt=""
           className="h-8 w-8 shrink-0 rounded-full object-cover"
-          fallback={<span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-paper-2 font-utility text-xs font-bold text-ink-muted">{initial}</span>}
+          fallback={<span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-paper-2 font-display text-xs font-bold text-ink-muted">{initial}</span>}
         />
         <div className="min-w-0 flex-1">
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="truncate text-sm font-semibold">{review.author ?? copy.anonymous}</span>
-            <span className="shrink-0 font-utility text-micro text-ink-faint">{review.date}</span>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+            <span className="break-words text-sm font-semibold">{review.author ?? copy.anonymous}</span>
+            <span className="shrink-0 font-display text-xs text-ink-muted">{review.date}</span>
           </div>
-          <div className="mt-0.5 flex items-center gap-2">
+          <div className="mt-0.5 flex flex-wrap items-center gap-2">
             {review.rating != null && <StarRow value={review.rating} size={11} />}
             {review.authorReviewCount != null && (
-              <span className="font-utility text-micro text-ink-faint">{copy.authorReviews(review.authorReviewCount)}</span>
+              <span className="font-display text-xs text-ink-muted">{copy.authorReviews(review.authorReviewCount)}</span>
             )}
           </div>
         </div>
       </div>
 
-      {/* Google's text, unedited. Long reviews are clamped rather than cut, so
-          nothing is lost — only folded. */}
-      <p className={`mt-2 whitespace-pre-line text-xs leading-relaxed text-ink ${expanded ? '' : 'line-clamp-4'}`}>{review.text}</p>
+      {review.text && <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-ink">
+        {long && !expanded ? review.text.slice(0, 220).trimEnd() + '…' : review.text}
+      </p>}
       {long && (
-        <button type="button" onClick={() => setExpanded((v) => !v)} className="mt-1 font-utility text-micro font-semibold text-chili hover:underline">
+        <button type="button" aria-expanded={expanded} onClick={() => setExpanded(v => !v)} className="min-h-11 text-sm font-semibold text-chili hover:underline">
           {expanded ? copy.showLess : copy.readMore}
         </button>
       )}
-
-      {review.photos?.length > 0 && (
-        <div className="mt-2 flex gap-1.5 overflow-x-auto">
-          {review.photos.map((photo) => (
-            <RemoteImage key={photo} src={photo} alt="" className="h-14 w-14 shrink-0 rounded-md object-cover" />
-          ))}
-        </div>
-      )}
+      <PlacePhotos photos={review.photos ?? []} label={review.author || copy.anonymous} lang={lang} />
 
       {review.ownerReply && (
         <div className="mt-2">
-          <button type="button" onClick={() => setReplyOpen((v) => !v)} aria-expanded={replyOpen} className="inline-flex items-center gap-1 font-utility text-micro font-semibold text-ink-muted hover:text-chili">
+          <button type="button" onClick={() => setReplyOpen((v) => !v)} aria-expanded={replyOpen} className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-herb hover:text-chili">
             {copy.ownerReply}
             <CaretDown size={10} className={`transition-transform ${replyOpen ? 'rotate-180' : ''}`} />
           </button>
@@ -339,14 +368,14 @@ function GoogleReviews({ details, copy, lang }) {
   }, [listing?.mapsUrl, listing?.placeId, sortBy]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Still looking the place up — the section appears once there is a listing.
-  if (!details) return null
+  if (!details) return <p role="status" className="py-4 text-sm text-ink-muted">{copy.reviewsLoading}</p>
 
   const shown = showAll ? state.reviews : state.reviews.slice(0, REVIEWS_SHOWN_FIRST)
   const header = (
     <div className="mb-2 flex items-center justify-between gap-2">
-      <div className="font-utility text-2xs font-bold uppercase tracking-wide text-ink-muted">{copy.googleReviews}</div>
+      <h3 className="flex items-center gap-2 text-base font-bold"><Star size={21} weight="duotone" className="shrink-0 text-herb" />{copy.googleReviews}</h3>
       {listing?.mapsUrl && (
-        <a href={listing.mapsUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-utility text-micro font-semibold text-chili hover:underline">
+        <a href={listing.mapsUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-11 shrink-0 items-center gap-1 text-xs font-semibold text-chili hover:underline">
           {copy.seeAllOnGoogle} <ArrowSquareOut size={11} />
         </a>
       )}
@@ -368,30 +397,23 @@ function GoogleReviews({ details, copy, lang }) {
 
       {listing.rating != null && (
         <div className="mb-2.5 flex items-center gap-3 rounded-xl bg-paper-2 px-3 py-2.5">
-          <span className="font-utility text-2xl font-bold leading-none">{listing.rating.toFixed(1)}</span>
+          <span className="font-display text-2xl font-bold leading-none">{listing.rating.toFixed(1).replace('.', lang === 'vi' ? ',' : '.')}</span>
           <div>
             <StarRow value={listing.rating} size={13} />
             {listing.ratingCount != null && (
-              <div className="mt-0.5 font-utility text-micro text-ink-faint">{copy.reviewsOnGoogle(listing.ratingCount)}</div>
+              <div className="mt-0.5 font-display text-xs text-ink-muted">{copy.reviewsOnGoogle(listing.ratingCount)}</div>
             )}
           </div>
         </div>
       )}
 
-      <div className="no-scrollbar mb-2.5 flex gap-1.5 overflow-x-auto">
-        {REVIEW_SORTS.map((id) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setSortBy(id)}
-            aria-pressed={sortBy === id}
-            className={`shrink-0 rounded-full px-3 py-1.5 font-utility text-2xs font-semibold ${sortBy === id ? 'bg-ink text-paper' : 'border border-line bg-surface text-ink-muted'}`}
-          >
-            {copy.reviewSort[id]}
-          </button>
-        ))}
-      </div>
-
+      <label className="mb-3 flex flex-wrap items-center gap-2 text-sm font-semibold text-ink-muted">
+        {lang === 'vi' ? 'Sắp xếp' : 'Sort by'}
+        <select value={sortBy} onChange={e => setSortBy(e.target.value)}
+          className="min-h-11 min-w-0 max-w-full flex-1 rounded-xl border border-line bg-surface px-3 text-sm font-semibold text-ink">
+          {REVIEW_SORTS.map(id => <option key={id} value={id}>{copy.reviewSort[id]}</option>)}
+        </select>
+      </label>
       {state.status === 'loading' && (
         <div className="flex items-center gap-2 rounded-xl border border-line px-3 py-5 text-xs text-ink-muted">
           <SpinnerGap size={16} className="animate-spin text-chili" />{copy.reviewsLoading}
@@ -410,7 +432,7 @@ function GoogleReviews({ details, copy, lang }) {
             <button
               type="button"
               onClick={() => setShowAll((v) => !v)}
-              className="rounded-full border border-line py-2 font-utility text-2xs font-semibold text-ink-muted hover:border-chili hover:text-chili"
+              className="min-h-11 rounded-full border border-line py-2 text-sm font-semibold text-herb hover:border-herb"
             >
               {showAll ? copy.showFewerReviews : copy.showMoreReviews(state.reviews.length - REVIEWS_SHOWN_FIRST)}
             </button>
@@ -443,14 +465,14 @@ function WebsiteAssessment({ place, copy, lang }) {
     <section className="mt-3 rounded-xl border border-lantern/30 bg-lantern/10 p-3" aria-labelledby="website-assessment-title">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 id="website-assessment-title" className="font-utility text-2xs font-bold uppercase tracking-wide text-ink-muted">{copy.assessment}</h3>
+          <h3 id="website-assessment-title" className="font-display text-xs font-bold uppercase tracking-wide text-ink-muted">{copy.assessment}</h3>
           {/* The verdict in words comes first; the number is a summary of it,
               not the other way round. */}
           <p className="mt-1 text-xs leading-relaxed text-ink">{summary}</p>
         </div>
         <div className="shrink-0 rounded-lg bg-surface px-2.5 py-2 text-center shadow-soft">
-          <div className="font-utility text-lg font-bold leading-none text-chili">{place.suitability.toFixed(1)}</div>
-          <div className="mt-1 font-utility text-micro text-ink-faint">/10</div>
+          <div className="font-display text-lg font-bold leading-none text-chili">{place.suitability.toFixed(1)}</div>
+          <div className="mt-1 font-display text-xs text-ink-muted">/10</div>
         </div>
       </div>
 
@@ -460,7 +482,7 @@ function WebsiteAssessment({ place, copy, lang }) {
           return (
             <div key={item.key}>
               <div className="flex items-baseline justify-between gap-2">
-                <span className="font-utility text-micro font-semibold uppercase tracking-wide text-ink-faint">{item.label}</span>
+                <span className="font-display text-xs font-semibold uppercase tracking-wide text-ink-muted">{item.label}</span>
                 <span className="min-w-0 truncate text-right text-xs">
                   <span className={`font-semibold ${TEXT[tone]}`}>{item.verdict}</span>
                   {item.evidence && <span className="text-ink-muted"> · {item.evidence}</span>}
@@ -480,7 +502,7 @@ function WebsiteAssessment({ place, copy, lang }) {
         type="button"
         onClick={() => setDetailsOpen((open) => !open)}
         aria-expanded={detailsOpen}
-        className="mt-3 flex w-full items-center justify-between gap-2 border-t border-lantern/20 pt-2 font-utility text-micro font-semibold text-ink-muted hover:text-chili"
+        className="mt-3 flex w-full items-center justify-between gap-2 border-t border-lantern/20 pt-2 font-display text-xs font-semibold text-ink-muted hover:text-chili"
       >
         {copy.howScored}
         <CaretDown size={12} className={`transition-transform ${detailsOpen ? 'rotate-180' : ''}`} />
@@ -488,12 +510,12 @@ function WebsiteAssessment({ place, copy, lang }) {
       {detailsOpen && (
         <div className="mt-2 space-y-1">
           {described.map((item) => (
-            <div key={item.key} className="flex items-center justify-between gap-2 font-utility text-micro text-ink-muted">
+            <div key={item.key} className="flex items-center justify-between gap-2 font-display text-xs text-ink-muted">
               <span>{item.label}</span>
               <span className="tabular font-semibold text-ink">{(item.value * 10).toFixed(1)}/10</span>
             </div>
           ))}
-          <p className="pt-1.5 text-micro leading-relaxed text-ink-faint">{copy.assessmentNote}</p>
+          <p className="pt-1.5 text-xs leading-relaxed text-ink-muted">{copy.assessmentNote}</p>
         </div>
       )}
     </section>
@@ -503,11 +525,23 @@ function WebsiteAssessment({ place, copy, lang }) {
 function ContentCard({ item, copy, onPlay }) {
   const Icon = PLATFORM_ICON[item.platform] || Article
   const playable = isEmbeddable(item.url)
-  const body = <><div className="relative h-[68px] w-[96px] shrink-0 overflow-hidden rounded-lg bg-paper-2"><RemoteImage src={item.thumbnailUrl} alt="" sizeHint="w192-h136-k-no" className="h-full w-full object-cover" fallback={<span className="flex h-full items-center justify-center text-ink-faint"><Icon size={22} /></span>} />{playable && <PlayCircle size={23} weight="fill" className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-white drop-shadow" />}</div><div className="min-w-0 flex-1"><div className="mb-1 flex items-center gap-1.5 font-utility text-micro font-bold uppercase text-ink-faint"><Icon size={12} />{item.platform}</div><p className="line-clamp-2 text-xs font-semibold leading-snug">{item.title}</p><span className="mt-1 inline-flex items-center gap-1 text-micro text-chili">{playable ? <>{copy.play}<PlayCircle size={10} weight="fill" /></> : <>{copy.open}<ArrowSquareOut size={10} /></>}</span></div></>
-  // TikTok, Instagram, Facebook and YouTube posts all have a keyless public
-  // embed, so any of them opens in the inline player; articles stay links.
-  if (playable) return <button type="button" onClick={() => onPlay(item.url)} className="flex w-full gap-3 rounded-xl border border-line bg-surface p-2 text-left transition-colors hover:border-chili">{body}</button>
-  return <a href={item.url} target="_blank" rel="noreferrer" className="flex gap-3 rounded-xl border border-line bg-surface p-2 transition-colors hover:border-chili">{body}</a>
+  const card = 'flex w-full min-w-0 items-center gap-3 rounded-xl border border-line bg-surface p-2 text-left transition-colors hover:border-chili focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-herb'
+  const body = <>
+    <span className="relative aspect-[4/3] w-[28%] max-w-24 shrink-0 overflow-hidden rounded-lg bg-paper-2">
+      <RemoteImage src={item.thumbnailUrl} alt="" sizeHint="w192-h136-k-no" className="h-full w-full object-cover"
+        fallback={<span className="flex h-full items-center justify-center text-ink-muted"><Icon size={24} /></span>} />
+      {playable && item.thumbnailUrl && <PlayCircle size={26} weight="fill" className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-black/40 text-white" />}
+    </span>
+    <span className="min-w-0 flex-1">
+      <span className="mb-1 flex items-center gap-1.5 text-xs font-bold uppercase text-ink-muted"><Icon size={14} />{item.platform}</span>
+      <span className="line-clamp-2 text-sm font-semibold leading-snug [overflow-wrap:anywhere]">{item.title}</span>
+      <span className="mt-1 flex items-center gap-1 text-xs font-semibold text-chili">
+        {playable ? <>{copy.play}<PlayCircle size={14} weight="fill" /></> : <>{copy.open}<ArrowSquareOut size={14} /></>}
+      </span>
+    </span>
+  </>
+  if (playable) return <button type="button" onClick={() => onPlay(item.url)} className={card}>{body}</button>
+  return <a href={item.url} target="_blank" rel="noreferrer" className={card}>{body}</a>
 }
 
 /**
@@ -533,55 +567,53 @@ function PlaceFacts({ details, copy, lang, place }) {
 
   return (
     <section className="mt-3 overflow-hidden rounded-xl border border-line">
-      {facts.thumbnailUrl && (
-        <RemoteImage src={facts.thumbnailUrl} alt={facts.name ?? place.name[lang]} sizeHint="w800-h320-k-no" loading="eager" className="h-32 w-full object-cover" />
-      )}
+      <PlacePhotos key={place.id} photos={[facts.thumbnailUrl]} label={facts.name ?? place.name[lang]} lang={lang} cover />
       <div className="space-y-2 p-3">
         {facts.rating != null && (
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="font-utility text-md font-bold text-ink">{facts.rating.toFixed(1).replace('.', lang === 'vi' ? ',' : '.')}</span>
+            <span className="font-display text-md font-bold text-ink">{facts.rating.toFixed(1).replace('.', lang === 'vi' ? ',' : '.')}</span>
             <span className="flex items-center gap-0.5">
               {[1, 2, 3, 4, 5].map((n) => (
-                <Star key={n} size={12} weight={n <= stars ? 'fill' : 'regular'} className={n <= stars ? 'text-lantern' : 'text-ink-faint'} />
+                <Star key={n} size={12} weight={n <= stars ? 'fill' : 'regular'} className={n <= stars ? 'text-lantern' : 'text-ink-muted'} />
               ))}
             </span>
             {facts.ratingCount != null && (
-              <a href={facts.mapsUrl ?? '#'} target="_blank" rel="noreferrer" className="text-xs text-[#1769a8] hover:underline">
+              <a href={facts.mapsUrl ?? '#'} target="_blank" rel="noreferrer" className="text-xs text-herb font-semibold hover:underline">
                 {copy.reviewsOnGoogle(facts.ratingCount)}
               </a>
             )}
           </div>
         )}
 
-        {priceLine && <p className="text-xs text-ink-muted">{priceLine}</p>}
+        {priceLine && <p className="text-sm text-ink-muted">{priceLine}</p>}
 
         {open != null && (
-          <p className="flex flex-wrap items-center gap-1.5 font-utility text-xs font-semibold">
+          <p className="flex flex-wrap items-center gap-1.5 font-display text-xs font-semibold">
             <span className={open ? 'text-herb' : 'text-chili'}>{open ? copy.openNow : copy.closedNow}</span>
             {today?.close && <span className="font-normal text-ink-muted">· {copy.closesAt(today.close)}</span>}
           </p>
         )}
 
-        <FactRow icon={MapPin} value={facts.address} />
-        {facts.phone && <FactRow icon={Phone} value={<a href={`tel:${facts.phone.replace(/\s/g, '')}`} className="text-[#1769a8] hover:underline">{facts.phone}</a>} />}
+        {facts.address !== place.address?.[lang] && <FactRow icon={MapPin} value={facts.address} />}
+        {facts.phone && <FactRow icon={Phone} value={<a href={`tel:${facts.phone.replace(/\s/g, '')}`} className="text-herb font-semibold hover:underline">{facts.phone}</a>} />}
         {facts.website && (
           <FactRow
             icon={Globe}
-            value={<a href={facts.website} target="_blank" rel="noreferrer" className="break-all text-[#1769a8] hover:underline">{facts.website.replace(/^https?:\/\/(www\.)?/, '')}</a>}
+            value={<a href={facts.website} target="_blank" rel="noreferrer" className="break-all text-herb font-semibold hover:underline">{facts.website.replace(/^https?:\/\/(www\.)?/, '')}</a>}
           />
         )}
 
         {facts.hours?.length > 0 && (
           <div>
-            <button type="button" onClick={() => setHoursOpen((value) => !value)} className="flex w-full items-center gap-2 text-left text-xs text-ink-muted hover:text-chili">
-              <Clock size={13} className="shrink-0 text-ink-faint" />
+            <button type="button" aria-expanded={hoursOpen} onClick={() => setHoursOpen((value) => !value)} className="flex min-h-11 w-full items-center gap-2 text-left text-sm text-ink-muted hover:text-chili">
+              <Clock size={13} className="shrink-0 text-ink-muted" />
               <span className="flex-1">{copy.hours}</span>
               <CaretDown size={12} className={`shrink-0 transition-transform ${hoursOpen ? 'rotate-180' : ''}`} />
             </button>
             {hoursOpen && (
               <ul className="mt-1.5 space-y-0.5 border-t border-line pt-1.5">
                 {facts.hours.map((row) => (
-                  <li key={row.weekday} className={`flex justify-between text-2xs ${row.weekday === new Date().getDay() ? 'font-semibold text-ink' : 'text-ink-muted'}`}>
+                  <li key={row.weekday} className={`flex justify-between text-xs ${row.weekday === new Date().getDay() ? 'font-semibold text-ink' : 'text-ink-muted'}`}>
                     <span>{row.label}</span><span>{row.raw}</span>
                   </li>
                 ))}
@@ -590,14 +622,14 @@ function PlaceFacts({ details, copy, lang, place }) {
           </div>
         )}
 
-        <div className="flex flex-wrap gap-1.5 pt-0.5">
+        <div className="flex flex-wrap gap-2 border-t border-line pt-3">
           {directionsUrl && (
-            <a href={directionsUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 font-utility text-2xs font-semibold text-ink-muted hover:border-chili hover:text-chili">
+            <a href={directionsUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-11 grow items-center justify-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-sm font-semibold text-ink-muted hover:border-chili hover:text-chili">
               <NavigationArrow size={12} />{copy.directions}
             </a>
           )}
           {facts.mapsUrl && (
-            <a href={facts.mapsUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 font-utility text-2xs font-semibold text-ink-muted hover:border-chili hover:text-chili">
+            <a href={facts.mapsUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-11 grow items-center justify-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-sm font-semibold text-ink-muted hover:border-chili hover:text-chili">
               <ArrowSquareOut size={12} />{copy.onGoogleMaps}
             </a>
           )}
@@ -610,8 +642,8 @@ function PlaceFacts({ details, copy, lang, place }) {
 function FactRow({ icon: Icon, value }) {
   if (!value) return null
   return (
-    <p className="flex items-start gap-2 text-xs text-ink-muted">
-      <Icon size={13} className="mt-0.5 shrink-0 text-ink-faint" />
+    <p className="flex min-h-10 items-center gap-2 text-sm text-ink-muted [&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center">
+      <Icon size={17} className="mt-0.5 shrink-0 text-ink-muted" />
       <span className="min-w-0 flex-1">{value}</span>
     </p>
   )

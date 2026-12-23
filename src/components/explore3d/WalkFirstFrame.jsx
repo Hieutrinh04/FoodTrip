@@ -41,12 +41,19 @@ export default function WalkFirstFrame({ world, id, input, onReady, frameSubmitt
       if (PREPARE_ENTRY) { prepareWalkDraw(gl, scene, camera); state.yieldFrames = 1; return }
     }
     if (state.yieldFrames > 0) { state.yieldFrames--; return }
+    const probe = import.meta.env.MODE === 'e2e' && gl.domElement.hasAttribute('data-measure-orbit')
+    const calls = probe && gl.info.render.calls, tris = probe && gl.info.render.triangles
     gl.render(scene, camera)
+    if (probe) gl.domElement.dispatchEvent(new CustomEvent('orbitframe', {detail:{
+      at: performance.now(), calls: gl.info.render.calls-calls, tris: gl.info.render.triangles-tris,
+      width: gl.domElement.width, yaw: input.current.camera?.yaw,
+    }}))
     const at = performance.now(), frame = state.frame
     frame.delta = frame.submittedAt ? (at - frame.submittedAt) / 1000 : 0
     frame.submittedAt = at; frame.serial++
     if (!state.announced) {
       state.announced = true; gl.domElement.dataset.sceneReady = 'ready'
+      gl.domElement.dataset.entryDpr = String(gl.getPixelRatio())
       onReady?.(id)
       queueMicrotask(() => frameSubmitted?.())
     }

@@ -1,0 +1,105 @@
+{
+  "measuredAt": "2026-12-12T13:58:05.620Z",
+  "width": 1280,
+  "environment": "Local production e2e build, headless Chromium software GPU, 2 CPU/2GB hints. No CPU/network throttling. Backend mocked; firstFrameSubmittedMs is the end of the first renderer callback, not GPU completion. Heap is collected after explicit GC. Task-duration totals include entire tasks that may extend beyond the startup window.",
+  "cases": [
+    {
+      "id": "chua-cau",
+      "cold": true,
+      "direct": true,
+      "contexts": 1,
+      "immediateRevisit": false,
+      "firstDrawMs": 4803.89999999851,
+      "firstFrameSubmittedMs": 4811.29999999702,
+      "firstFrameDrawCalls": 321,
+      "firstFrameTriangles": 256782,
+      "vertexIndexBufferBytes": 9031170,
+      "canvasDpr": 0.85,
+      "startupLongTasks": 6,
+      "overlappingStartupTaskDurationMs": 4804,
+      "longTasks": 19,
+      "longestTaskMs": 3142,
+      "longTaskTotalMs": 13621,
+      "jsBytes": 665489,
+      "active": {
+        "Nodes": 533,
+        "ScriptDuration": 1.647683,
+        "TaskDuration": 8.534827,
+        "JSHeapUsedSize": 30672000
+      },
+      "afterExit": null,
+      "errors": []
+    },
+    {
+      "id": "chua-mot-cot",
+      "cold": false,
+      "direct": true,
+      "contexts": 1,
+      "immediateRevisit": false,
+      "firstDrawMs": 3641.60000000149,
+      "firstFrameSubmittedMs": 3644.10000000149,
+      "firstFrameDrawCalls": 159,
+      "firstFrameTriangles": 120092,
+      "vertexIndexBufferBytes": 3410292,
+      "canvasDpr": 0.85,
+      "startupLongTasks": 8,
+      "overlappingStartupTaskDurationMs": 3992,
+      "longTasks": 21,
+      "longestTaskMs": 674,
+      "longTaskTotalMs": 10308,
+      "jsBytes": 665489,
+      "active": {
+        "Nodes": 574,
+        "ScriptDuration": 2.492964,
+        "TaskDuration": 22.39917,
+        "JSHeapUsedSize": 22565152
+      },
+      "afterExit": null,
+      "errors": []
+    },
+    {
+      "id": "chua-cau",
+      "cold": false,
+      "direct": true,
+      "contexts": 1,
+      "immediateRevisit": false,
+      "firstDrawMs": 4336.60000000149,
+      "firstFrameSubmittedMs": 4341.20000000298,
+      "firstFrameDrawCalls": 321,
+      "firstFrameTriangles": 256782,
+      "vertexIndexBufferBytes": 9031170,
+      "canvasDpr": 0.85,
+      "startupLongTasks": 8,
+      "overlappingStartupTaskDurationMs": 4834,
+      "longTasks": 18,
+      "longestTaskMs": 1284,
+      "longTaskTotalMs": 11946,
+      "jsBytes": 665489,
+      "active": {
+        "Nodes": 561,
+        "ScriptDuration": 4.195231,
+        "TaskDuration": 34.666351,
+        "JSHeapUsedSize": 30368752
+      },
+      "afterExit": {
+        "Nodes": 1562,
+        "ScriptDuration": 4.661412,
+        "TaskDuration": 54.360904,
+        "JSHeapUsedSize": 14026512
+      },
+      "errors": []
+    }
+  ],
+  "buildPolicy": {
+    "legacy": false,
+    "coldCache": false,
+    "switchBaseline": false,
+    "fixedDpr": true,
+    "settlingProbe": false,
+    "rawEntry": false,
+    "lanternBaseline": false,
+    "roofBaseline": false,
+    "normalBaseline": false,
+    "ambientTime": 12
+  }
+}

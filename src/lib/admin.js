@@ -168,11 +168,13 @@ export function toCsv(rows, columns) {
 }
 
 /** Every transfer SePay reported, newest first — "attention" leaves out the ones that paid a booking. */
-export async function listPayments({ show = 'all', pageIndex = 0 } = {}) {
+export async function listPayments({ show = 'all', search = '', pageIndex = 0 } = {}) {
   let query = supabase.from('payment_transactions')
-    .select('id, provider, booking_id, reservation_id, bus_ticket_id, bus_roundtrip_id, payment_code, amount, content, reference_code, gateway, transaction_date, outcome, created_at', { count: 'exact' })
+    .select('id, provider, booking_id, reservation_id, bus_ticket_id, bus_roundtrip_id, flight_demo_booking_id, trip_order_item_id, payment_code, amount, content, reference_code, gateway, transaction_date, outcome, created_at', { count: 'exact' })
     .order('created_at', { ascending: false })
   if (show === 'attention') query = query.eq('provider', 'sepay').in('outcome', ['underpaid', 'no-booking', 'not-pending', 'wrong-account', 'seats-gone', 'pay-operator'])
+  const term = search.trim().replace(/["\\%_*]/g, ' ').trim()
+  if (term) query = query.or(['payment_code', 'reference_code', 'content'].map(field => `${field}.ilike."%${term}%"`).join(','))
   const { data, error, count } = await page(query, pageIndex)
   if (error) throw error
   return { rows: data, count: count ?? 0 }
@@ -330,7 +332,7 @@ export async function listRefunds() {
   const flights=await supabase.rpc('admin_flight_demo_refunds')
   if(flights.error)throw flights.error
   const tourRows=(tours.data??[]).map(r=>({...r,kind:'tour',hotel_name:r.tour_snapshot?.title??'Tour',guest_phone:r.phone,fulfillment_status:'tour_cancelled',cancel_reason:r.note,cancelled_at:r.created_at}))
-  const flightRows=(flights.data??[]).map(r=>({...r,kind:'flight',hotel_name:'Máy bay Demo',guest_phone:r.phone,fulfillment_status:'flight_cancelled',cancelled_at:r.created_at}))
+  const flightRows=(flights.data??[]).map(r=>({...r,kind:'flight',hotel_name:"Máy bay",guest_phone:r.phone,fulfillment_status:'flight_cancelled',cancelled_at:r.created_at}))
   const rows = [...data.map((b) => ({ ...b,total_price:b.transfer_total??b.total_price, kind: 'stay' })), ...tourRows,...flightRows]
   return { rows, count: rows.length }
 }

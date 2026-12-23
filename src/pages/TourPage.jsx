@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import BookingProgress from '../components/booking/BookingProgress.jsx'
+import { useSessionDraftState } from '../hooks/useSessionDraftState.js'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { usePageMeta } from '../hooks/usePageMeta.js'
 import { OfferStrip } from '../components/offers/OfferCard.jsx'
-import { CalendarPlus, Compass, LinkSimple, ShareNetwork, Users } from '@phosphor-icons/react'
+import { ArrowLeft, CalendarPlus, Compass, LinkSimple, ShareNetwork, Users } from '@phosphor-icons/react'
 import TourDetail from '../components/tours/TourDetail.jsx'
 import TourReservePanel from '../components/planner/TourReservePanel.jsx'
 import EmptyState from '../components/ui/EmptyState.jsx'
@@ -20,7 +22,7 @@ const C = {
     people: 'Số người', plan: 'Lên lịch trình quanh tour này',
     planHint: 'FoodTrip xếp tour vào lịch trình, rồi lo phần ăn uống, khách sạn và đường đi những giờ còn lại.',
     chosen: 'Đã chọn chuyến — gửi yêu cầu giữ chỗ bên dưới, hoặc lên cả lịch trình quanh tour.',
-    reserveTitle: 'Gửi yêu cầu giữ chỗ',
+    reserveTitle: 'Đặt tour',
     cta: { choose: 'Chọn chuyến này', chosen: 'Đã chọn chuyến', unchoose: 'Đổi chuyến' },
   },
   en: {
@@ -29,7 +31,7 @@ const C = {
     people: 'People', plan: 'Plan a trip around this tour',
     planHint: 'FoodTrip puts the tour in your itinerary and plans food, the hotel and getting around for the rest.',
     chosen: 'Departure chosen — send a reservation request below, or plan a whole trip around the tour.',
-    reserveTitle: 'Request seats',
+    reserveTitle: 'Book tour',
     cta: { choose: 'Choose a departure', chosen: 'Departure chosen', unchoose: 'Change' },
   },
 }
@@ -44,11 +46,14 @@ export default function TourPage() {
   const { id } = useParams()
   const { lang } = useLanguage()
   const c = C[lang]
-  const { user } = useAuth()
+  const { user, loading: authLoading } = useAuth()
+  const { search } = useLocation()
+  const fromPlanner = new URLSearchParams(search).get('source') === 'planner'
+  const appliedEntry = useRef(null)
   const navigate = useNavigate()
   const [state, setState] = useState({ status: 'loading' })
-  const [people, setPeople] = useState(2)
-  const [chosenId, setChosenId] = useState(null)
+  const [people, setPeople] = useSessionDraftState(`tour:${id}:people`, 2)
+  const [chosenId, setChosenId] = useSessionDraftState(`tour:${id}:chosenId`, null)
   const [copied, setCopied] = useState(false)
   const [authOpen, setAuthOpen] = useState(false)
 
@@ -62,15 +67,24 @@ export default function TourPage() {
   }, [id, lang])
 
   const tour = state.tour
+  // An explicit card link wins over an older draft only once; later date edits stay intact.
+  useEffect(() => {
+    if (!tour || tour.id !== id || authLoading || appliedEntry.current === id + search) return
+    appliedEntry.current = id + search
+    const query = new URLSearchParams(search)
+    const departure = query.get('departure'), count = Number(query.get('people'))
+    if (query.has('people') && Number.isInteger(count) && count >= 1 && count <= 20) setPeople(count)
+    if (departure) setChosenId(tour.departures?.some(d => d.id === departure) ? departure : null)
+  }, [tour, authLoading, id, search, setPeople, setChosenId])
   usePageMeta({ title: tour?.title, description: tour ? `${tour.destination} · ${tour.operator_name}` : null, image: tour?.cover_url })
 
   // Choosing a departure (also from the sticky bar on phones) leads to the request form.
   useEffect(() => {
     if (chosenId) requestAnimationFrame(() => document.getElementById('tour-reserve')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
-  }, [chosenId])
+  }, [chosenId, tour])
 
   const departure = tour?.departures?.find((d) => d.id === chosenId) ?? null
-  const row = departure && { ...departure, tour_id: tour.id, title: tour.title, destination: tour.destination, operator_name: tour.operator_name, meeting_point: tour.meeting_point, cover_url: tour.cover_url, pricing: tour.pricing }
+  const row = departure && { ...departure, tour_id: tour.id, title: tour.title, destination: tour.destination, operator_name: tour.operator_name, meeting_point: tour.meeting_point, cover_url: tour.cover_url, pricing: tour.pricing, payment: departure.payment ?? tour.payment }
   // The planner only knows its own destinations; a tour elsewhere can still be reserved here.
   const cityId = useMemo(() => tour && CITIES.find((city) => inDestination(tour, destinationNames(city, city.id)))?.id, [tour])
 
@@ -92,10 +106,10 @@ export default function TourPage() {
     navigate('/plan', { state: { planTour: { cityId, startDate, duration: Math.max(2, last + 1), tour: tourForItinerary(row) } } })
   }
 
-  if (state.status === 'loading') return <div className="mx-auto max-w-[1180px] px-5 py-10 md:px-8"><Spinner label={c.loading} /></div>
+  if (state.status === 'loading') return <div className="service-page max-w-[1180px]"><Spinner label={c.loading} /></div>
   if (state.status === 'error') {
     return (
-      <div className="mx-auto max-w-[1180px] px-5 py-10 md:px-8">
+      <div className="service-page max-w-[1180px]">
         <EmptyState icon={Compass} headingAs="h1" title={c.missing} body={c.missingHint}
           action={<Link to="/plan" className="inline-flex items-center gap-2 rounded-full bg-chili px-6 py-[13px] font-utility text-md font-semibold text-chili-ink">{c.back}</Link>} />
       </div>
@@ -104,6 +118,7 @@ export default function TourPage() {
 
   return (
     <div className="stagger-in mx-auto max-w-[1180px] px-5 py-8 md:px-8 md:py-10">
+      <BookingProgress stage={row?1:0} lang={lang} selectionLabel={lang==='vi'?'Chọn tour':'Choose tour'} detailsLabel={lang==='vi'?'Lịch đi & khách':'Dates & guests'} />
       <div className="mb-4 flex flex-wrap items-center justify-end gap-2">
         <label className="mr-auto inline-flex items-center gap-2 text-sm text-ink-muted">
           <Users size={16} className="text-herb" />{c.people}
@@ -121,7 +136,14 @@ export default function TourPage() {
       {row && (
         <div id="tour-reserve" className="mt-10 scroll-mt-24">
           <p className="mx-auto mb-4 max-w-[880px] rounded-xl bg-herb/10 px-4 py-3 text-sm text-ink">{c.chosen}</p>
-          {cityId && (
+          {fromPlanner ? (
+            <div className="mx-auto max-w-[880px]">
+              <Link to={`/plan#tour-card-${id}`} className="inline-flex min-h-11 items-center gap-2 font-utility text-sm font-semibold text-chili hover:underline">
+                <ArrowLeft size={17} aria-hidden="true" />
+                {lang === 'vi' ? 'Quay lại bước chọn tour' : 'Back to tour selection'}
+              </Link>
+            </div>
+          ) : cityId && (
             <div className="mx-auto flex max-w-[880px] flex-col items-start gap-3 rounded-[16px] border border-line-strong bg-surface p-5 shadow-soft sm:flex-row sm:items-center">
               <div className="min-w-0 sm:flex-1">
                 <div className="font-bold">{c.plan}</div>

@@ -1,3 +1,6 @@
+import { createPortal } from 'react-dom'
+import PortalShell from '../components/portal/PortalShell.jsx'
+import {serviceDisplayName} from '../lib/serviceDisplayName.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Bus, CalendarPlus, Check, Coins, MapTrifold, Plus, Ticket, Users, Warning, X } from '@phosphor-icons/react'
@@ -19,10 +22,10 @@ import { usePageMeta } from '../hooks/usePageMeta.js'
 import { useLanguage } from '../i18n/LanguageContext.jsx'
 
 const STOPS = [...GROUND_STOPS].sort((a, b) => a.name.localeCompare(b.name, 'vi'))
-const field = 'mt-1.5 w-full rounded-xl border-[1.5px] border-line-strong bg-paper px-3 py-2 font-body text-md normal-case tracking-normal text-ink outline-none focus:border-chili'
-const label = 'block font-utility text-micro uppercase tracking-wide text-ink-faint'
-const primary = 'press inline-flex items-center gap-1.5 rounded-full bg-chili px-4 py-2 font-utility text-sm font-semibold text-chili-ink disabled:opacity-50'
-const ghost = 'inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-line-strong px-4 py-2 font-utility text-sm font-semibold hover:border-chili'
+const field = 'mt-1.5 min-h-11 min-w-0 w-full rounded-xl border-[1.5px] border-line-strong bg-paper px-3 py-2 font-body text-base sm:text-md font-normal normal-case tracking-normal text-ink outline-none focus:border-chili'
+const label = 'block min-w-0 font-utility text-sm font-medium text-ink-muted'
+const primary = 'press inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-chili px-4 py-2 font-utility text-sm font-semibold text-chili-ink disabled:opacity-50'
+const ghost = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border-[1.5px] border-line-strong px-4 py-2 font-utility text-sm font-semibold hover:border-chili'
 const card = 'rounded-2xl border border-line bg-surface p-4 shadow-soft sm:p-5'
 const OP_STATUS = { pending: ['Chờ FoodTrip duyệt', 'Awaiting review'], approved: ['Đã duyệt', 'Approved'], rejected: ['Bị từ chối', 'Rejected'], suspended: ['Tạm khoá', 'Suspended'] }
 
@@ -53,15 +56,22 @@ function PartnerForAccount() {
   if (error && !ops) return <Shell t={t}><p role="alert" className="flex items-center gap-2 text-ink-muted"><Warning size={18} /> {busError(error, lang)}</p><button type="button" onClick={load} className={`${ghost} mt-4`}>{t('Thử lại', 'Retry')}</button></Shell>
   if (!ops) return <Shell t={t}><Spinner label="…" /></Shell>
   const op = ops.find((o) => o.id === requestedId) ?? ops.find((o) => o.id === opId)
-  return (
-    <Shell t={t}>
-      {error && <div role="alert" className={`${card} mb-4`}><p>{t('Chưa cập nhật được trạng thái nhà xe.', 'Could not refresh operator status.')}</p><button type="button" onClick={load} className={`${ghost} mt-3`}>{t('Thử lại', 'Retry')}</button></div>}
-      {op?.is_simulated && <div className="mb-6"><BusSimulationNotice lang={lang} /></div>}
-      {!applying && ops.length > 1 && (
-        <select value={op?.id ?? ''} onChange={(e) => { setEditing(false); setParams({ operator: e.target.value }); setOpId(e.target.value) }} className={`${field} mb-6 max-w-sm`} aria-label={t('Nhà xe', 'Operator')}>
+  const switcher = !applying && ops.length > 1 && (
+    <select value={op?.id ?? ''} onChange={(e) => { setEditing(false); setParams({ operator: e.target.value }); setOpId(e.target.value) }} className={`${field} max-w-sm`} aria-label={t('Nhà xe', 'Operator')}>
           {ops.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
         </select>
-      )}
+  )
+  const notices = <>
+      {error && <div role="alert" className={`${card} mb-4`}><p>{t('Chưa cập nhật được trạng thái nhà xe.', 'Could not refresh operator status.')}</p><button type="button" onClick={load} className={`${ghost} mt-3`}>{t('Thử lại', 'Retry')}</button></div>}
+      {op?.is_simulated && <div className="mb-6"><BusSimulationNotice lang={lang} /></div>}
+  </>
+  if (!applying && !editing && op?.status === 'approved' && op.role) {
+    return <Workspace key={`${op.id}:${op.role}`} op={op} t={t} lang={lang} onOperatorChange={load} switcher={switcher} notices={notices} />
+  }
+  return (
+    <Shell t={t}>
+      {notices}
+      {switcher && <div className="mb-6">{switcher}</div>}
       {(applying || editing || !op) && <BusPartnerApplication key={applying ? 'new' : op?.id ?? 'new'} operatorId={editing && !applying ? op?.id : null} lang={lang} onDone={submitted} onCancel={op ? () => { setEditing(false); setParams({ operator: op.id }) } : undefined} />}
       {!applying && !editing && op && op.status !== 'approved' && (
         <div className={card}>
@@ -75,14 +85,13 @@ function PartnerForAccount() {
           {op.role !== 'staff' && <BusApplicationDetails key={`${op.id}:${op.status}`} operatorId={op.id} lang={lang} />}
         </div>
       )}
-      {!applying && !editing && op && op.status === 'approved' && op.role && <><div className="mb-5 flex flex-wrap gap-3"><Link to={`/bus/operators/${op.id}`} className={ghost}>{t('Xem trang nhà xe', 'View operator page')}</Link><Link to="/partner/bus?view=application" className={ghost}>{t('Đăng ký thêm nhà xe', 'Register another operator')}</Link></div><Workspace key={`${op.id}:${op.role}`} op={op} t={t} lang={lang} onOperatorChange={load} /></>}
     </Shell>
   )
 }
 
 function Shell({ t, children }) {
   return (
-    <div className="stagger-in mx-auto max-w-[1120px] px-5 py-10 md:px-8 md:py-14">
+    <div className="portal-workspace stagger-in mx-auto max-w-[1180px] px-4 py-6 md:px-8 md:py-10">
       <span className="eyebrow eyebrow-tick">{t('Đối tác nhà xe', 'Bus partner')}</span>
       <h1 className="mb-6 mt-3 flex items-center gap-3 text-3xl font-bold md:text-4xl"><Bus size={30} className="text-chili" /> {t('Quản lý nhà xe', 'Bus operator portal')}</h1>
       {children}
@@ -98,33 +107,33 @@ const TABS = [
   ['team', Users, 'Nhân viên', 'Team'],
 ]
 
-function Workspace({ op, t, lang, onOperatorChange }) {
+function Workspace({ op, t, lang, onOperatorChange, switcher, notices }) {
   const owner = op.role === 'owner'
-  const [tab, setTab] = useState('trips')
   const fetchOverview = useCallback(() => busOperatorOverview(op.id), [op.id])
   const { data, error, refresh: reload } = useBusResource(fetchOverview, 30000)
   const tabs = TABS.filter(([k]) => (owner || k === 'trips') && !(op.is_simulated && k === 'money'))
+  const sections = tabs.map(([id, icon, vi, en]) => ({ id, icon, label: t(vi, en) }))
   return (
-    <div>
-      {owner && !op.is_simulated && data && <section className={`${card} mb-5`}>
-        <h2 className="font-bold">{t('Hoàn thiện nhà xe để nhận đặt vé', 'Get your operator ready for bookings')}</h2>
+    <PortalShell eyebrow={t('Đối tác nhà xe', 'Bus partner')} title={serviceDisplayName(op.name, lang)}
+      subtitle={owner ? t('Chủ nhà xe', 'Operator owner') : t('Nhân viên nhà xe', 'Operator staff')}
+      switcher={switcher} sections={sections} defaultSection="trips"
+      actions={<>
+        <Link to={`/bus/operators/${op.id}`} className={ghost}>{t('Xem trang nhà xe', 'View operator page')}</Link>
+        <Link to="/partner/bus?view=application" className={ghost}>{t('Đăng ký thêm nhà xe', 'Register another operator')}</Link>
+      </>}>
+      {(tab, open) => <>
+      {notices}
+      {tab === 'trips' && owner && !op.is_simulated && data && <section className={`${card} mb-5`}>
+        <h2 className="font-bold">{t('Tổng quan nhà xe', 'Operator overview')}</h2>
         <p className="mt-1 text-sm text-ink-muted">{t('Mỗi nhà xe tự quản lý kho ghế của mình. Hoa hồng hiện tại:', 'Each operator manages its own seat inventory. Current commission:')} {op.commission_pct}%.</p>
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
           {[
             ['vehicles', data.vehicles.filter((v) => v.active).length, t('Thêm xe & sơ đồ ghế', 'Add coaches & seat maps')],
             ['routes', data.routes.filter((r) => r.published).length, t('Tạo tuyến & điểm đón trả', 'Add routes & pick-up points')],
             ['trips', data.trips.filter((tr) => tr.status === 'open').length, t('Lên lịch chạy & mở bán', 'Schedule departures & open sales')],
-          ].map(([key, count, title]) => <button key={key} type="button" onClick={() => setTab(key)} className="rounded-xl border border-line-strong bg-paper p-4 text-left"><strong className="block text-2xl text-chili">{count}</strong><span className="text-sm">{title}</span></button>)}
+          ].map(([key, count, title]) => <button key={key} type="button" onClick={() => open(key)} className="flex items-center gap-3 rounded-xl border border-line-strong bg-paper px-3 py-2 text-left hover:border-herb sm:block sm:p-4"><strong className="min-w-6 text-center text-xl text-chili sm:block sm:text-left sm:text-2xl">{count}</strong><span className="text-sm">{title}</span></button>)}
         </div>
       </section>}
-      <div role="tablist" className="mb-5 flex flex-wrap gap-2">
-        {tabs.map(([key, Icon, vi, en]) => (
-          <button key={key} role="tab" aria-selected={tab === key} type="button" onClick={() => setTab(key)}
-            className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 font-utility text-sm font-semibold ${tab === key ? 'bg-ink text-paper' : 'border-[1.5px] border-line-strong'}`}>
-            <Icon size={16} /> {t(vi, en)}
-          </button>
-        ))}
-      </div>
       {error && <div role="alert" className={`${card} mb-4`}><p>{busError(error, lang)}</p><button type="button" onClick={reload} className={`${ghost} mt-3`}>{t('Thử lại', 'Retry')}</button></div>}
       {!data ? (!error && <Spinner label="…" />) : (
         <>
@@ -135,7 +144,8 @@ function Workspace({ op, t, lang, onOperatorChange }) {
           {tab === 'team' && <Team op={op} t={t} lang={lang} />}
         </>
       )}
-    </div>
+      </>}
+    </PortalShell>
   )
 }
 
@@ -161,7 +171,7 @@ function Vehicles({ op, data, t, lang, reload }) {
       </div>
       {edit && (
         <div className={card}>
-          <div className="grid gap-3 sm:grid-cols-[1fr_180px_repeat(3,90px)]">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[1fr_180px_repeat(3,90px)]">
             <label className={label}>{t('Tên xe / biển số', 'Name / plate')}<input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} className={field} /></label>
             <label className={label}>{t('Loại', 'Kind')}<select value={edit.kind} onChange={(e) => setEdit({ ...edit, kind: e.target.value })} className={field}>{Object.entries(VEHICLE_KINDS).map(([k, v]) => <option key={k} value={k}>{v[lang]}</option>)}</select></label>
             {[['decks', t('Tầng', 'Decks')], ['rows', t('Hàng', 'Rows')], ['cols', t('Cột', 'Columns')]].map(([k, l]) => (
@@ -183,7 +193,7 @@ function Vehicles({ op, data, t, lang, reload }) {
           <li key={v.id} className={card}>
             <p className="font-bold">{v.name} {!v.active && <span className="text-sm font-normal text-ink-faint">· {t('ngừng chạy', 'inactive')}</span>}</p>
             <p className="text-sm text-ink-muted">{VEHICLE_KINDS[v.kind]?.[lang]} · {v.seat_count} {t('ghế', 'seats')}</p>
-            <div className="mt-3 flex gap-2">
+            <div className="mt-3 flex flex-wrap gap-2">
               <button type="button" onClick={() => setEdit({ ...v })} className={ghost}>{t('Sửa', 'Edit')}</button>
               <button type="button" onClick={async () => { try { await saveBusVehicle(op.id, v.id, { ...v, active: !v.active }); reload() } catch (err) { toast.error(busError(err, lang)) } }} className={ghost}>{v.active ? t('Ngừng chạy', 'Deactivate') : t('Chạy lại', 'Reactivate')}</button>
             </div>
@@ -221,7 +231,7 @@ function Routes({ op, data, t, lang, reload }) {
           <label className={label}>{t('Huỷ miễn phí trước (giờ, 0 = không hoàn)', 'Free cancellation (hours before, 0 = none)')}<input type="number" min={0} max={168} value={edit.free_cancel_hours} onChange={(e) => setEdit({ ...edit, free_cancel_hours: Number(e.target.value) })} className={field} /></label>
           <label className={`${label} sm:col-span-2`}>{t('Ghi chú cho khách', 'Note for travellers')}<input maxLength={1000} value={edit.note ?? ''} onChange={(e) => setEdit({ ...edit, note: e.target.value })} className={field} /></label>
           <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" checked={edit.published} onChange={(e) => setEdit({ ...edit, published: e.target.checked })} /> {t('Mở bán trên FoodTrip', 'On sale on FoodTrip')}</label>
-          <div className="flex gap-2 sm:col-span-2"><button type="submit" className={primary}>{t('Lưu tuyến', 'Save route')}</button><button type="button" onClick={() => setEdit(null)} className={ghost}>{t('Huỷ', 'Cancel')}</button></div>
+          <div className="flex flex-wrap gap-2 sm:col-span-2"><button type="submit" className={primary}>{t('Lưu tuyến', 'Save route')}</button><button type="button" onClick={() => setEdit(null)} className={ghost}>{t('Huỷ', 'Cancel')}</button></div>
         </form>
       )}
       <ul className="grid gap-3">
@@ -229,7 +239,11 @@ function Routes({ op, data, t, lang, reload }) {
           <li key={r.id} className={`${card} flex flex-wrap items-center justify-between gap-3`}>
             <div>
               <p className="font-bold">{r.from_name} → {r.to_name} {!r.published && <span className="text-sm font-normal text-ink-faint">· {t('chưa mở bán', 'not on sale')}</span>}</p>
-              <p className="text-sm text-ink-muted">{r.pickup} → {r.dropoff} · {Math.round(r.duration_minutes / 6) / 10} {t('giờ', 'h')}</p>
+              <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
+                <dt className="text-ink-muted">{t('Đón', 'Pickup')}</dt><dd>{r.pickup}</dd>
+                <dt className="text-ink-muted">{t('Trả', 'Drop-off')}</dt><dd>{r.dropoff}</dd>
+                <dt className="text-ink-muted">{t('Thời gian', 'Duration')}</dt><dd>{Math.floor(r.duration_minutes / 60)} {t('giờ', 'h')} {r.duration_minutes % 60} {t('phút', 'min')}</dd>
+              </dl>
             </div>
             <button type="button" onClick={() => setEdit({ ...r })} className={ghost}>{t('Sửa', 'Edit')}</button>
           </li>
@@ -271,7 +285,7 @@ function Trips({ data, owner, t, lang, reload }) {
       {owner && (data.routes.length === 0 || activeVehicles.length === 0
         ? <p className={`${card} text-ink-muted`}>{t('Thêm ít nhất một xe và một tuyến trước khi lên lịch chạy.', 'Add a coach and a route before scheduling departures.')}</p>
         : (
-          <form onSubmit={schedule} className={`${card} grid gap-3 sm:grid-cols-3 lg:grid-cols-[1.3fr_1fr_140px_140px_1fr_130px_auto] lg:items-end`}>
+          <form onSubmit={schedule} className={`${card} grid gap-3 grid-cols-1 items-end sm:grid-cols-2 xl:grid-cols-3`}>
             <label className={label}>{t('Tuyến', 'Route')}<select required value={form.route} onChange={(e) => setForm({ ...form, route: e.target.value })} className={field}><option value="">—</option>{data.routes.map((r) => <option key={r.id} value={r.id}>{r.from_name} → {r.to_name}</option>)}</select></label>
             <label className={label}>{t('Xe', 'Coach')}<select required value={form.vehicle} onChange={(e) => setForm({ ...form, vehicle: e.target.value })} className={field}><option value="">—</option>{activeVehicles.map((v) => <option key={v.id} value={v.id}>{v.name} ({v.seat_count})</option>)}</select></label>
             <label className={label}>{t('Từ ngày', 'From')}<input type="date" required min={vnToday()} value={form.start} onChange={(e) => setForm({ ...form, start: e.target.value })} className={field} /></label>
@@ -289,7 +303,7 @@ function Trips({ data, owner, t, lang, reload }) {
             {trips.map((trip) => (
               <li key={trip.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3">
                 <div>
-                  <p className="font-semibold"><span className="tabular">{busTime(trip.departs_at, lang)}</span> · {trip.route.from_name} → {trip.route.to_name} <span className="font-normal text-ink-muted">· {trip.vehicle.name}</span></p>
+                  <p className="font-semibold"><span className="tabular">{busTime(trip.departs_at, lang)}</span> · {trip.route.from_name} → {trip.route.to_name} <span className="font-normal text-ink-muted">· {serviceDisplayName(trip.vehicle.name,lang)}</span></p>
                   <p className="text-sm text-ink-muted">{busMoney(trip.price)} · {t('đã bán', 'sold')} {trip.sold}/{trip.seat_count}{trip.held ? ` · ${t('đang giữ', 'held')} ${trip.held}` : ''} · {trip.status === 'open' ? t('mở bán', 'on sale') : trip.status === 'closed' ? t('đóng bán', 'closed') : t('đã huỷ', 'cancelled')}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -342,12 +356,12 @@ function Manifest({ trip, t, lang, onClose }) {
     catch (err) { toast.error(busError(err, lang)); load() }
     finally { markingRef.current = false; setMarking(null) }
   }
-  return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-ink/40 p-4" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={t('Danh sách khách', 'Passengers')} className="max-h-[85vh] w-full max-w-[720px] overflow-auto rounded-2xl bg-surface p-5 shadow-soft">
-        <div className="mb-3 flex items-start justify-between gap-3">
+  return createPortal(
+    <div className="fixed inset-0 z-[100] grid grid-cols-1 place-items-center bg-ink/40 p-3 [overflow-wrap:anywhere]" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={t('Danh sách khách', 'Passengers')} className="max-h-[90dvh] min-w-0 w-full max-w-[720px] overflow-auto rounded-2xl bg-surface px-4 pb-4 sm:px-5 shadow-soft">
+        <div className="sticky top-0 z-10 mb-3 flex items-start justify-between gap-3 border-b border-line bg-surface py-3">
           <div><h2 className="font-bold">{t('Danh sách khách', 'Passengers')}</h2><p className="text-sm text-ink-muted">{busDate(trip.departs_at, lang)} {busTime(trip.departs_at, lang)} · {trip.route.from_name} → {trip.route.to_name}</p></div>
-          <button type="button" onClick={onClose} aria-label={t('Đóng', 'Close')} className="rounded-full p-1.5 hover:bg-paper-2"><X size={18} /></button>
+          <button type="button" onClick={onClose} aria-label={t('Đóng', 'Close')} className="grid size-11 shrink-0 place-items-center rounded-full bg-paper hover:bg-paper-2"><X size={18} /></button>
         </div>
         {error && <div role="alert" className="mb-3 rounded-xl border border-lantern/40 bg-lantern/10 p-3 text-sm"><p>{t('Chưa cập nhật được danh sách khách.', 'Could not refresh the passenger list.')}</p><button type="button" onClick={load} className="mt-2 text-chili underline">{t('Thử lại', 'Retry')}</button></div>}
         {!rows && !error && <Spinner label="…" />}
@@ -357,11 +371,11 @@ function Manifest({ trip, t, lang, onClose }) {
               <li key={k.id} className="min-w-0 rounded-xl border border-line p-4 text-sm" data-testid="manifest-ticket">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <p className="font-bold">{t('Ghế', 'Seats')} {k.seats.join(', ')} · {k.passenger_name}</p>
-                  <span className="text-ink-muted">{TICKET_STATUS[k.status]?.[lang]}</span>
+                  <span className="rounded-full bg-paper-2 px-2.5 py-1 text-xs font-semibold">{TICKET_STATUS[k.status]?.[lang]}</span>
                 </div>
-                <a href={`tel:${k.phone}`} className="mt-2 inline-block py-2 text-chili">{k.phone}</a>
+                <a href={`tel:${k.phone}`} className="mt-1 inline-flex min-h-11 items-center font-semibold text-chili">{k.phone}</a>
                 <p>{k.payment_status === 'refunded' ? t('Đã hoàn tiền', 'Refunded') : k.payment_status === 'refund_pending' ? t('Chờ hoàn tiền', 'Refund pending') : k.payment_status === 'paid' ? (k.payment_method === 'direct' ? t('Đã thu trực tiếp', 'Collected by operator') : t('Đã trả FoodTrip', 'Paid to FoodTrip')) : ['cancelled', 'expired', 'no_show'].includes(k.status) ? t('Chưa thanh toán · Không thu tiền', 'Unpaid · Do not collect') : k.payment_method === 'direct' ? t(`Cần thu ${busMoney(k.total_price)}`, `Collect ${busMoney(k.total_price)}`) : t('Chờ chuyển khoản', 'Awaiting transfer')}</p>
-                <p className="mt-1 break-all font-utility text-2xs text-ink-faint">{k.roundtrip_id && <span>{t('Khứ hồi · Mã đơn chung', 'Round trip · Order reference')}: </span>}{k.payment_code}</p>
+                <p className="mt-1 break-all font-utility text-xs text-ink-muted">{k.roundtrip_id && <span>{t('Khứ hồi · Mã đơn chung', 'Round trip · Order reference')}: </span>}{k.payment_code}</p>
                 {k.status === 'confirmed' && <div className="mt-3 flex flex-wrap gap-2">
                   <button type="button" disabled={marking !== null} onClick={() => mark(k.id, 'boarded')} className="min-h-11 rounded-full bg-herb/15 px-4 py-2 font-utility text-sm font-bold text-herb disabled:opacity-50">{k.payment_method === 'direct' && k.payment_status !== 'paid' ? t('Đã thu tiền · Lên xe', 'Collected · Boarded') : t('Lên xe', 'Boarded')}</button>
                   <button type="button" disabled={marking !== null} onClick={() => mark(k.id, 'no_show')} className="min-h-11 rounded-full bg-paper-2 px-4 py-2 font-utility text-sm font-bold disabled:opacity-50">{t('Vắng', 'No-show')}</button>
@@ -371,7 +385,7 @@ function Manifest({ trip, t, lang, onClose }) {
           </ul>
         ))}
       </div>
-    </div>
+    </div>, document.body
   )
 }
 
@@ -416,7 +430,18 @@ function Money({ op, t, lang, onChange }) {
         {error && <div role="alert" className="mt-3 text-sm"><p>{t('Chưa cập nhật được đối soát.', 'Could not refresh settlement.')}</p><button type="button" onClick={refresh} className={`${ghost} mt-2`}>{t('Thử lại', 'Retry')}</button></div>}
         {!statement ? (!error && <Spinner label="…" />) : (
           <>
-            <p className="mt-2 text-sm">{t('Chưa đối soát', 'Not yet settled')}: {u.count} {t('vé', 'tickets')} · {t('doanh thu', 'gross')} {busMoney(u.gross)} · {t('đã thu qua FoodTrip', 'paid via FoodTrip')} {busMoney(u.paid_online)} · {t('hoa hồng', 'commission')} {busMoney(u.commission)} · <b>{u.net >= 0 ? t(`FoodTrip trả bạn ${busMoney(u.net)}`, `FoodTrip owes you ${busMoney(u.net)}`) : t(`Bạn trả FoodTrip ${busMoney(-u.net)}`, `You owe FoodTrip ${busMoney(-u.net)}`)}</b></p>
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-herb/10 px-4 py-3 text-herb">
+              <span className="text-sm font-semibold">{t('Chưa đối soát', 'Not yet settled')} · {u.count} {t('vé', 'tickets')}</span>
+              <strong className="tabular-nums">{u.net >= 0 ? t(`FoodTrip trả bạn ${busMoney(u.net)}`, `FoodTrip owes you ${busMoney(u.net)}`) : t(`Bạn trả FoodTrip ${busMoney(-u.net)}`, `You owe FoodTrip ${busMoney(-u.net)}`)}</strong>
+            </div>
+            <dl className="mt-3 grid gap-2 sm:grid-cols-3">
+              {[[t('Doanh thu', 'Gross'), u.gross], [t('Đã thu qua FoodTrip', 'Paid via FoodTrip'), u.paid_online], [t('Hoa hồng', 'Commission'), u.commission]].map(([name, amount]) =>
+                <div key={name} className="flex min-w-0 flex-wrap justify-between gap-1 rounded-xl bg-paper p-3 sm:flex-col">
+                  <dt className="text-sm text-ink-muted">{name}</dt>
+                  <dd className="font-bold tabular-nums">{busMoney(amount)}</dd>
+                </div>
+              )}
+            </dl>
             <ul className="mt-3 grid gap-1 text-sm">
               {statement.settlements.map((s) => (
                 <li key={s.id} className="flex flex-wrap justify-between gap-2 border-t border-line pt-1">
@@ -445,7 +470,7 @@ function Team({ op, t, lang }) {
       <h2 className="font-bold">{t('Nhân viên soát vé', 'Check-in staff')}</h2>
       <p className="text-sm text-ink-muted">{t('Nhân viên xem danh sách khách và đánh dấu lên xe; không thấy tiền và cài đặt.', 'Staff see passengers and check them in; not money or settings.')}</p>
       <form onSubmit={(e) => { e.preventDefault(); change(email, true) }} className="mt-3 flex flex-wrap gap-2">
-        <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="email@…" className={`${field} mt-0 max-w-xs`} />
+        <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} aria-label={t('Email nhân viên', 'Staff email')} placeholder="email@…" className={`${field} mt-0 max-w-xs`} />
         <button type="submit" className={primary}><Plus size={14} /> {t('Thêm', 'Add')}</button>
       </form>
       {error && <div role="alert" className="mt-3 text-sm"><p>{t('Chưa cập nhật được nhân viên.', 'Could not refresh staff.')}</p><button type="button" onClick={load} className={`${ghost} mt-2`}>{t('Thử lại', 'Retry')}</button></div>}
@@ -453,9 +478,9 @@ function Team({ op, t, lang }) {
       {team?.length === 0 && <p className="mt-3 text-sm text-ink-muted">{t('Chưa có nhân viên.', 'No staff yet.')}</p>}
       <ul className="mt-3 grid gap-1 text-sm">
         {(team ?? []).map((m) => (
-          <li key={m.user_id} className="flex items-center justify-between border-t border-line pt-1">
-            <span>{m.email} · {m.role === 'owner' ? t('chủ', 'owner') : t('nhân viên', 'staff')}</span>
-            {m.role === 'staff' && <button type="button" onClick={() => change(m.email, false)} className="text-chili">{t('Bỏ', 'Remove')}</button>}
+          <li key={m.user_id} className="flex items-center justify-between gap-3 border-t border-line py-2">
+            <span className="min-w-0 font-semibold"><span className="block">{m.email}</span><span className="mt-1 block w-fit rounded-full bg-herb/10 px-2 py-1 text-xs text-herb">{m.role === 'owner' ? t('chủ', 'owner') : t('nhân viên', 'staff')}</span></span>
+            {m.role === 'staff' && <button type="button" onClick={() => change(m.email, false)} aria-label={t(`Gỡ ${m.email}`, `Remove ${m.email}`)} className="min-w-11 shrink-0 rounded-full border border-line px-3 font-semibold text-chili">{t('Gỡ', 'Remove')}</button>}
           </li>
         ))}
       </ul>

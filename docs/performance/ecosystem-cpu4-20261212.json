@@ -1,0 +1,31 @@
+{
+  "measuredAt": "2026-12-12T10:18:59.305Z",
+  "baseline": false,
+  "cpuRate": 4,
+  "environment": "Headless Chromium, development build, smooth profile; CPU throttling and viewport emulation are not physical-device or GPU testing. Ambient scene time is fixed at 12 seconds for matched views.",
+  "cases": [
+    {
+      "id": "chua-mot-cot",
+      "width": 375,
+      "height": 900,
+      "readyMs": 93896.10000000149,
+      "elapsedMs": 16676.69999999553,
+      "frames": 67,
+      "fps": 4.017581415988652,
+      "drawCalls": 140,
+      "triangles": 86000,
+      "geometries": 106,
+      "programs": 18,
+      "jsHeapBefore": 167000000,
+      "jsHeapAfter": 167000000,
+      "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+      "dpr": 0.6986666666666667,
+      "pixelWidth": 262,
+      "pixelHeight": 579,
+      "longTasks": 138,
+      "maxLongTaskMs": 41339,
+      "blockingTimeMs": 94527,
+      "errors": []
+    }
+  ]
+}

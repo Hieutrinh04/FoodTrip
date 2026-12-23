@@ -1,8 +1,8 @@
 import { supabase, hasSupabase } from './supabaseClient.js'
+import { isDemoStay, stayImages } from './stayImages.js'
 
 // Which hotels take bookings on FoodTrip. Only partner hotels with their own
-// room inventory do — the database refuses a booking for any other — so every
-// other search result is shown for reference, with links to book elsewhere.
+// room inventory do. Booking lists use only this verified partner catalogue.
 
 /**
  * Hotel id → { name, address } as the partner registered it, for the hotels
@@ -34,15 +34,15 @@ export async function withBookable(hotels) {
 
 /** A partner record as the hotel cards and booking page read hotels. */
 function asHotel(row, id = row.id ?? row.hotel_place_id) {
-  const gallery = Array.isArray(row.gallery) ? row.gallery.filter((p) => typeof p === 'string' && p) : []
+  const isDemo = isDemoStay({ ...row, id })
+  const gallery = stayImages({ id, isDemo, photoUrl: row.photo_url, gallery: row.gallery })
   return {
     id,
     name: row.name,
     address: row.address ?? '',
     location: row.lat != null && row.lng != null ? { lat: Number(row.lat), lng: Number(row.lng) } : null,
-    // photo_url only takes https:// links; until then the card shows the first
-    // gallery photo, which may be one of FoodTrip's own /media area photos.
-    photoUrl: row.photo_url ?? gallery[0] ?? null,
+    photoUrl: gallery[0] ?? null,
+    isDemo,
     description: row.description ?? null,
     propertyType: row.property_type ?? null,
     gallery,
@@ -81,9 +81,9 @@ export const TRIP_PARTNER_RADIUS_KM = 30
  * Partner properties taking bookings near a point — including homestays no
  * search finds — nearest first, as hotel cards. Empty when it cannot be told.
  */
-export async function partnerHotelsNear(location, radiusKm = 15) {
+export async function partnerHotelsNear(location, radiusKm = 15, { strict = false } = {}) {
   if (!hasSupabase || location?.lat == null || location?.lng == null) return []
   const { data, error } = await supabase.rpc('partner_hotels_near', { p_lat: location.lat, p_lng: location.lng, p_radius_km: radiusKm })
-  if (error) return []
+  if (error) { if (strict) throw error; return [] }
   return (data ?? []).map((row) => asHotel(row))
 }

@@ -473,3 +473,9 @@ verify_jwt = false
 verify_jwt = false
 [functions.youtube-shorts]
 verify_jwt = false
+
+# Public project key checked in the handler for guests with publishable keys.
+[functions.walk-guide]
+verify_jwt = false
+[functions.zalo-auth]
+verify_jwt = false

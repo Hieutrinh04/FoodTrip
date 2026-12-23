@@ -7,7 +7,7 @@ import { useToast } from '../ui/Toast.jsx'
 import { emailError, hasPassword, NAME_MAX, PASSWORD_MIN, passwordError, profileError, profileOf, profileUpdate } from '../../lib/profile.js'
 
 const FIELD = 'mt-1.5 block w-full rounded-xl border border-line-strong bg-paper px-3.5 py-2.5 text-md text-ink outline-none focus:border-chili'
-const PRIMARY = 'inline-flex min-h-11 items-center justify-center rounded-full bg-chili px-5 py-2.5 font-utility text-sm font-semibold text-chili-ink disabled:opacity-50'
+const PRIMARY = 'inline-flex min-h-11 items-center justify-center rounded-full bg-chili px-5 py-2.5 font-display text-sm font-semibold text-chili-ink disabled:opacity-50'
 
 const COPY = {
   vi: {
@@ -103,11 +103,11 @@ export default function ProfileSettings({ lang }) {
 
   return (
     <section className="mt-9" aria-labelledby="profile-title">
-      <h2 id="profile-title" className="text-xl font-bold">{c.title}</h2>
+      <h2 id="profile-title" className="scroll-mt-28 text-xl font-bold">{c.title}</h2>
       <p className="mt-1 text-sm text-ink-muted">{c.hint}</p>
-      <div className="mt-4 grid gap-4 lg:grid-cols-3">
-        <form onSubmit={saveDetails} noValidate className="flex min-w-0 flex-col gap-3 rounded-2xl border border-line bg-surface p-5">
-          <h3 className="flex items-center gap-2 font-bold"><UserCircle size={20} className="text-herb" />{c.title}</h3>
+      <div className="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <form onSubmit={saveDetails} noValidate className="md:col-span-2 lg:col-span-1 flex min-w-0 flex-col gap-3 rounded-2xl border border-line bg-surface p-5">
+          <h3 className="flex items-center gap-2 font-bold"><UserCircle size={20} className="text-herb" />{lang === 'vi' ? 'Hồ sơ liên hệ' : 'Contact details'}</h3>
           <AvatarPicker lang={lang} />
           <label className="text-sm font-semibold">{c.name}<input className={FIELD} autoComplete="name" maxLength={NAME_MAX} value={details.name} onChange={editDetail('name')} aria-invalid={detailStatus.error === 'name'} /></label>
           <label className="text-sm font-semibold">{c.phone}<input className={FIELD} type="tel" inputMode="tel" autoComplete="tel" maxLength={16} value={details.phone} onChange={editDetail('phone')} aria-invalid={detailStatus.error === 'phone'} aria-describedby="profile-phone-hint" /></label>

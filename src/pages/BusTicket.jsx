@@ -1,3 +1,9 @@
+import {serviceDisplayName} from '../lib/serviceDisplayName.js'
+import PaymentItineraryGate from '../components/checkout/PaymentItineraryGate.jsx'
+import {ticketItineraryRows} from '../lib/ticketItinerary.js'
+import {useTripLinks} from '../hooks/useTripLinks.js'
+import TripOrderPaymentLink,{TripLinkRetry} from '../components/checkout/TripOrderPaymentLink.jsx'
+
 import { busTicketCopy } from '../lib/busTicketCopy.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
@@ -16,8 +22,8 @@ import { useLanguage } from '../i18n/LanguageContext.jsx'
 
 const C = busTicketCopy
 
-const field = 'mt-1.5 w-full rounded-xl border-[1.5px] border-line-strong bg-paper px-3.5 py-2.5 font-body text-md normal-case tracking-normal text-ink outline-none focus:border-chili'
-const label = 'block font-utility text-micro uppercase tracking-wide text-ink-faint'
+const field = 'mt-1.5 w-full rounded-xl border-[1.5px] border-line-strong bg-paper px-3.5 py-2.5 font-body text-base font-normal normal-case tracking-normal text-ink outline-none focus:border-chili'
+const label = 'block font-utility text-xs font-medium text-ink-muted'
 
 /** A bus ticket: the e-ticket itself, paying for it while held, and cancelling it. */
 export default function BusTicket() {
@@ -30,9 +36,12 @@ function TicketForAccount({ ticketId }) {
   const [params] = useSearchParams()
   const { lang } = useLanguage()
   const c = C[lang]
+  const {links,error:linkError,refresh:retryLinks}=useTripLinks({ref:ticketId})
+  const linked=links?.find(i=>i.kind==='bus')
   const [pollMs, setPollMs] = useState(4000)
   const fetchTicket = useCallback(() => getBusTicket(ticketId), [ticketId])
   const { data: ticket, error, refresh: load, commit: setTicket } = useBusResource(fetchTicket, pollMs)
+  const lockedToOrder=ticket?.status==='held' && (!links||linkError||linked)
   useEffect(() => {
     setPollMs(ticket?.status === 'held' ? 4000 : ticket?.status === 'confirmed' || ticket?.payment_status === 'refund_pending' ? 10000 : 0)
   }, [ticket?.status, ticket?.payment_status])
@@ -48,23 +57,23 @@ function TicketForAccount({ ticketId }) {
   const tone = ['confirmed', 'boarded'].includes(ticket.status) ? 'bg-herb/15 text-herb' : ticket.status === 'held' ? 'bg-lantern/15 text-lantern' : 'bg-line text-ink-muted'
 
   return (
-    <div className="stagger-in mx-auto max-w-[920px] px-5 py-10 md:px-8 md:py-14">
+    <div className="stagger-in service-page max-w-[920px]">
       <Link to="/bookings#bus" className="mb-6 flex w-fit items-center gap-2 font-utility text-md font-semibold text-ink-muted hover:text-chili"><ArrowLeft size={16} /> {c.back}</Link>
       <span className="eyebrow eyebrow-tick">{c.eyebrow}</span>
-      <h1 className="mt-3 flex flex-wrap items-center gap-3 text-3xl font-bold md:text-4xl">{r.from_name} <ArrowRight size={24} /> {r.to_name}</h1>
+      <h1 className="mt-2 flex flex-wrap items-center gap-2 text-2xl font-bold md:text-3xl">{r.from_name} <ArrowRight size={24} /> {r.to_name}</h1>
       {simulated && <BusSimulationNotice lang={lang} />}
       <BusDemoTransferNotice ticket={ticket} lang={lang} />
       {error && <div role="alert" className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-lantern/40 bg-lantern/10 p-4 text-sm"><p>{c.loadError}</p>{retry}</div>}
 
       <article className="mt-6 overflow-hidden rounded-2xl border border-line-strong bg-surface shadow-soft" data-testid="bus-ticket">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-dashed border-line px-5 py-4">
-          <div className="flex items-center gap-2 font-semibold"><Ticket size={20} className="text-chili" /> {trip.operator.name}</div>
+          <div className="flex items-center gap-2 font-semibold"><Ticket size={20} className="text-chili" /> {serviceDisplayName(trip.operator.name,lang)}</div>
           <span className={`rounded-full px-3 py-1 font-utility text-2xs font-bold ${tone}`}>{status}</span>
         </div>
         <div className="grid gap-4 px-5 py-4 sm:grid-cols-2">
           <div>
             <p className="font-display text-2xl font-bold tabular">{busTime(trip.departs_at, lang)} <span className="text-ink-faint">→</span> {busTime(trip.arrives_at, lang)}</p>
-            <p className="text-ink-muted">{busDate(trip.departs_at, lang)} · {trip.vehicle.name}</p>
+            <p className="text-ink-muted">{busDate(trip.departs_at, lang)} · {serviceDisplayName(trip.vehicle.name,lang)}</p>
             <p className="mt-2 flex items-start gap-1.5 text-sm"><MapPin size={14} className="mt-0.5 shrink-0 text-chili" /> {c.pickup}: {r.pickup}</p>
             <p className="flex items-start gap-1.5 text-sm"><MapPin size={14} className="mt-0.5 shrink-0" /> {c.dropoff}: {r.dropoff}</p>
           </div>
@@ -88,16 +97,18 @@ function TicketForAccount({ ticketId }) {
         <h2 className="font-bold">{lang === 'vi' ? `Vé ${journey.direction === 'out' ? 'lượt đi' : 'lượt về'} trong hành trình khứ hồi` : `${journey.direction === 'out' ? 'Outbound' : 'Return'} ticket for your round trip`}</h2>
         <p className="mt-2 text-sm text-ink-muted">{lang === 'vi' ? 'Vé này chỉ giữ ghế cho một lượt. Lượt còn lại được đặt, thanh toán và huỷ riêng theo chính sách của nhà xe.' : 'This ticket holds seats for one leg only. Book, pay and cancel the other leg separately under its operator policy.'}</p>
         <div className="mt-3 flex flex-wrap gap-3">
-          {['held', 'confirmed'].includes(ticket.status) && <Link to={busJourneySearch(journey, ticket.seats.length, journeyOperator, true)} className="inline-flex min-h-11 items-center rounded-full bg-chili px-5 py-2.5 text-sm font-semibold text-chili-ink">{lang === 'vi' ? `Tìm chuyến ${journey.direction === 'out' ? 'về' : 'đi'}` : `Find ${journey.direction === 'out' ? 'return' : 'outbound'} departures`}</Link>}
+          {!lockedToOrder && ['held', 'confirmed'].includes(ticket.status) && <Link to={busJourneySearch(journey, ticket.seats.length, journeyOperator, true)} className="inline-flex min-h-11 items-center rounded-full bg-chili px-5 py-2.5 text-sm font-semibold text-chili-ink">{lang === 'vi' ? `Tìm chuyến ${journey.direction === 'out' ? 'về' : 'đi'}` : `Find ${journey.direction === 'out' ? 'return' : 'outbound'} departures`}</Link>}
           <Link to={busJourneySearch(journey, ticket.seats.length, journeyOperator)} className="inline-flex min-h-11 items-center text-sm font-semibold text-chili underline">{lang === 'vi' ? 'Xem lại cả hai lượt' : 'View both legs'}</Link>
         </div>
       </section>}
 
-      {ticket.status === 'held' && (simulated
-        ? <SimulatedPayment ticket={ticket} c={c} lang={lang} onConfirmed={setTicket} onExpired={load} />
+      {linkError&&<TripLinkRetry retry={retryLinks}/>}
+      {linked&&<TripOrderPaymentLink service={linked}/>}
+      {!lockedToOrder && ticket.status === 'held' && (simulated
+        ? <PaymentItineraryGate rows={ticketItineraryRows(ticket,lang)} signature={ticket.id}><SimulatedPayment ticket={ticket} c={c} lang={lang} onConfirmed={setTicket} onExpired={load} /></PaymentItineraryGate>
         : <HoldPayment ticket={ticket} c={c} onExpired={load} />)}
       {ticket.payment_status === 'refund_pending' && !ticket.refund_account_set && <RefundAccount ticket={ticket} c={c} lang={lang} onSaved={load} />}
-      {['held', 'confirmed'].includes(ticket.status) && new Date(trip.departs_at) > new Date() && <CancelTicket ticket={ticket} c={c} lang={lang} onDone={setTicket} refreshTicket={load} />}
+      {!lockedToOrder && ['held', 'confirmed'].includes(ticket.status) && new Date(trip.departs_at) > new Date() && <CancelTicket ticket={ticket} c={c} lang={lang} onDone={setTicket} refreshTicket={load} />}
     </div>
   )
 }
@@ -130,7 +141,13 @@ function SimulatedPayment({ ticket, c, lang, onConfirmed, onExpired }) {
   )
 }
 
-export function HoldPayment({ ticket, c, onExpired, paymentLoader = getBusPayment }) {
+export function HoldPayment(props) {
+  const {lang}=useLanguage()
+  const ticket=props.ticket
+  return <PaymentItineraryGate rows={ticketItineraryRows(ticket,lang)} signature={JSON.stringify([ticket.id,ticket.total_price,ticket.transfer_total,ticket.payment_status])}><HeldPaymentDetails key={`${ticket.id}:${ticket.bank_received??ticket.received_amount??0}`} {...props}/></PaymentItineraryGate>
+}
+
+function HeldPaymentDetails({ ticket, c, onExpired, paymentLoader = getBusPayment }) {
   const fetchPayment = useCallback(() => paymentLoader(ticket.id), [ticket.id, paymentLoader])
   const { data: payment, error, refresh: load } = useBusResource(fetchPayment)
   const [now, setNow] = useState(Date.now())
@@ -138,19 +155,20 @@ export function HoldPayment({ ticket, c, onExpired, paymentLoader = getBusPaymen
   const left = Math.max(0, Math.floor((Date.parse(ticket.hold_until) - now) / 1000))
   useEffect(() => { if (left === 0) onExpired() }, [left, onExpired])
   useEffect(() => {
-    if (payment && !['ok', 'no-key', 'mock-unsupported'].includes(payment.status)) onExpired()
+    if (payment && !['ok', 'no-key', 'mock-unsupported', 'trip-order-only'].includes(payment.status)) onExpired()
   }, [payment, onExpired])
 
   if (left === 0) return <p role="status" className="mt-6 rounded-xl border border-line p-4">{c.expired}</p>
   if (!payment && !error) return <div className="mt-6"><Spinner label="…" /></div>
   if (error) return <div className="mt-6"><EmptyState icon={Warning} title={c.qrError} action={<button type="button" onClick={load} className="rounded-full border border-line px-5 py-2.5 font-utility text-sm font-semibold">{c.retry}</button>} /></div>
+  if (payment.status === 'trip-order-only') return <TripOrderPaymentLink orderId={payment.tripOrderId} />
   if (payment.status === 'no-key') return <div className="mt-6"><EmptyState icon={Warning} title={c.noKey} /></div>
   if (payment.status !== 'ok') return <div className="mt-6"><EmptyState icon={Warning} title={c.qrError} action={<button type="button" onClick={load} className="rounded-full border border-line px-5 py-2.5 font-utility text-sm font-semibold">{c.retry}</button>} /></div>
   return (
     <section className="mt-6">
       <h2 className="mb-4 text-xl font-bold">{c.payTitle}</h2>
       <div className="grid gap-6 md:grid-cols-[300px_minmax(0,1fr)]">
-        <div className="flex flex-col items-center rounded-2xl border border-line bg-surface p-5 text-center">
+        <div className="flex flex-col items-center rounded-2xl border border-line bg-surface p-4 text-center sm:p-5">
           <div className="mb-3 flex items-center gap-2 font-utility text-xs font-bold uppercase tracking-wide text-ink-muted"><QrCode size={16} /> VietQR</div>
           <img src={payment.qrUrl} alt={`VietQR ${busMoney(payment.amount)} ${payment.content}`} width={240} height={240} className="aspect-square w-full max-w-[240px] rounded-xl bg-white p-2" />
           <p className="mt-3 text-sm text-ink-muted">{c.scan}</p>
@@ -163,7 +181,7 @@ export function HoldPayment({ ticket, c, onExpired, paymentLoader = getBusPaymen
               <p className="flex items-center gap-1.5 text-sm text-ink-muted"><Clock size={14} /> {c.holdLeft(Math.floor(left / 60), left % 60)} · {c.waitingHint}</p>
             </div>
           </div>
-          <div className="rounded-2xl border border-line bg-surface px-5 py-2">
+          <div className="rounded-2xl border border-line bg-surface px-4 py-1 sm:px-5">
             <div className="pt-3 font-utility text-xs font-bold uppercase tracking-wide text-ink-muted">{c.orManual}</div>
             <CopyRow c={c} label={c.bank} value={payment.bank} />
             <CopyRow c={c} label={c.account} value={payment.accountNumber} />

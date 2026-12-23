@@ -23,18 +23,18 @@ export function OfferCard({ offer, lang }) {
   const city = getCity(offer.city_id)
   const target = offer.hotel_place_id ? { to: `/booking/${encodeURIComponent(offer.hotel_place_id)}`, label: c.book } : offer.tour_id ? { to: `/tour/${offer.tour_id}`, label: c.tour } : null
   return (
-    <article className="lift flex h-full flex-col gap-2 rounded-xl border border-line bg-surface p-4 hover:border-chili/50">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0"><h3 className="font-bold leading-snug">{offer.title}</h3>
+    <article className="lift flex h-full min-w-0 flex-col gap-2 rounded-2xl border border-line bg-surface p-4 [overflow-wrap:anywhere] sm:p-5 hover:border-chili/50">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0 flex-[1_1_10rem]"><h3 className="text-lg font-bold leading-snug">{offer.title}</h3>
           <div className="text-xs text-ink-muted">{[offer.partner_name, offer.tour_title, city?.name[lang]].filter(Boolean).join(' · ')}</div></div>
         <span className={`shrink-0 rounded-full px-2.5 py-1 font-utility text-2xs font-bold uppercase tracking-wide ${TYPE_STYLE[offer.offer_type]}`}>{OFFER_TYPES[offer.offer_type][lang]}</span>
       </div>
       <p className="text-sm text-ink-muted">{offer.details}</p>
       {offer.terms_note && <p className="text-sm font-semibold">{offer.terms_note}</p>}
-      <div className="mt-auto pt-1 text-xs text-ink-faint">{c.until(dmy(offer.valid_until))}</div>
+      <div className="mt-auto border-t border-line pt-3 text-xs text-ink-muted">{c.until(dmy(offer.valid_until))}</div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-2xs text-ink-faint">{c.confirm}</span>
-        {target && <Link to={target.to} className="font-utility text-xs font-semibold text-chili hover:underline">{target.label} →</Link>}
+        {target && <Link to={target.to} className="inline-flex min-h-11 items-center text-sm font-semibold text-chili hover:underline">{target.label} →</Link>}
       </div>
     </article>
   )

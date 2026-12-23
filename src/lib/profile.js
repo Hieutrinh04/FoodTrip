@@ -45,5 +45,10 @@ export function passwordError(password, confirm) {
   return null
 }
 
-/** An account made with Google or Facebook has no FoodTrip password to change. */
-export const hasPassword = (user) => (user?.identities ?? [{ provider: 'email' }]).some((i) => i.provider === 'email') || user?.app_metadata?.provider === 'email'
+/** Zalo accounts carry a placeholder address on this domain (see supabase/functions/_shared/zaloAuth.js). */
+export const isZaloAccount = (user) => typeof user?.email === 'string' && user.email.toLowerCase().endsWith('@zalo.foodtrip.invalid')
+/** The address to show or prefill: none for Zalo accounts. */
+export const contactEmail = (user) => (isZaloAccount(user) ? '' : user?.email ?? '')
+
+/** An account made with Google, Facebook or Zalo has no FoodTrip password to change. */
+export const hasPassword = (user) => !isZaloAccount(user) && ((user?.identities ?? [{ provider: 'email' }]).some((i) => i.provider === 'email') || user?.app_metadata?.provider === 'email')

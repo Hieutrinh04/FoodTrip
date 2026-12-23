@@ -28,7 +28,7 @@ export async function getSepayPayment(bookingId) {
 
 /** The booking's payment status as the database has it — the webhook's word, not the browser's. */
 export async function getBookingPaymentStatus(bookingId) {
-  const { data, error } = await supabase.from('bookings').select('payment_status, paid_at, payment_txn_ref').eq('id', bookingId).maybeSingle()
+  const { data, error } = await supabase.from('bookings').select('payment_status, paid_at, payment_txn_ref, fulfillment_status').eq('id', bookingId).maybeSingle()
   if (error) throw error
   return data
 }

@@ -67,15 +67,15 @@ export default function AuthCallback() {
   }, [loading, user, error, navigate, toast])
 
   const failed = error || (!loading && !user)
-  return <section className="mx-auto max-w-lg px-5 py-16"><div className="rounded-2xl border border-line bg-surface p-6 shadow-soft">
+  return <section className="account-step"><div className="shadow-soft">
     {failed ? <WarningCircle size={36} className="text-chili" /> : <CircleNotch size={36} className="animate-spin text-chili" />}
-    <h1 className="my-4 text-3xl font-bold">{failed ? c.failed : c.signing}</h1>
+    <h1 className="mb-4 mt-2 text-2xl font-bold">{failed ? c.failed : c.signing}</h1>
     {failed && <>
       <p role="alert" className="text-ink-muted">{c[error?.kind ?? 'generic']}</p>
       {/* What the provider or Supabase actually said: what to look up when it keeps failing. */}
       {error?.detail && <p className="mt-2 break-words rounded-lg bg-paper-2 px-3 py-2 font-utility text-2xs text-ink-faint">{error.detail}</p>}
-      <button type="button" onClick={() => setAuthOpen(true)} className="mt-6 rounded-full bg-chili px-5 py-3 font-semibold text-chili-ink">{c.retry}</button>
+      <button type="button" onClick={() => setAuthOpen(true)} className="mt-5 w-full rounded-full bg-chili px-5 py-3 font-semibold text-chili-ink">{c.retry}</button>
     </>}
-    <Link to="/" className="mt-5 block text-sm text-chili underline">{c.home}</Link>
+    <Link to="/" className="mt-3 w-full text-sm font-semibold text-herb hover:underline">{c.home}</Link>
   </div>{authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}</section>
 }

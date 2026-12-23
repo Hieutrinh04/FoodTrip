@@ -1,5 +1,6 @@
 import { supabase, hasSupabase } from './supabaseClient.js'
 import { cityFromAddress } from './text.js'
+import { isDemoStay, stayImages } from './stayImages.js'
 
 /**
  * The booking page's photo gallery: several angles of the property, plus the
@@ -45,6 +46,13 @@ function writeCache(hotel, gallery) {
  */
 export async function fetchHotelGallery(hotel) {
   if (!hotel?.id || !hasSupabase) return EMPTY
+
+  // Partner-published media (or labelled Demo illustrations) is authoritative.
+  // Do not search unrelated web listings for a fictitious Demo property, and
+  // do not revive a seven-day-old external gallery from the reference flow.
+  if (hotel.bookable === true || isDemoStay(hotel)) {
+    return { general: stayImages(hotel), rooms: {}, source: isDemoStay(hotel) ? 'demo' : 'partner' }
+  }
 
   const cached = readCache(hotel)
   if (cached) return cached

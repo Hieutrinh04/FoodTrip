@@ -58,3 +58,37 @@ test('different lighting and transparent or textured parts keep their materials 
   sources[1].material.transparent = false; sources[1].material.map = new THREE.Texture()
   const textured = movingInstances(root); assert.equal(textured.batches.length, 0); textured.dispose()
 })
+
+test('wide view skips tiny trim and restores it when returning to street level',()=>{
+  const {root,actors,sources,camera}=fixture()
+  sources[0].scale.setScalar(.08)
+  const branch=new THREE.Group()
+  actors[0].add(branch)
+  branch.add(sources[0])
+  const fleet=movingInstances(root)
+  const mesh=fleet.batches[0].mesh
+  assert.equal(branch.visible,false)
+  camera.userData.distantOrbit=true
+  fleet.update(camera)
+  assert.equal(mesh.count,1)
+  camera.userData.distantOrbit=false
+  fleet.update(camera)
+  assert.equal(mesh.count,2)
+  fleet.dispose()
+  assert.equal(branch.visible,true)
+  assert.equal(sources[0].visible,true)
+})
+
+test('movement only uploads colours again when the visible order changes',()=>{
+  const {root,actors,camera}=fixture()
+  const fleet=movingInstances(root), mesh=fleet.batches[0].mesh
+  fleet.update(camera)
+  const version=mesh.instanceColor.version
+  actors[1].position.x+=.1
+  fleet.update(camera)
+  assert.equal(mesh.instanceColor.version,version)
+  actors[0].position.x=500
+  fleet.update(camera)
+  assert.ok(mesh.instanceColor.version>version)
+  fleet.dispose()
+})

@@ -67,6 +67,120 @@ test('all migrations on one schema: tenants, roles and private data', async (t) 
     await db.query("insert into public.contact_messages(name,email,message) values('A','a@example.test','private message')")
     await db.query("insert into public.newsletter_subscribers(email) values('a@example.test')")
 
+    await t.test('partner catalogue excludes inactive, unmanaged and inventoryless properties across search, quote and checkout',async()=>{
+      await db.exec('reset role; begin')
+      try {
+        const [{id}]=await rows("insert into public.properties(hotel_place_id,name,active,inventory_enabled,lat,lng) values('catalogue-check','Partner check',true,true,15.88,108.33) returning id")
+        const [{id:room}]=await rows("insert into public.room_inventory(property_id,name,capacity,quantity,nightly_price) values($1,'Room',2,3,200000) returning id",[id])
+        const status=async()=>(await rows("select public.hotel_booking_status(array['catalogue-check']) as s"))[0].s
+        const quote=async()=>(await rows("select public.hotel_room_quote('catalogue-check',current_date+5,current_date+6,1) as s"))[0].s
+        await as('customer');assert.equal((await status()).length,0);assert.equal((await quote()).managed,false)
+        await assert.rejects(rows("select public.reserve_partner_room($1,current_date+5,current_date+6,1,'Test guest','0912345678',null,200000,gen_random_uuid())",[room]),/hotel-not-bookable/)
+        // The rejected statement aborts a transaction, so use a savepoint below for further state transitions.
+      } finally {await db.exec('rollback; reset role')}
+      await db.exec('begin')
+      try {
+        const [{id}]=await rows("insert into public.properties(hotel_place_id,name,active,inventory_enabled,lat,lng) values('catalogue-check','Partner check',true,true,15.88,108.33) returning id")
+        await rows("insert into public.property_managers(property_id,user_id,role) values($1,$2,'owner')",[id,users.owner])
+        await rows("insert into public.room_inventory(property_id,name,capacity,quantity,nightly_price) values($1,'Room',2,3,200000)",[id])
+        await as(null)
+        const catalogue=async()=>(await rows('select public.partner_hotels_near(15.88,108.33,30) as s'))[0].s
+        assert.ok((await catalogue()).some(p=>p.id==='catalogue-check'&&Number(p.price_from)===200000))
+        for(const change of ["update public.properties set active=false where id=$1","update public.properties set inventory_enabled=false where id=$1","update public.room_inventory set active=false where property_id=$1","delete from public.property_managers where property_id=$1"]){
+          await db.exec('reset role; savepoint eligibility');await rows(change,[id]);await as(null)
+          assert.equal((await catalogue()).some(p=>p.id==='catalogue-check'),false)
+          assert.equal((await rows("select public.hotel_booking_status(array['catalogue-check']) as s"))[0].s.length,0)
+          assert.equal((await rows("select public.hotel_room_quote('catalogue-check',current_date+5,current_date+6,1) as s"))[0].s.managed,false)
+          await db.exec('reset role; rollback to savepoint eligibility')
+        }
+      } finally {await db.exec('rollback; reset role')}
+    })
+
+    await t.test('ecosystem diagnostics cover every scheduled lifecycle without leaking private configuration', async () => {
+      await as('admin')
+      const state=(await rows('select public.admin_runtime_status() as s'))[0].s
+      assert.equal(state.jobs.length,14)
+      for(const name of ['ft-expire-bus-holds','ft-expire-flight-demo-holds','ft-refresh-tour-schedules']) {
+        assert.ok(state.jobs.some(j=>j.name===name && j.active))
+      }
+      assert.equal(state.payment_modes.flight_inventory,'demo')
+      assert.equal(state.payment_modes.hotel_small_transfer,false)
+      assert.equal(typeof state.upcoming_bus_trips,'number')
+      assert.equal(typeof state.upcoming_tour_departures,'number')
+      assert.equal('settings' in state,false)
+      await db.exec('reset role')
+    })
+
+    await t.test('hotel overview uses stored small transfers and completed partial refunds', async () => {
+      await db.exec('reset role; begin')
+      try {
+        await db.exec("update private.settings set value='1000' where key='demo_hotel_transfer_divisor'")
+        await as('admin')
+        const before=(await rows('select public.admin_overview() as s'))[0].s
+        await db.exec('reset role')
+        const [b]=await rows(`insert into public.bookings(user_id,hotel_place_id,hotel_name,room_key,room_name,price_per_night,check_in,check_out,nights,guests,total_price,guest_name,payment_status)
+          values($1,'hotel-a','Overview Demo','r','Room',1920000,current_date+10,current_date+11,1,1,1920000,'Demo Guest','pending') returning id,transfer_total`,[users.customer])
+        assert.equal(b.transfer_total,1920)
+        await as('admin')
+        assert.equal((await rows('select public.admin_overview() as s'))[0].s.pending_amount-before.pending_amount,1920)
+        await db.exec('reset role')
+        await rows("update public.bookings set payment_status='paid',paid_at=now() where id=$1",[b.id])
+        await as('admin')
+        const paid=(await rows('select public.admin_overview() as s'))[0].s
+        assert.equal(paid.revenue_paid-before.revenue_paid,1920)
+        assert.equal(paid.revenue_30d-before.revenue_30d,1920)
+        await db.exec('reset role')
+        await rows("update public.bookings set refund_status='completed',refund_amount=960 where id=$1",[b.id])
+        await as('admin')
+        assert.equal((await rows('select public.admin_overview() as s'))[0].s.refunded_amount-before.refunded_amount,960)
+      } finally { await db.exec('reset role; rollback') }
+    })
+
+    await t.test('unified journey is account-scoped and ecosystem operations remain admin-only', async () => {
+      await as()
+      await denied('select public.my_journey_timeline()')
+      await as('customer')
+      const journey=(await rows('select public.my_journey_timeline() as s'))[0].s
+      assert.deepEqual(journey.events,[])
+      await denied('select public.admin_ecosystem_operations()')
+      await as('admin')
+      const ops=(await rows('select public.admin_ecosystem_operations() as s'))[0].s
+      assert.ok(Array.isArray(ops.tasks))
+      assert.equal(ops.finance.received,0)
+      assert.equal(ops.finance.payout_pending,0)
+      await db.exec('reset role')
+    })
+
+    await t.test('journey never exposes another traveller and cash report excludes mock/wrong-account/outgoing', async () => {
+      await db.exec('reset role; begin')
+      try {
+        const make=async(who,title)=>(await rows(`insert into public.bookings(user_id,hotel_place_id,hotel_name,room_key,room_name,price_per_night,check_in,check_out,nights,guests,total_price,guest_name,payment_status)
+          values($1,'hotel-a',$2,'r','Room',100000, '2099-01-01','2099-01-02',1,1,100000,'Guest','paid') returning id`,[users[who],title]))[0]
+        const own=await make('customer','Own timeline room')
+        await make('stranger','Private stranger room')
+        await as('customer')
+        let timeline=(await rows('select public.my_journey_timeline() as s'))[0].s
+        assert.equal(timeline.events.length,1)
+        assert.equal(timeline.events[0].id,'hotel:'+own.id)
+        assert.equal(Date.parse(timeline.events[0].starts_at),Date.parse('2098-12-31T17:00:00Z'))
+        assert.equal(JSON.stringify(timeline).includes('Private stranger room'),false)
+        await db.exec('reset role')
+        await rows("update public.bookings set fulfillment_status='guest_cancelled' where id=$1",[own.id])
+        await as('customer')
+        assert.deepEqual((await rows('select public.my_journey_timeline() as s'))[0].s.events,[])
+        await db.exec('reset role')
+        await rows(`insert into public.payment_transactions(id,provider,amount,outcome,raw) values
+          (980000001,'sepay',1920,'no-booking','{}'),(980000002,'sepay-mock',1920000,'paid','{}'),
+          (980000003,'sepay',999999,'wrong-account','{}'),(980000004,'sepay',888888,'outgoing','{}')`)
+        await as('admin')
+        const ops=(await rows('select public.admin_ecosystem_operations() as s'))[0].s
+        assert.equal(ops.finance.received,1920)
+        assert.equal(ops.finance.exception_receipts,1920)
+        assert.equal(ops.totals.transfers,2)
+        assert.ok(ops.tasks.some(k=>k.id==='transfer:980000001'))
+      } finally {await db.exec('rollback; reset role')}
+    })
+
     await t.test('every public table has row level security on', async () => {
       await db.exec('reset role')
       const open = await rows("select c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' and not c.relrowsecurity")
@@ -1036,6 +1150,10 @@ test('all migrations on one schema: tenants, roles and private data', async (t) 
       await assert.rejects(db.query("select public.admin_complete_bus_refund($1,'QA-BLOCK')",[held.tickets[0].id]),/roundtrip-required/)
       assert.ok(!(await rows('select public.admin_bus_refunds() as r'))[0].r.some(k=>held.tickets.some(t=>t.id===k.id)))
       assert.equal((await rows('select public.admin_bus_roundtrip_refunds() as r'))[0].r.find(g=>g.id===held.id).refund_amount,400000)
+      const operationRefund=(await rows('select public.admin_ecosystem_operations() as s'))[0].s.tasks.filter(r=>r.id==='refund-bus:'+held.id)
+      assert.equal(operationRefund.length,1,'one queue item for both refund legs')
+      assert.equal(operationRefund[0].amount,400000,'combined refund is not doubled')
+      const pendingFinance=(await rows('select public.admin_ecosystem_operations() as s'))[0].s.finance
       const staleRefund=(await rows('select public.admin_bus_roundtrip_refunds() as r'))[0].r.find(g=>g.id===held.id).refund_token
       await db.exec('reset role')
       await rows("update public.bus_tickets set refund_holder='INCONSISTENT HOLDER' where id=$1",[held.tickets[0].id])
@@ -1046,6 +1164,9 @@ test('all migrations on one schema: tenants, roles and private data', async (t) 
       await assert.rejects(db.query("select public.admin_complete_bus_roundtrip_refund_checked($1,'QA-STALE',$2)",[held.id,staleRefund]),/refund-changed/)
       await assert.rejects(db.query("select public.admin_complete_bus_roundtrip_refund($1,'QA-LEGACY')",[held.id]),/permission denied/)
       await rows("select public.admin_complete_bus_roundtrip_refund_checked($1,'QA-ONE-REFUND',(select x->>'refund_token' from jsonb_array_elements(public.admin_bus_roundtrip_refunds()) x where x->>'id'=($1::uuid)::text))",[held.id])
+      const completedFinance=(await rows('select public.admin_ecosystem_operations() as s'))[0].s.finance
+      assert.equal(completedFinance.refunded-pendingFinance.refunded,400000)
+      assert.equal(pendingFinance.refund_pending-completedFinance.refund_pending,400000)
       await as('customer')
       assert.equal((await rows('select public.bus_roundtrip_ticket($1) as g',[held.id]))[0].g.payment_status,'refunded')
       await db.exec('reset role')

@@ -1,3 +1,4 @@
+import { openSection } from '../fixtures/portal.js'
 import { test, expect } from '@playwright/test'
 import { mockBackend } from '../fixtures/backend.js'
 
@@ -26,10 +27,10 @@ async function setup(page, { status = null, role = 'customer' } = {}) {
     if (name === 'bus_operator_overview') return r.fulfill({ json:{ vehicles:[],routes:[],trips:[] } })
     if (name === 'bus_operator_directory') return r.fulfill({ json:[brand] })
     if (name === 'bus_operator_profile') return r.fulfill({ json:{ ...brand,routes:[route],vehicles:[{ name:'Limousine 9 chỗ',kind:'limousine',seat_count:9 }] } })
-    if (name === 'bus_trip_detail') return r.fulfill({ json:{ id:'trip-1',departs_at:'2027-06-20T07:00:00+07:00',arrives_at:'2027-06-20T13:00:00+07:00',price:300000,bookable:false,payment:{direct:true},vehicle:{name:'Coach',kind:'limousine'},operator:brand,route,taken:[] } })
+    if (name === 'bus_trip_detail') return r.fulfill({ json:{ id:'trip-1',departs_at:'2027-06-20T07:00:00+07:00',arrives_at:'2027-06-20T13:00:00+07:00',price:300000,bookable:false,payment:{direct:true,online:true},vehicle:{name:'Coach',kind:'limousine'},operator:brand,route,taken:[] } })
     if (name === 'bus_route_pairs') return r.fulfill({ json:[] })
     if (name === 'bus_search') {
-      const departure = { id:'trip-1',departs_at:'2027-06-20T07:00:00+07:00',arrives_at:'2027-06-20T13:00:00+07:00',price:300000,seats_left:9,payment:{ direct:true },vehicle:{ name:'Limousine',kind:'limousine' },route,operator:brand }
+      const departure = { id:'trip-1',departs_at:'2027-06-20T07:00:00+07:00',arrives_at:'2027-06-20T13:00:00+07:00',price:300000,seats_left:9,payment:{ direct:true, online:true },vehicle:{ name:'Limousine',kind:'limousine' },route,operator:brand }
       return r.fulfill({ json:[departure,{ ...departure,id:'trip-2',operator:{ ...brand,id:other,name:'Nhà xe khác' } }] })
     }
     return r.fulfill({ json:[] })
@@ -62,7 +63,7 @@ test('nhà xe gửi hồ sơ, nhận phản hồi, bổ sung và được cấp 
   await expect(page.getByText('Chờ FoodTrip duyệt', { exact:false })).toBeVisible()
   expect(mock.submissions).toHaveLength(1)
   expect(mock.submissions[0]).toMatchObject({ p_operator:null,p:{ accepted:true,contact_email:'partner@example.test',fleet_size:'5' } })
-  await expect(page.getByRole('tab', { name:'Xe & sơ đồ ghế',exact:true })).toHaveCount(0)
+  await expect(page.locator('select[aria-controls="portal-content"] option[value="vehicles"]')).toHaveCount(0)
   mock.reject()
   await page.getByRole('button', { name:'Kiểm tra trạng thái',exact:true }).click()
   await expect(page.getByText('Bổ sung khu vực hoạt động', { exact:false }).first()).toBeVisible()
@@ -77,9 +78,9 @@ test('nhà xe gửi hồ sơ, nhận phản hồi, bổ sung và được cấp 
   await expect(page.getByText('Đã gửi lại hồ sơ', { exact:true })).toBeVisible()
   mock.approve()
   await page.getByRole('button', { name:'Kiểm tra trạng thái',exact:true }).click()
-  await expect(page.getByRole('tab', { name:'Xe & sơ đồ ghế',exact:true })).toBeVisible()
+  await expect(page.locator('select[aria-controls="portal-content"] option[value="vehicles"]')).toHaveText('Xe & sơ đồ ghế')
   await expect(page.getByRole('link', { name:'Xem trang nhà xe',exact:true })).toHaveAttribute('href', `/bus/operators/${id}`)
-  await page.getByRole('tab', { name:'Xe & sơ đồ ghế',exact:true }).click()
+  await openSection(page, 'Xe & sơ đồ ghế')
   await expect(page.getByRole('heading', { name:'Thêm xe từ mẫu',exact:true })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
   await page.screenshot({ path:info.outputPath('bus-owner-workspace.png'),fullPage:true })

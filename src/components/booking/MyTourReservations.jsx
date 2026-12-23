@@ -1,19 +1,14 @@
+import { BookingPrice, BookingSchedule, BookingSection, BookingStatus, BookingTitle, listGrid, bookingCard } from './BookingList.jsx'
+import TripOrderPaymentLink from '../checkout/TripOrderPaymentLink.jsx'
 import { useBusResource } from '../../hooks/useBusResource.js'
 import { useTourReservationFocus } from '../../hooks/useTourReservationFocus.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { ArrowSquareOut, CalendarBlank, Compass, MapPin, QrCode, Storefront, X } from '@phosphor-icons/react'
-import { tourRpc, tourError, tourMoney, tourDate, tourStatusLabel, tourCanPay, tourCancelMode, tourPaymentLabel, cancelPaidTour, setTourRefundAccount, chooseTourPayment } from '../../lib/tours.js'
+import { ArrowSquareOut, MapPin, QrCode, Storefront, X } from '@phosphor-icons/react'
+import { tourRpc, tourError, tourMoney, tourStatusLabel, tourCanPay, tourCancelMode, tourPaymentLabel, cancelPaidTour, setTourRefundAccount, chooseTourPayment } from '../../lib/tours.js'
 import { tourReviewable } from '../../lib/reviews.js'
 import ReviewForm from '../reviews/ReviewForm.jsx'
 import { partyLabel } from '../../lib/tourPricing.js'
-
-const STATUS_STYLE = {
-  requested: 'bg-lantern/20 text-lantern',
-  confirmed: 'bg-herb/15 text-herb',
-  cancelled: 'bg-paper-2 text-ink-muted',
-  completed: 'bg-paper-2 text-ink-muted',
-}
 
 const C = {
   vi: {
@@ -56,7 +51,7 @@ function RefundAccountForm({ c, submitLabel, hint, onSubmit, onError }) {
   const [busy, setBusy] = useState(false)
   const submitting=useRef(false)
   const field = (key, label, extra = {}) => (
-    <label className="block text-2xs text-ink-muted">{label}
+    <label className="block text-sm text-ink-muted">{label}
       <input value={acc[key]} onChange={(e) => setAcc((a) => ({ ...a, [key]: e.target.value }))} required className="mt-0.5 w-full rounded-lg border border-line bg-paper px-2 py-1.5 text-sm text-ink" {...extra} />
     </label>
   )
@@ -70,17 +65,17 @@ function RefundAccountForm({ c, submitLabel, hint, onSubmit, onError }) {
   return (
     <form onSubmit={submit} className="space-y-1.5 rounded-lg border border-line bg-paper-2 p-3">
       <div className="text-sm font-semibold">{c.refundTitle}</div>
-      {hint && <p className="text-2xs text-ink-muted">{hint}</p>}
+      {hint && <p className="text-sm text-ink-muted">{hint}</p>}
       {field('bank', c.bank, { minLength: 2 })}
       {field('account', c.account, { inputMode: 'numeric', pattern: '[0-9]{6,20}' })}
       {field('holder', c.holder, { minLength: 2 })}
-      <button type="submit" disabled={busy} className="rounded-full bg-chili px-4 py-1.5 font-utility text-2xs font-semibold text-chili-ink disabled:opacity-50">{submitLabel}</button>
+      <button type="submit" disabled={busy} className="rounded-full bg-chili px-4 py-1.5 min-h-11 text-sm font-semibold text-chili-ink disabled:opacity-50">{submitLabel}</button>
     </form>
   )
 }
 
 /** The signed-in traveller's tour requests, inside "My bookings". */
-export default function MyTourReservations({ lang, reviews = new Map(), onReviewed }) {
+export default function MyTourReservations({ orderLinks=new Map(), linksReady=true, lang, reviews = new Map(), onReviewed }) {
   const c = C[lang]
   const loader=useCallback(()=>tourRpc('tour_my_reservations'),[])
   const {data:rows,error:readError,refresh}=useBusResource(loader,10000)
@@ -133,9 +128,7 @@ export default function MyTourReservations({ lang, reviews = new Map(), onReview
   }
 
   return (
-    <section id="tours" className="mt-14 scroll-mt-24">
-      <h2 className="flex items-center gap-2 text-2xl font-bold"><Compass size={22} className="text-herb" />{c.title}</h2>
-      <p className="mt-1 mb-5 text-sm text-ink-muted">{c.hint}</p>
+    <BookingSection id="tours" kind="tour" title={c.title} count={rows?.length} hint={c.hint}>
       {!rows && !error && !readError && <p role="status">{c.loading}</p>}
       {(error || readError) && <div role="alert" className="mb-4 text-sm text-chili"><p>{error || tourError(readError,lang)}</p><button className="mt-2 underline" onClick={()=>{setError('');refresh()}}>{c.retry}</button></div>}
       {rows && rows.length === 0 && !error && !readError && (
@@ -144,30 +137,29 @@ export default function MyTourReservations({ lang, reviews = new Map(), onReview
         </p>
       )}
       {rows && rows.length > 0 && (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
+        <div className={listGrid}>
           {rows.map((r) => (
-            <article key={r.id} id={prefix+r.id} className={`flex scroll-mt-24 flex-col gap-2.5 rounded-xl border border-line bg-surface p-5 ${selected===r.id?'ring-2 ring-chili':''}`}>
+            <article key={r.id} id={prefix+r.id} className={`${bookingCard} ${selected===r.id?'ring-2 ring-chili':''}`}>
               {selected===r.id && <p className="text-xs font-semibold text-chili">{lang==='vi'?'Đơn tour từ thông báo':'Tour booking from notification'}</p>}
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  {r.tour_id ? <Link to={`/tour/${r.tour_id}`} className="text-base font-bold hover:text-chili">{r.title}</Link> : <div className="text-base font-bold">{r.title}</div>}
-                  <div className="mt-0.5 text-xs text-ink-faint">{r.operator_name}</div>
-                </div>
-                <span className={`shrink-0 rounded-full px-2.5 py-1 font-utility text-2xs font-bold uppercase tracking-wide ${STATUS_STYLE[r.status] ?? ''}`}>{tourStatusLabel(r.status, lang)}</span>
-              </div>
-              <div className="flex items-center gap-1.5 text-sm text-ink-muted"><CalendarBlank size={14} className="shrink-0 text-herb" />{tourDate(r.starts_at, lang)}</div>
-              <div className="flex items-start gap-1.5 text-sm text-ink-muted"><MapPin size={14} className="mt-0.5 shrink-0 text-chili" />{r.meeting_point}</div>
-              <div className="text-sm">{partyLabel(r, (vi, en) => (lang === 'vi' ? vi : en))} · <span className="font-bold tabular text-chili">{tourMoney(r.total_price)}</span>
-                {r.status !== 'requested' && <span className={`ml-2 rounded-full px-2 py-0.5 font-utility text-micro font-semibold ${r.payment_status === 'paid' ? 'bg-herb/15 text-herb' : 'bg-paper-2 text-ink-muted'}`}>{tourPaymentLabel(r, lang)}</span>}
-              </div>
-              {tourCanPay(r) && (r.online_payment
-                ? <Link to={`/pay/tour/${r.id}`} className="inline-flex items-center gap-1.5 self-start rounded-full bg-chili px-4 py-2 font-utility text-sm font-semibold text-chili-ink shadow-soft"><QrCode size={14} />{c.pay} {tourMoney(r.total_price)}</Link>
-                : <p className="flex items-start gap-1.5 text-2xs text-ink-muted"><Storefront size={12} className="mt-0.5 shrink-0 text-herb" />{r.payment_method === 'direct' ? c.payDirect(tourMoney(r.total_price)) : c.payOffline}</p>)}
-              {r.status === 'requested' && r.payment_method === 'direct' && <p className="flex items-start gap-1.5 text-2xs text-ink-muted"><Storefront size={12} className="mt-0.5 shrink-0 text-herb" />{c.payDirect(tourMoney(r.total_price))}</p>}
+              <BookingTitle title={r.tour_id ? <Link to={`/tour/${r.tour_id}`} className="hover:text-chili">{r.title}</Link> : r.title}>
+                <BookingStatus state={r.status}>{tourStatusLabel(r.status, lang)}</BookingStatus>
+              </BookingTitle>
+              <p className="text-ink-muted">{r.operator_name}</p>
+              <BookingSchedule start={r.starts_at} lang={lang} label={partyLabel(r, (vi, en) => lang === 'vi' ? vi : en)}>
+                {r.meeting_point && <span className="flex items-start gap-1.5"><MapPin size={16} className="mt-0.5 shrink-0" />{r.meeting_point}</span>}
+              </BookingSchedule>
+              <BookingPrice amount={tourMoney(r.total_price)} lang={lang}>
+                {r.status !== 'requested' && <BookingStatus state={r.refund_status === 'pending' ? 'pending' : r.payment_status}>{tourPaymentLabel(r, lang)}</BookingStatus>}
+              </BookingPrice>
+              {orderLinks.has(r.id)&&<TripOrderPaymentLink service={orderLinks.get(r.id)}/>}
+              {linksReady && !orderLinks.has(r.id) && tourCanPay(r) && (r.online_payment
+                ? <Link to={`/pay/tour/${r.id}`} className="inline-flex items-center gap-1.5 self-start rounded-full bg-chili px-4 py-2 min-h-11 text-sm font-semibold text-chili-ink shadow-soft"><QrCode size={14} />{c.pay} {tourMoney(r.total_price)}</Link>
+                : <p className="flex items-start gap-1.5 text-sm text-ink-muted"><Storefront size={12} className="mt-0.5 shrink-0 text-herb" />{r.payment_method === 'direct' ? c.payDirect(tourMoney(r.total_price)) : c.payOffline}</p>)}
+              {r.status === 'requested' && r.payment_method === 'direct' && <p className="flex items-start gap-1.5 text-sm text-ink-muted"><Storefront size={12} className="mt-0.5 shrink-0 text-herb" />{c.payDirect(tourMoney(r.total_price))}</p>}
               {/* While nothing is paid, the traveller may switch between the ways the operator offers. */}
-              {['requested', 'confirmed'].includes(r.status) && (r.payment_status ?? 'unpaid') === 'unpaid' && r.payment_options?.online && r.payment_options?.direct && new Date(r.starts_at) > new Date() && (
+              {linksReady && !orderLinks.has(r.id) && ['requested', 'confirmed'].includes(r.status) && (r.payment_status ?? 'unpaid') === 'unpaid' && r.payment_options?.online && r.payment_options?.direct && new Date(r.starts_at) > new Date() && (
                 <button type="button" disabled={busyId === r.id} onClick={() => switchPayment(r, r.online_payment ? 'direct' : 'online')}
-                  className="self-start font-utility text-xs font-semibold text-chili hover:underline disabled:opacity-60">
+                  className="self-start min-h-10 text-sm font-semibold text-chili hover:underline disabled:opacity-60">
                   {r.online_payment ? c.toDirect : c.toOnline}
                 </button>
               )}
@@ -192,19 +184,19 @@ export default function MyTourReservations({ lang, reviews = new Map(), onReview
               {(reviews.has(r.id) || tourReviewable(r)) && (
                 <ReviewForm kind="tour" refId={r.id} review={reviews.get(r.id)} lang={lang} onSaved={onReviewed} />
               )}
-              {r.tour_id && <Link to={`/tour/${r.tour_id}`} className="inline-flex items-center gap-1 self-start font-utility text-xs font-semibold text-chili hover:underline">{c.tourPage}<ArrowSquareOut size={12} /></Link>}
-              {tourCancelMode(r) === 'too-late' && <p className="mt-auto text-2xs text-ink-muted">{c.tooLate}</p>}
+              {r.tour_id && <Link to={`/tour/${r.tour_id}`} className="inline-flex items-center gap-1 self-start min-h-10 text-sm font-semibold text-chili hover:underline">{c.tourPage}<ArrowSquareOut size={12} /></Link>}
+              {tourCancelMode(r) === 'too-late' && <p className="mt-auto text-sm text-ink-muted">{c.tooLate}</p>}
               {tourCancelMode(r) === 'refund' && (cancelling === r.id
                 ? <RefundAccountForm c={c} submitLabel={c.sendRefund}
                     onSubmit={async (acc) => {setError(''); if (!window.confirm(c.confirmPaidCancel)) return; await cancelPaidTour(r.id, acc, c.paidCancelNote); setCancelling(null); setTick((n) => n + 1) }}
                     onError={(e) => {setError(tourError(e,lang));refresh()}} />
-                : <button type="button" onClick={() => setCancelling(r.id)} className="mt-auto inline-flex items-center gap-1.5 self-start rounded-full border-[1.5px] border-line-strong px-4 py-2 font-utility text-sm font-semibold transition-colors hover:border-chili hover:text-chili"><X size={13} /> {c.cancel}</button>)}
-              {tourCancelMode(r) === 'free' && (
+                : <button type="button" onClick={() => setCancelling(r.id)} className="mt-auto inline-flex items-center gap-1.5 self-start rounded-full border-[1.5px] border-line-strong px-4 py-2 min-h-11 text-sm font-semibold transition-colors hover:border-chili hover:text-chili"><X size={13} /> {c.cancel}</button>)}
+              {linksReady && !orderLinks.has(r.id) && tourCancelMode(r) === 'free' && (
                 <button
                   type="button"
                   disabled={busyId === r.id}
                   onClick={() => cancel(r.id)}
-                  className="mt-auto inline-flex items-center gap-1.5 self-start rounded-full border-[1.5px] border-line-strong px-4 py-2 font-utility text-sm font-semibold transition-colors hover:border-chili hover:text-chili disabled:opacity-60"
+                  className="mt-auto inline-flex items-center gap-1.5 self-start rounded-full border-[1.5px] border-line-strong px-4 py-2 min-h-11 text-sm font-semibold transition-colors hover:border-chili hover:text-chili disabled:opacity-60"
                 >
                   <X size={13} /> {c.cancel}
                 </button>
@@ -213,6 +205,6 @@ export default function MyTourReservations({ lang, reviews = new Map(), onReview
           ))}
         </div>
       )}
-    </section>
+    </BookingSection>
   )
 }

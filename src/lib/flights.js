@@ -47,11 +47,11 @@ export function flightError(error, lang = 'vi') {
     'refund-changed':['Khoản hoàn hoặc tài khoản nhận vừa thay đổi. Hãy tải lại.','Refund details changed. Reload and review.'],
     'invalid-airports': ['Chọn hai sân bay khác nhau.', 'Choose two different airports.'],
     'invalid-flight-date': ['Chọn ngày bay từ hôm nay đến 365 ngày tới.', 'Choose a date within the next 365 days.'],
-    'flight-unavailable': ['Chuyến bay Demo không còn phù hợp. Hãy tìm lại.', 'This Demo flight is unavailable. Search again.'],
+    'flight-unavailable': ["Chuyến bay mô phỏng không còn phù hợp. Hãy tìm lại.", "This simulated flight is unavailable. Search again."],
     'seat-taken': ['Ghế vừa có người giữ. Hãy chọn ghế hoặc chuyến khác.', 'A seat was just taken. Choose another seat or flight.'],
     'invalid-seats': ['Chọn đủ ghế khác nhau cho từng hành khách ở mỗi lượt.', 'Choose one distinct seat per passenger on each leg.'],
     'request-key-conflict': ['Yêu cầu đã được lưu với thông tin khác. Kiểm tra Vé máy bay của tôi trước khi đặt lại.', 'This request was saved with different details. Check My flight tickets before booking again.'],
-    'price-changed': ['Giá Demo vừa thay đổi. Hãy tìm lại trước khi giữ chỗ.', 'The Demo fare changed. Search again.'],
+    'price-changed': ["Giá mô phỏng vừa thay đổi. Hãy tìm lại trước khi giữ chỗ.", "The simulated fare changed. Search again."],
     'invalid-name': ['Nhập họ tên từ 2 đến 100 ký tự cho từng hành khách.', 'Enter 2–100 characters for each passenger name.'],
     'invalid-phone': ['Số điện thoại cần từ 9 đến 15 chữ số.', 'Enter a phone number with 9–15 digits.'],
     'too-late': ['Vé này không còn đủ điều kiện huỷ.', 'This ticket can no longer be cancelled.'],
@@ -60,5 +60,5 @@ export function flightError(error, lang = 'vi') {
     'not-your-ticket': ['Bạn không có quyền xem hoặc thay đổi vé này.', 'You cannot access this ticket.'],
   }
   const code = Object.keys(messages).find(k => error?.message?.includes(k))
-  return code ? messages[code][lang === 'vi' ? 0 : 1] : lang === 'vi' ? 'Chưa kết nối được dịch vụ vé máy bay Demo. Hãy thử lại.' : 'Could not connect to Demo flights. Please retry.'
+  return code ? messages[code][lang === 'vi' ? 0 : 1] : lang === 'vi' ? "Chưa kết nối được dịch vụ vé máy bay. Hãy thử lại." : "Could not connect to Flights. Please retry."
 }

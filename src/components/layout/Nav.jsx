@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { NavLink, useLocation } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import {
-  List, X, SunDim, MoonStars, Translate, UserCircle, SignOut, CaretDown, MapTrifold, Bed, Bus, Sparkle, ShieldCheck, Buildings, Handshake,
+  House, Compass, ForkKnife, PlusCircle, UsersThree, BookmarkSimple, List, X, SunDim, MoonStars, Translate, UserCircle, SignOut, CaretDown, CaretRight, MapTrifold, Ticket, Bus, Sparkle, ShieldCheck, Buildings, Handshake,
 } from '@phosphor-icons/react'
 import { useAccess } from '../../auth/AccessContext.jsx'
 import NotificationBell from './NotificationBell.jsx'
@@ -14,7 +14,8 @@ import { useAuth } from '../../auth/AuthContext.jsx'
 import { useLanguage } from '../../i18n/LanguageContext.jsx'
 import { useTheme } from '../../hooks/useTheme.js'
 import { easeOut } from '../../motion/variants.js'
-import { profileOf } from '../../lib/profile.js'
+import { contactEmail, isZaloAccount, profileOf } from '../../lib/profile.js'
+import './Nav.css'
 import { avatarOf } from '../../lib/avatar.js'
 
 const LABELS = {
@@ -34,12 +35,12 @@ const LABELS = {
 // as the "Tạo lịch trình" button beside it, so the bar carried the one link
 // twice and ran out of room for the rest.
 const NAV_LINKS = [
-  { to: '/', label: { vi: 'Trang chủ', en: 'Home' } },
-  { to: '/explore', label: { vi: 'Khám phá', en: 'Explore' } },
-  { to: '/nearby', label: { vi: 'Ăn gì gần đây?', en: 'Eat nearby' } },
-  { to: '/share', label: { vi: 'Chia sẻ quán', en: 'Share a place' } },
-  { to: '/community', label: { vi: 'Cộng đồng', en: 'Community' } },
-  { to: '/saved', label: { vi: 'Đã lưu', en: 'Saved' } },
+  { to: '/', icon: House, label: { vi: 'Trang chủ', en: 'Home' } },
+  { to: '/explore', icon: Compass, label: { vi: 'Khám phá', en: 'Explore' } },
+  { to: '/nearby', icon: ForkKnife, label: { vi: 'Ăn gì gần đây?', en: 'Eat nearby' } },
+  { to: '/share', icon: PlusCircle, label: { vi: 'Chia sẻ quán', en: 'Share a place' } },
+  { to: '/community', icon: UsersThree, label: { vi: 'Cộng đồng', en: 'Community' } },
+  { to: '/saved', icon: BookmarkSimple, label: { vi: 'Đã lưu', en: 'Saved' } },
 ]
 
 // Pages that only mean something once signed in live in the account menu
@@ -47,7 +48,7 @@ const NAV_LINKS = [
 const ACCOUNT_LINKS = [
   { to: '/account', icon: UserCircle, label: { vi: 'Tài khoản & công việc', en: 'Account & workspaces' } },
   { to: '/trips', icon: MapTrifold, label: { vi: 'Lịch trình của tôi', en: 'My trips' } },
-  { to: '/bookings', icon: Bed, label: { vi: 'Đặt chỗ của tôi', en: 'My bookings' } },
+  { to: '/bookings', icon: Ticket, label: { vi: 'Đặt chỗ của tôi', en: 'My bookings' } },
 ]
 
 // Shown only to admins. Hiding it is a courtesy, not the protection: the
@@ -71,7 +72,49 @@ function accountLinks(access) {
 
 const CTA = { vi: 'Tạo lịch trình', en: 'Plan a trip' }
 
-const ICON_BUTTON = 'flex h-10 items-center justify-center gap-1.5 rounded-full border-[1.5px] border-line-strong font-utility text-sm font-bold transition-colors hover:border-chili hover:text-chili'
+const ICON_BUTTON = 'ft-control rounded-full border border-line hover:border-chili'
+const preference = 'ft-control ft-hint rounded-full'
+
+function AccountPanel({ user, access, lang, close, mobile = false }) {
+  const { name } = profileOf(user)
+  const photo = avatarOf(user)
+  const links = accountLinks(access)
+  const role = mobile ? undefined : 'menuitem'
+  return (
+    <div className="p-2">
+      <div className="flex items-center gap-3 rounded-xl bg-paper px-3 py-3">
+        {photo
+          ? <img className="size-11 rounded-full object-cover" src={photo} referrerPolicy="no-referrer" alt="" />
+          : <span className="grid size-11 shrink-0 place-items-center rounded-full bg-herb text-lg font-bold text-herb-ink">
+              {(name[0] || user.email?.[0] || '?').toUpperCase()}
+            </span>}
+        <div className="min-w-0">
+          <p className="truncate text-base font-bold">{name || LABELS[lang].account}</p>
+          <p className="truncate text-sm font-normal text-ink-muted" title={contactEmail(user)}>{isZaloAccount(user) ? 'Zalo' : user.email}</p>
+        </div>
+      </div>
+      <div className="my-2 grid grid-cols-2 gap-2">
+        {links.filter(link => link.to === '/trips' || link.to === '/bookings').map(({ to, icon: Icon, label }) => (
+          <NavLink key={to} to={to} role={role} onClick={close}
+            className="flex flex-col items-center justify-center gap-1.5 rounded-xl border border-line p-2.5 text-center text-sm font-semibold hover:bg-paper aria-[current=page]:border-chili aria-[current=page]:bg-chili/5">
+            <Icon weight="duotone" size={24} className={to === '/trips' ? 'text-herb' : 'text-chili'} />
+            {label[lang]}
+          </NavLink>
+        ))}
+      </div>
+      <div className={mobile ? 'grid sm:grid-cols-2' : ''}>
+        {links.filter(link => link.to !== '/trips' && link.to !== '/bookings').map(({ to, icon: Icon, label }) => (
+          <NavLink key={to} to={to} end role={role} onClick={close}
+            className="flex min-h-11 items-center gap-2.5 rounded-xl px-2 py-2 text-sm font-semibold hover:bg-paper aria-[current=page]:text-chili">
+            <Icon size={20} weight="duotone" className="shrink-0 text-ink-muted" />
+            {label[lang]}
+            <CaretRight size={14} className="ml-auto shrink-0 text-ink-muted" />
+          </NavLink>
+        ))}
+      </div>
+    </div>
+  )
+}
 
 /**
  * The account control. It used to be a pill showing the email that signed the
@@ -79,7 +122,7 @@ const ICON_BUTTON = 'flex h-10 items-center justify-center gap-1.5 rounded-full 
  * see one's account was the one thing that ended the session. Now it opens a
  * menu, and signing out is a deliberate item inside it.
  */
-function AccountMenu({ user, onSignOut, lang }) {
+function AccountMenu({ user, onSignOut, lang, closeMobile }) {
   const l = LABELS[lang]
   const [open, setOpen] = useState(false)
   const access = useAccess()
@@ -117,12 +160,12 @@ function AccountMenu({ user, onSignOut, lang }) {
     <div ref={ref} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false) }} className="relative hidden sm:block">
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => { closeMobile(); setOpen(v => !v) }}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={l.account}
-        title={user.email}
-        className={`${ICON_BUTTON} pl-1 pr-2.5`}
+        data-hint={l.account}
+        className={`${ICON_BUTTON} ft-hint pl-1 pr-2.5`}
       >
         {photo
           ? <img src={photo} alt="" referrerPolicy="no-referrer" className="h-7 w-7 rounded-full object-cover" />
@@ -136,33 +179,17 @@ function AccountMenu({ user, onSignOut, lang }) {
           initial={{ opacity: 0, y: -4 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.15, ease: easeOut }}
-          className="absolute right-0 top-[calc(100%+8px)] z-50 max-h-[calc(100dvh-100px)] w-72 max-w-[calc(100vw-40px)] overflow-y-auto rounded-xl border border-line bg-surface shadow-lifted"
+          aria-label={l.account}
+          className="ft-popover absolute right-0 top-[calc(100%+12px)] w-[336px] max-w-[calc(100vw-40px)] overflow-y-auto"
         >
-          <div className="border-b border-line px-4 py-3">
-            <div className="font-utility text-micro uppercase tracking-wide text-ink-faint">{l.signedInAs}</div>
-            <div className="mt-0.5 truncate text-sm font-semibold">{user.email}</div>
-          </div>
-          <div className="py-1.5">
-            {accountLinks(access).map(({ to, icon: Icon, label }) => (
-              <NavLink
-                key={to}
-                to={to}
-                end
-                role="menuitem"
-                className={({ isActive }) => `flex items-center gap-2.5 px-4 py-2.5 font-utility text-sm font-semibold transition-colors hover:bg-paper-2 ${isActive ? 'text-chili' : ''}`}
-              >
-                <Icon size={16} />
-                {label[lang]}
-              </NavLink>
-            ))}
-          </div>
+          <AccountPanel user={user} access={access} lang={lang} close={() => setOpen(false)} />
           <button
             type="button"
             role="menuitem"
             onClick={() => { setOpen(false); onSignOut() }}
-            className="flex w-full items-center gap-2.5 border-t border-line px-4 py-2.5 font-utility text-sm font-semibold text-ink-muted transition-colors hover:bg-paper-2 hover:text-chili"
+            className="flex w-full items-center gap-2.5 border-t border-line px-4 py-3.5 text-sm font-semibold text-chili transition-colors hover:bg-chili/5"
           >
-            <SignOut size={16} />
+            <SignOut size={20} />
             {l.logout}
           </button>
         </motion.div>
@@ -180,73 +207,79 @@ export default function Nav() {
   const access = useAccess()
   const location = useLocation()
   const l = LABELS[lang]
-  const navigate = useNavigate()
   const onPlanner = location.pathname === '/plan'
 
-  // From anywhere else this is an ordinary link. On the planner itself a link
-  // to the same URL does nothing, which read as a broken button; instead it
-  // hands the planner a fresh token, and the planner starts a new itinerary.
+  // Navigation resumes the current plan. Starting over is an explicit action
+  // inside the planner, so returning here cannot discard an unfinished trip.
   function planTrip(event) {
     if (!onPlanner) return
     event.preventDefault()
     // The path does not change, so the mobile sheet would otherwise stay open.
     setOpen(false)
-    navigate('/plan', { state: { startOver: Date.now() } })
+    // Resume the existing planner; its own New itinerary button starts over.
   }
 
-  // The mobile sheet closes itself on navigation instead of relying on every
-  // link to remember an onClick.
+  const menuButton = useRef(null)
   useEffect(() => setOpen(false), [location.pathname, location.search])
+  useEffect(() => {
+    if (!open) return
+    const wide = window.matchMedia('(min-width: 80rem)')
+    const close = () => setOpen(false)
+    const escape = event => {
+      if (event.key === 'Escape') {
+        close()
+        menuButton.current?.focus()
+      }
+    }
+    wide.addEventListener('change', close)
+    document.addEventListener('keydown', escape)
+    return () => {
+      wide.removeEventListener('change', close)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [open])
+
+  const dark = effectiveTheme === 'dark'
+  const languageAction = lang === 'vi' ? 'Switch to English' : 'Chuyển sang tiếng Việt'
+  const themeAction = lang === 'vi' ? (dark ? 'Bật giao diện sáng' : 'Bật giao diện tối') : (dark ? 'Use light mode' : 'Use dark mode')
+  const preferences = mobile => (
+    <div className={mobile ? 'grid gap-1 sm:hidden' : 'hidden items-center rounded-full border border-line bg-paper/65 sm:flex'}>
+      <button onClick={toggleLang} aria-label={l.lang} data-hint={languageAction} className={mobile ? 'ft-setting' : preference + ' px-2.5'}>
+        <Translate size={18} />{mobile ? languageAction : lang.toUpperCase()}
+      </button>
+      <button onClick={toggleTheme} aria-label={l.theme} data-hint={themeAction} className={mobile ? 'ft-setting' : preference}>
+        {dark ? <SunDim size={20} /> : <MoonStars size={19} />}{mobile && themeAction}
+      </button>
+      <MotionToggle lang={lang} expanded={mobile} className={mobile ? 'ft-setting' : preference} />
+    </div>
+  )
 
   return (
-    <header className="no-print sticky top-0 z-50 border-b border-line bg-paper/80 backdrop-blur-md">
-      <div className="mx-auto flex h-[72px] max-w-[1400px] items-center gap-6 px-5 md:px-8">
-        <NavLink to="/" className="flex shrink-0 items-center gap-2 font-display text-xl font-bold">
+    <header className="ft-header no-print sticky top-0 z-50 border-b border-line bg-surface/95 font-display backdrop-blur-md">
+      <div className="mx-auto flex h-16 max-w-[1640px] items-center gap-2 px-3 sm:h-[72px] sm:gap-4 sm:px-5 min-[100rem]:gap-6 min-[100rem]:px-8">
+        <NavLink to="/" className="flex shrink-0 items-center gap-1 text-lg font-bold sm:gap-2 sm:text-xl">
           <LogoMark />
           <Wordmark />
         </NavLink>
-
-        {/* Shown only where the links and the controls fit on one line;
-            below that the hamburger takes over rather than letting the bar
-            squeeze links into the logo and the buttons. */}
-        <nav className="hidden flex-1 items-center justify-center gap-4 whitespace-nowrap font-utility text-sm font-semibold xl:flex" aria-label={l.mainNav}>
-          {NAV_LINKS.map((link) => {
-            const active = location.pathname === link.to || (['/community', '/explore'].includes(link.to) && location.pathname.startsWith(`${link.to}/`))
-            return (
-              <NavLink key={link.to} to={link.to} className={`relative py-2 transition-colors hover:text-chili ${active ? 'text-ink' : 'text-ink-muted'}`}>
-                {link.label[lang]}
-                {active && (
-                  <motion.span
-                    layoutId="nav-underline"
-                    className="absolute -bottom-[1px] left-0 right-0 h-[2px] rounded-full bg-chili"
-                    transition={{ duration: 0.35, ease: easeOut }}
-                  />
-                )}
-              </NavLink>
-            )
-          })}
+        <nav className="hidden flex-1 items-center justify-center whitespace-nowrap xl:flex min-[100rem]:gap-1" aria-label={l.mainNav}>
+          {NAV_LINKS.map(({ to, icon: Icon, label }) => (
+            <NavLink key={to} to={to} className="ft-nav-link">
+              <Icon size={19} weight="duotone" />{label[lang]}
+            </NavLink>
+          ))}
         </nav>
-
-        <div className="ml-auto flex shrink-0 items-center gap-2 xl:ml-0">
-          {/* The partner sign-up, where Agoda and Traveloka put theirs: an icon
-              on narrower desktops, the words where there is room. */}
+        <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
           <NavLink to="/hop-tac" title={JOIN_LINK.label[lang]} aria-label={JOIN_LINK.label[lang]}
-            className={({ isActive }) => `${ICON_BUTTON} hidden w-10 xl:flex 2xl:w-auto 2xl:px-3.5 ${isActive ? 'border-chili text-chili' : ''}`}>
-            <Handshake size={16} />
-            <span className="hidden 2xl:inline">{JOIN_LINK.label[lang]}</span>
+            className="hidden h-10 items-center gap-1.5 whitespace-nowrap rounded-full px-2 text-sm font-semibold text-herb hover:bg-herb/10 aria-[current=page]:bg-herb/10 xl:flex">
+            <Handshake size={20} weight="duotone" />
+            <span className="min-[100rem]:hidden">{lang === 'vi' ? 'Hợp tác' : 'Partner'}</span>
+            <span className="hidden min-[100rem]:inline">{JOIN_LINK.label[lang]}</span>
           </NavLink>
-          <button onClick={toggleLang} aria-label={l.lang} className={`${ICON_BUTTON} hidden px-3 sm:flex`}>
-            <Translate size={15} />
-            {lang.toUpperCase()}
-          </button>
-          <button onClick={toggleTheme} aria-label={l.theme} className={`${ICON_BUTTON} hidden w-10 sm:flex`}>
-            {effectiveTheme === 'dark' ? <MoonStars size={17} /> : <SunDim size={17} />}
-          </button>
-          <MotionToggle lang={lang} className={`${ICON_BUTTON} hidden w-10 sm:flex`} />
-          {hasAuth && user && <NotificationBell key={user.id} lang={lang} />}
+          {preferences(false)}
+          {hasAuth && user && <NotificationBell closeMobile={() => setOpen(false)} key={user.id} lang={lang} />}
           {hasAuth && (
             user ? (
-              <AccountMenu user={user} onSignOut={signOut} lang={lang} />
+              <AccountMenu closeMobile={() => setOpen(false)} user={user} onSignOut={signOut} lang={lang} />
             ) : (
               <button onClick={() => setAuthOpen(true)} className={`${ICON_BUTTON} hidden px-3.5 sm:flex`}>
                 <UserCircle size={16} />
@@ -257,16 +290,17 @@ export default function Nav() {
           <NavLink
             to="/plan"
             onClick={planTrip}
-            className="magnetic press shine hidden h-10 items-center gap-1.5 whitespace-nowrap rounded-full bg-chili px-5 font-utility text-sm font-semibold text-chili-ink shadow-soft transition-shadow hover:shadow-lifted lg:inline-flex"
+            className="press hidden h-10 items-center gap-1.5 whitespace-nowrap rounded-full bg-chili px-3 text-sm font-bold text-chili-ink transition-shadow hover:shadow-lifted min-[23rem]:inline-flex sm:hidden md:inline-flex md:px-4"
           >
-            <Sparkle size={14} weight="fill" />
+            <Sparkle className="hidden sm:block" size={16} weight="fill" />
             {CTA[lang]}
           </NavLink>
           <button
             onClick={() => setOpen((v) => !v)}
+            ref={menuButton}
             aria-label={open ? l.closeMenu : l.openMenu}
             aria-expanded={open}
-            className="inline-flex p-2 xl:hidden"
+            className="inline-flex size-10 items-center justify-center rounded-full bg-paper hover:text-chili xl:hidden"
           >
             {open ? <X size={24} /> : <List size={24} />}
           </button>
@@ -274,61 +308,51 @@ export default function Nav() {
       </div>
 
       {open && (
-        <motion.nav
-          initial={{ height: 0, opacity: 0 }}
-          animate={{ height: 'auto', opacity: 1 }}
-          transition={{ duration: 0.3, ease: easeOut }}
-          className="max-h-[calc(100dvh-72px)] overflow-y-auto border-t border-line xl:hidden"
+        <nav
+          className="ft-mobile-menu max-h-[calc(100dvh-64px)] overflow-y-auto overscroll-contain border-t border-line bg-surface shadow-lifted sm:max-h-[calc(100dvh-72px)] xl:hidden"
           aria-label={l.mobileNav}
         >
-          <div className="mx-auto flex max-w-[1400px] flex-col px-5 py-3 font-utility font-semibold md:px-8">
-            {[...NAV_LINKS, ...(user ? accountLinks(access) : [JOIN_LINK, ACCESS_LINK])].map((link) => (
-              <NavLink
-                key={link.to}
-                to={link.to}
-                end
-                className={({ isActive }) => `border-b border-dashed border-line py-3 ${isActive ? 'text-chili' : ''}`}
-              >
-                {link.label[lang]}
-              </NavLink>
-            ))}
-            {user && (
-              <div className="flex items-center gap-2 border-b border-dashed border-line py-3 text-sm text-ink-muted">
-                <UserCircle size={16} className="shrink-0" />
-                <span className="truncate">{user.email}</span>
-              </div>
-            )}
-            <div className="flex items-center gap-2 py-3">
-              <button onClick={toggleLang} aria-label={l.lang} className={`${ICON_BUTTON} px-3`}>
-                <Translate size={15} />
-                {lang.toUpperCase()}
-              </button>
-              <button onClick={toggleTheme} aria-label={l.theme} className={`${ICON_BUTTON} w-10`}>
-                {effectiveTheme === 'dark' ? <MoonStars size={17} /> : <SunDim size={17} />}
-              </button>
-              <MotionToggle lang={lang} className={`${ICON_BUTTON} w-10`} />
+          <div className="mx-auto max-w-3xl px-4 py-4 text-sm font-semibold">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {NAV_LINKS.map(({to, icon: Icon, label}) => (
+                <NavLink key={to} to={to} onClick={() => setOpen(false)} className="ft-nav-link ft-tile">
+                  <Icon size={20} weight="duotone" />{label[lang]}
+                </NavLink>
+              ))}
+            </div>
+            <NavLink to="/plan" onClick={planTrip}
+              className="mt-3 flex min-h-11 items-center justify-center gap-2 rounded-full bg-chili text-chili-ink min-[23rem]:hidden sm:flex md:hidden">
+              <Sparkle size={16} weight="fill" />{CTA[lang]}
+            </NavLink>
+            <div className="mt-4 border-y border-line py-3">
+              {user ? (
+                <AccountPanel mobile user={user} access={access} lang={lang} close={() => setOpen(false)} />
+              ) : (
+                <div className="grid sm:grid-cols-2">
+                  {[JOIN_LINK, ACCESS_LINK].map(({to, icon: Icon, label}) => (
+                    <NavLink key={to} to={to} end onClick={() => setOpen(false)} className="ft-nav-link">
+                      <Icon size={19} weight="duotone" />{label[lang]}
+                    </NavLink>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="mt-3 grid gap-2">
+              {preferences(true)}
               {hasAuth && (
                 user ? (
-                  <button onClick={() => { signOut(); setOpen(false) }} className={`${ICON_BUTTON} ml-auto px-3.5`}>
-                    <SignOut size={14} /> {l.logout}
+                  <button onClick={() => { signOut(); setOpen(false) }} className={`${ICON_BUTTON} min-h-11 px-3.5 text-chili`}>
+                    <SignOut size={19} /> {l.logout}
                   </button>
                 ) : (
-                  <button onClick={() => setAuthOpen(true)} className={`${ICON_BUTTON} ml-auto px-3.5`}>
+                  <button onClick={() => { setOpen(false); setAuthOpen(true) }} className={`${ICON_BUTTON} ml-auto px-3.5`}>
                     <UserCircle size={16} /> {l.login}
                   </button>
                 )
               )}
             </div>
-            <NavLink
-              to="/plan"
-              onClick={planTrip}
-              className="mt-1 inline-flex items-center justify-center gap-2 rounded-full bg-chili px-6 py-[13px] text-md font-semibold text-chili-ink lg:hidden"
-            >
-              <Sparkle size={15} weight="fill" />
-              {CTA[lang]}
-            </NavLink>
           </div>
-        </motion.nav>
+        </nav>
       )}
       {authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}
     </header>

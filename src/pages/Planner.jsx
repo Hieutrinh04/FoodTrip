@@ -1,45 +1,53 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import CityThumbnail from '../components/ui/CityThumbnail.jsx'
+import JourneyTrail from '../motion/JourneyTrail.jsx'
+import { tripToolbar, tripActions } from '../components/ticket/tripToolbar.js'
+import './PlannerServices.css'
+import { ServiceIcon } from '../components/booking/BookingList.jsx'
+import { personalPage, PersonalHeader, personalField } from '../components/account/PersonalPage.jsx'
+import { searchKey } from '../lib/searchKey.js'
+import { hotelIdOf, itineraryServices } from '../lib/tripCart.js'
+import SelectedServices from '../components/planner/SelectedServices.jsx'
+import { useSessionDraftState } from '../hooks/useSessionDraftState.js'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useToast } from '../components/ui/Toast.jsx'
-import { motion } from 'framer-motion'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
-  ArrowLeft, ArrowRight, Minus, Plus, Motorcycle, Car, PersonSimpleWalk, Taxi, ArrowCounterClockwise, MapTrifold, MagicWand, Warning,
-  FileXls, FilePdf, Sparkle, BookmarkSimple, ShareNetwork, Check, Bed, CalendarBlank, Path, Clock, ArrowsOut, ArrowsIn, PlayCircle,
+  MagnifyingGlass, ArrowLeft, ArrowRight, Minus, Plus, Motorcycle, Car, PersonSimpleWalk, Taxi, ArrowCounterClockwise, MapTrifold, MagicWand, Warning,
+  FileXls, FilePdf, CaretDown, Sparkle, BookmarkSimple, ShareNetwork, Check, Bed, CalendarBlank, Path, Clock, ArrowsOut, ArrowsIn, PlayCircle,
 } from '@phosphor-icons/react'
 import CityPattern from '../components/CityPattern.jsx'
 import CategoryIcon from '../components/ui/CategoryIcon.jsx'
 import Chip from '../components/ui/Chip.jsx'
-import ItineraryTicket from '../components/ticket/ItineraryTicket.jsx'
-import HotelCard from '../components/booking/HotelCard.jsx'
-import { stayForTrip } from '../lib/bookingStay.js'
-import TripWeatherAdvice from '../components/planner/TripWeatherAdvice.jsx'
-import TourPicker from '../components/planner/TourPicker.jsx'
-import TourReservePanel from '../components/planner/TourReservePanel.jsx'
-import GettingThere from '../components/planner/GettingThere.jsx'
+import { stayForTrip, todayVn, addDaysIso } from '../lib/bookingStay.js'
+import { focusBookingStep } from '../lib/bookingFocus.js'
+import {useTripCart} from '../components/checkout/tripCartStore.js'
 import { ORIGINS, readTripOrigin } from '../lib/gettingThere.js'
 import AuthModal from '../components/auth/AuthModal.jsx'
 import { CITIES, TAGS, TRANSPORT, CATEGORY_LABEL, getCity, registerCustomPlaces } from '../data/destinations.js'
-import { generateItinerary } from '../lib/itineraryEngine.js'
 import { searchCityPlaces } from '../lib/citySearch.js'
-import { loadPlannerCatalog, plannerPool } from '../lib/plannerCatalog.js'
-import { searchHotelsForCity, groupHotelsByBudgetTier, nightlyRoomBudget, LODGING_SHARE } from '../lib/hotelSearch.js'
+import { groupHotelsByBudgetTier, nightlyRoomBudget } from '../lib/hotelSearch.js'
 import { withStopIds } from '../lib/itineraryEdit.js'
+import { withTourQuotes } from '../lib/tourTrip.js'
 import { budgetAfterTours, clearTourHours, destinationNames, toursForTrip } from '../lib/tours.js'
-import { TRIP_PARTNER_RADIUS_KM, partnerHotelsNear, withBookable } from '../lib/partnerHotels.js'
+import { TRIP_PARTNER_RADIUS_KM, partnerHotelsNear } from '../lib/partnerHotels.js'
 import { parseTripRequestText, resolveDestinationQuery } from '../lib/tripRequest.js'
 import { cacheCustomPlaces } from '../lib/customPlacesCache.js'
 import { saveItinerary, setItineraryPublic } from '../lib/itineraries.js'
 import { shareOrCopyLink } from '../lib/shareLink.js'
 import { createLiveTrip } from '../lib/liveTrips.js'
 import { destinationWeatherLocation } from '../lib/tripWeather.js'
-import { fetchRouteDetails, hasMapsKey, haversineKm, loadMapStyle } from '../lib/trackAsia.js'
+import { fetchRouteDetails, haversineKm, loadMapStyle } from '../lib/trackAsia.js'
 import { useAuth } from '../auth/AuthContext.jsx'
 import { useLoginPrompt } from '../auth/LoginPromptContext.jsx'
 import { useLanguage } from '../i18n/LanguageContext.jsx'
-import { fadeUp, staggerContainer, easeOut } from '../motion/variants.js'
 
 // Loaded on demand: the map library only when the map is opened, the
 // spreadsheet library only when exporting — both are larger than the page.
+const ItineraryTicket = lazy(() => import('../components/ticket/ItineraryTicket.jsx'))
+const HotelCard = lazy(() => import('../components/booking/HotelCard.jsx'))
+const TourPicker = lazy(() => import('../components/planner/TourPicker.jsx'))
+const TripWeatherAdvice = lazy(() => import('../components/planner/TripWeatherAdvice.jsx'))
+const GettingThere = lazy(() => import('../components/planner/GettingThere.jsx'))
 const LiveTripMap = lazy(() => import('../components/map/LiveTripMap.jsx'))
 
 const TRANSPORT_ICON = { bike: Motorcycle, car: Car, walk: PersonSimpleWalk, taxi: Taxi }
@@ -48,40 +56,39 @@ const PREFERENCE_TAGS = ['seafood', 'vegetarian', 'coffee', 'oldtown', 'nightlif
 const C = {
   vi: {
     eyebrow: 'Lịch trình',
-    title: 'Cùng dựng lịch trình vừa ý bạn.',
-    steps: ['Điểm đến', 'Thời gian & ngân sách', 'Tự túc hay đi tour', 'Chọn khách sạn', 'Sở thích & di chuyển', 'Lịch trình của bạn'],
+    title: 'Tạo lịch trình',
+    steps: ['Điểm đến', 'Ngày & ngân sách', 'Chọn tour', 'Chọn khách sạn', 'Sở thích & đi lại', 'Xem lịch trình'],
     stepCity: 'Bạn muốn đi đâu?',
-    stepTime: 'Khi nào, đi bao lâu và với ngân sách nào?',
+    stepTime: 'Thời gian và ngân sách',
     startDate: 'Ngày khởi hành',
     quickFrom: (name) => (name ? `từ ${name}` : null),
-    origin: 'Bạn đi từ đâu?', originNone: 'Không cần, tôi đã ở gần đó', originHint: 'Để gợi ý vé máy bay, xe khách, tàu cho lượt đi và về.',
+    origin: 'Bạn đi từ đâu?', originNone: 'Không cần, tôi đã ở gần đó', originHint: 'Dùng để tìm vé xe và vé máy bay.',
     duration: 'Thời gian',
     durationMinus: 'Giảm số ngày', durationPlus: 'Tăng số ngày',
     budget: 'Ngân sách / người / chuyến',
     people: 'Số người',
     stepHotel: 'Bạn muốn ở khách sạn nào?',
-    hotelHint: 'FoodTrip tìm khách sạn thật quanh điểm đến, xếp theo tầm giá bạn vừa chọn. Chọn 1 khách sạn hoặc bỏ qua, chọn sau cũng được.',
+    hotelHint: "Chọn phòng theo ngân sách hoặc bỏ qua. Khách sạn mô phỏng có nhãn riêng.",
     hotelSearching: 'Đang tìm khách sạn phù hợp…',
     hotelNoKey: 'Tạm thời chưa tìm được nơi ở — bạn có thể bỏ qua bước này và tiếp tục lên lịch.',
-    hotelEmpty: 'Không tìm thấy khách sạn nào ở điểm đến này — bỏ qua bước này cũng được.',
+    hotelEmpty: 'Chưa có cơ sở đối tác FoodTrip mở bán phòng tại điểm đến này. Bạn có thể bỏ qua bước chọn chỗ ở.',
     hotelError: 'Có lỗi khi tìm khách sạn, thử lại sau hoặc bỏ qua bước này.',
-    tierMatch: 'Đúng tầm giá của bạn', tierValue: 'Tiết kiệm hơn', tierPremium: 'Vượt tầm giá — cao cấp hơn', tierUnknown: 'Chưa có giá',
-    roomBudget: (amount, share, people, nights) => `Tiền phòng hợp lý: tối đa ${amount}/đêm — khoảng ${share}% ngân sách của ${people} người cho ${nights} đêm, phần còn lại dành cho ăn uống và đi lại.`,
+    tierMatch: 'Đúng tầm giá của bạn', tierValue: 'Tiết kiệm hơn', tierPremium: 'Trên ngân sách', tierUnknown: 'Chưa có giá',
+    roomBudget: (amount, people, nights) => `Ngân sách gợi ý ${amount}/đêm · ${people} khách · ${nights} đêm`,
     hotelReviews: (n) => `${n} đánh giá`,
     selectHotel: 'Chọn khách sạn này', hotelSelectedChip: 'Đã chọn',
     skipHotel: 'Bỏ qua, chọn sau', nextWithHotel: 'Tiếp tục',
     stepTour: 'Bạn muốn đi tự túc hay có tour dẫn đường?',
-    tourHint: 'Tour của các đơn vị đối tác trong đúng những ngày bạn ở đây. Tour bạn chọn được xếp vào ngày đó, lịch trình chừa trống giờ tour, và tiền tour được trừ khỏi ngân sách trước khi gợi ý khách sạn.',
-    roomBudgetAfterTour: (amount) => `Đã trừ tiền tour ${amount}/người khỏi ngân sách.`,
-    bookableCount: (n, total) => (n ? `${n}/${total} khách sạn đặt được ngay trên FoodTrip (đối tác, phòng và giá do khách sạn quản lý). Các khách sạn còn lại để tham khảo — vẫn chọn làm nơi ở để xếp lịch trình, nhưng đặt phòng ở Agoda/Traveloka hoặc liên hệ trực tiếp.` : 'Chưa có khách sạn đối tác nào ở đây — các khách sạn dưới đây để tham khảo: vẫn chọn làm nơi ở để xếp lịch trình, nhưng đặt phòng ở Agoda/Traveloka hoặc liên hệ trực tiếp.'),
+    tourHint: 'Tour đã chọn sẽ chiếm khung giờ tương ứng và trừ vào ngân sách.',
+    roomBudgetAfterTour: (amount) => `Đã trừ ${amount}/người cho tour.`,
+    bookableCount: (n) => n ? `${n} cơ sở lưu trú đối tác` : 'Chưa có khách sạn đối tác đang mở đặt phòng tại điểm đến này.',
     stepPref: 'Bạn thích điều gì?',
-    prefHint: 'Chọn sở thích để FoodTrip đánh dấu những điểm dừng hợp gu bạn nhất.',
+    prefHint: 'Chọn một hoặc nhiều sở thích.',
     transport: 'Đi lại tại điểm đến',
     arrivalTickets: 'Vé xe & vé máy bay đến điểm du lịch',
-    arrivalHint: 'Chọn nơi xuất phát để tìm vé theo ngày đi và số khách của chuyến này. Phương tiện đi lại tại điểm đến được chọn riêng ở trên.',
+    arrivalHint: 'Đã điền điểm đi, ngày đi và số khách theo lịch trình.',
     back: 'Quay lại', next: 'Tiếp tục', generate: 'Tạo lịch trình',
     resultTitle: (city) => `Lịch trình ${city} đã sẵn sàng!`,
-    resultSub: 'FoodTrip đã đối chiếu khung giờ có dữ liệu và tối ưu thời gian di chuyển theo tuyến đường thực tế.',
     restart: 'Tạo lịch trình khác',
     people1: 'người', peopleN: 'người',
     generating: 'Đang xếp hạng địa điểm và so sánh các tuyến đường phù hợp…',
@@ -93,17 +100,17 @@ const C = {
     noKeyDest: `Tìm điểm đến khác hiện chưa khả dụng — bạn có thể chọn trong ${CITIES.length} thành phố có sẵn ở trên.`,
     emptyDest: (name) => `Không tìm thấy đủ dữ liệu cho "${name}" — thử tên khác hoặc chọn 1 thành phố có sẵn ở trên.`,
     errorDest: 'Có lỗi khi tìm kiếm, thử lại sau nhé.',
-    resultsHint: 'Chọn những địa điểm bạn muốn đưa vào lịch trình (đã chọn sẵn hết):',
+    resultsHint: 'Bỏ chọn các điểm bạn muốn loại khỏi lịch trình.',
     selectedCount: (n) => `Đã chọn ${n} địa điểm`,
     exportExcel: 'Xuất Excel', exportPdf: 'Xuất PDF',
     saveTrip: 'Lưu lịch trình', saveTripSaved: 'Đã lưu', saveTripError: 'Lưu thất bại, thử lại nhé.',
-    saveTripLoginHint: 'Đăng nhập (góc trên) để lưu lịch trình này lại xem sau.',
+    saveTripLoginHint: 'Đăng nhập để lưu lịch trình.',
     shareTrip: 'Chia sẻ cho bạn bè', shareTripCopied: 'Đã sao chép liên kết!', shareTripShared: 'Đã chia sẻ!', shareTripError: 'Chia sẻ thất bại, thử lại nhé.',
     shareTripTitle: (dest) => `Lịch trình ${dest} trên FoodTrip`,
     shareTripText: 'Xem lịch trình mình vừa tạo trên FoodTrip nè!',
     startLiveTrip: 'Bắt đầu hành trình chung', startLiveTripStarting: 'Đang mở phòng…', startLiveTripError: 'Không thể mở phòng hành trình, thử lại nhé.',
-    quickTitle: 'Mô tả nhanh chuyến đi của bạn (điền tự động)',
-    quickPlaceholder: 'vd: Lên lịch 3 ngày biển dưới 2 triệu, thích hải sản, đi xe máy…',
+    quickTitle: 'Mô tả chuyến đi để điền nhanh',
+    quickPlaceholder: 'Hội An 3 ngày, 2 triệu/người',
     quickSubmit: 'Điền tự động',
     quickParsing: 'Đang đọc yêu cầu của bạn…',
     quickUnderstood: 'AI đã hiểu:', quickPerPerson: '/người', quickPeople: (n) => `${n} người`, quickMissing: 'Chưa nói rõ, đang để mặc định:', quickMissingNames: { duration: 'số ngày', people: 'số người', budget: 'ngân sách' },
@@ -114,40 +121,39 @@ const C = {
   },
   en: {
     eyebrow: 'Itinerary',
-    title: 'Let’s build a plan you’ll love.',
+    title: 'Plan a trip',
     steps: ['Destination', 'Time & budget', 'Own way or tour', 'Choose a hotel', 'Preferences & transport', 'Your itinerary'],
     stepCity: 'Where do you want to go?',
-    stepTime: 'When, for how long, and what budget?',
+    stepTime: 'Dates and budget',
     startDate: 'Departure date',
     quickFrom: (name) => (name ? `from ${name}` : null),
-    origin: 'Where are you travelling from?', originNone: 'Not needed, I am already nearby', originHint: 'Used to suggest flights, buses and trains there and back.',
+    origin: 'Where are you travelling from?', originNone: 'Not needed, I am already nearby', originHint: 'Used to find buses and flights.',
     duration: 'Duration',
     durationMinus: 'Decrease days', durationPlus: 'Increase days',
     budget: 'Budget / person / trip',
     people: 'Group size',
     stepHotel: 'Which hotel would you like to stay at?',
-    hotelHint: "FoodTrip finds real hotels near your destination, ranked by the budget you just set. Pick one or skip this — you can always choose later.",
+    hotelHint: "Choose a room within budget or skip this step. Simulated stays are marked.",
     hotelSearching: 'Finding hotels that fit…',
     hotelNoKey: "Hotel search is currently unavailable — you can skip this step and continue planning.",
-    hotelEmpty: 'No hotels found for this destination — feel free to skip this step.',
+    hotelEmpty: 'No FoodTrip partner properties are currently selling rooms here. You can skip this step.',
     hotelError: 'Something went wrong searching for hotels — try again or skip this step.',
-    tierMatch: 'Right in your budget', tierValue: 'Better value', tierPremium: 'Over budget — more upscale', tierUnknown: 'No price yet',
-    roomBudget: (amount, share, people, nights) => `A sensible room price: up to ${amount} a night — about ${share}% of the budget for ${people} people over ${nights} night(s), leaving the rest for food and getting around.`,
+    tierMatch: 'Right in your budget', tierValue: 'Better value', tierPremium: 'Over budget', tierUnknown: 'No price yet',
+    roomBudget: (amount, people, nights) => `Suggested limit ${amount}/night · ${people} guests · ${nights} night(s)`,
     hotelReviews: (n) => `${n} reviews`,
     selectHotel: 'Select this hotel', hotelSelectedChip: 'Selected',
     skipHotel: 'Skip, choose later', nextWithHotel: 'Continue',
     stepTour: 'On your own, or with a guided tour?',
-    tourHint: 'Tours from partner operators on exactly the days you are here. A tour you choose goes on its day, the itinerary keeps those hours free, and its price comes out of the budget before hotels are suggested.',
+    tourHint: 'Selected tours take up time in your itinerary and count towards your budget.',
     roomBudgetAfterTour: (amount) => `Tour cost of ${amount}/person already taken out of the budget.`,
-    bookableCount: (n, total) => (n ? `${n} of ${total} hotels can be booked on FoodTrip (partners who manage their own rooms and prices). The rest are for reference — you can still stay there for planning, but book on Agoda/Traveloka or with the hotel.` : 'No partner hotels here yet — the hotels below are for reference: you can still stay there for planning, but book on Agoda/Traveloka or with the hotel.'),
+    bookableCount: (n) => n ? `${n} partner properties` : 'No FoodTrip partner properties are accepting bookings here yet.',
     stepPref: 'What do you enjoy?',
-    prefHint: 'Pick preferences and FoodTrip will flag the stops that match your taste best.',
+    prefHint: 'Select one or more interests.',
     transport: 'Getting around your destination',
     arrivalTickets: 'Bus tickets & flights to your destination',
-    arrivalHint: 'Choose where you start to find tickets for this trip’s date and party size. Choose local transport separately above.',
+    arrivalHint: 'Your departure, dates and group size come from your itinerary.',
     back: 'Back', next: 'Continue', generate: 'Generate itinerary',
     resultTitle: (city) => `Your ${city} itinerary is ready!`,
-    resultSub: 'FoodTrip checked the available opening-hour data and optimised travel time using real road routes.',
     restart: 'Plan another trip',
     people1: 'person', peopleN: 'people',
     generating: 'Ranking places and comparing suitable road routes…',
@@ -168,8 +174,8 @@ const C = {
     shareTripTitle: (dest) => `${dest} itinerary on FoodTrip`,
     shareTripText: 'Check out this trip I planned on FoodTrip!',
     startLiveTrip: 'Start live journey', startLiveTripStarting: 'Opening room…', startLiveTripError: 'Could not open the live journey room — please try again.',
-    quickTitle: 'Describe your trip in a sentence (automatic fill)',
-    quickPlaceholder: 'e.g. Plan a 3-day beach trip under 2 million, love seafood, on a motorbike…',
+    quickTitle: 'Describe your trip to autofill',
+    quickPlaceholder: 'Hoi An, 3 days, 2M VND each',
     quickSubmit: 'Auto-fill',
     quickParsing: 'Reading your request…',
     quickUnderstood: 'Understood:', quickPerPerson: '/person', quickPeople: (n) => `${n} ${n === 1 ? 'person' : 'people'}`, quickMissing: 'Not stated, left at the default:', quickMissingNames: { duration: 'days', people: 'people', budget: 'budget' },
@@ -205,62 +211,93 @@ function durationLabel(n, lang) {
 }
 
 function dateInputValue(offsetDays = 0) {
-  const date = new Date()
-  date.setDate(date.getDate() + offsetDays)
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
+  return addDaysIso(todayVn(), offsetDays)
 }
 
 export default function Planner() {
+  const tripCart=useTripCart()
   const toast = useToast()
   const navigate = useNavigate()
   const { lang } = useLanguage()
   const c = C[lang]
-  const { user } = useAuth()
+  const { user, loading: authLoading } = useAuth()
   const openLogin = useLoginPrompt()
-  const [step, setStep] = useState(0)
-  const [cityId, setCityId] = useState('hoian')
-  const [destMode, setDestMode] = useState('curated') // 'curated' | 'custom'
-  const [duration, setDuration] = useState(2)
-  const [startDate, setStartDate] = useState(() => dateInputValue(1))
-  const [budget, setBudget] = useState(1500000)
-  const [people, setPeople] = useState(2)
+  const [step, setStep] = useSessionDraftState('planner:step', 0, value => Number.isInteger(value) && value >= 0 && value <= 5)
+  const [cityQuery, setCityQuery] = useState('')
+  const cityTerm = searchKey(cityQuery)
+  const visibleCities = cityTerm ? CITIES.filter(ci => Object.values(ci.name).some(name => searchKey(name).includes(cityTerm))) : CITIES
+  const [cityId, setCityId] = useSessionDraftState('planner:cityId', 'hoian')
+  const [destMode, setDestMode] = useSessionDraftState('planner:destMode', 'curated') // 'curated' | 'custom'
+  const [duration, setDuration] = useSessionDraftState('planner:duration', 2)
+  const [startDate, setStartDate] = useSessionDraftState('planner:startDate', () => dateInputValue(1))
+  const [budget, setBudget] = useSessionDraftState('planner:budget', 1500000)
+  const [people, setPeople] = useSessionDraftState('planner:people', 2)
   // What the party can spend on one night's room; hotels are searched and
   // grouped against this, not against the daily budget of one person.
-  const [prefs, setPrefs] = useState(['seafood', 'coffee'])
-  const [transport, setTransport] = useState('bike')
-  const [originId, setOriginId] = useState('')
-  const [days, setDays] = useState(null)
-  const [hotels, setHotels] = useState([])
-  const [hotelStatus, setHotelStatus] = useState('idle') // idle | searching | ready | no-key | empty | error
-  const [selectedHotelId, setSelectedHotelId] = useState(null)
-  const [tripStyle, setTripStyle] = useState('self') // 'self' | 'tour'
-  const [selectedTours, setSelectedTours] = useState([])
-  const [itineraryTours, setItineraryTours] = useState([])
+  const [prefs, setPrefs] = useSessionDraftState('planner:prefs', ['seafood', 'coffee'])
+  const [transport, setTransport] = useSessionDraftState('planner:transport', 'bike')
+  const [originId, setOriginId] = useSessionDraftState('planner:originId', '')
+  const [days, setDays] = useSessionDraftState('planner:days', null)
+  const [hotels, setHotels] = useSessionDraftState('planner:hotels', [])
+  const [hotelStatus, setHotelStatus] = useSessionDraftState('planner:hotelStatus', 'idle', value => ['idle', 'ready', 'no-key', 'empty', 'error'].includes(value))
+  const selectedStay = tripCart.items.find(item => item.kind === 'hotel')
+  const selectedHotelId = hotelIdOf(selectedStay)
+  const [editingStayId, setEditingStayId] = useState(null)
+  const editingHotel = Boolean(selectedStay && editingStayId === selectedStay.id)
+  const services = itineraryServices(tripCart.items)
+  const [tripStyle, setTripStyle] = useSessionDraftState('planner:tripStyle', 'self') // 'self' | 'tour'
+  const { selectedTours, itineraryTours, setItineraryTours } = tripCart
+  const setSelectedTours = useCallback((tours, change) => {
+    try {
+      tripCart.updateTours(tours, people, change)
+      return true
+    } catch (error) {
+      toast.error({ vi: error.message, en: 'Could not update the selected tours.' })
+      return false
+    }
+  }, [tripCart, people, toast])
   const [authOpen, setAuthOpen] = useState(false)
   const [generating, setGenerating] = useState(false)
-  const [itineraryCandidates, setItineraryCandidates] = useState([])
-  const [catalogResult, setCatalogResult] = useState(null)
-  const [showMap, setShowMap] = useState(false)
-  const [activeMapDay, setActiveMapDay] = useState(0)
+  const [itineraryCandidates, setItineraryCandidates] = useSessionDraftState('planner:itineraryCandidates', [])
+  const [catalogResult, setCatalogResult] = useSessionDraftState('planner:catalogResult', null)
+  const [showMap, setShowMap] = useSessionDraftState('planner:showMap', false)
+  const [activeMapDay, setActiveMapDay] = useSessionDraftState('planner:activeMapDay', 0)
 
-  const [customCityName, setCustomCityName] = useState('')
-  const [citySearchStatus, setCitySearchStatus] = useState('idle') // idle | searching | results | no-key | empty | error
-  const [cityCandidates, setCityCandidates] = useState([])
-  const [selectedCandidateIds, setSelectedCandidateIds] = useState(new Set())
-  const [confirmedCustomPlaces, setConfirmedCustomPlaces] = useState(null)
-  const [customCity, setCustomCity] = useState(null)
+  const [customCityName, setCustomCityName] = useSessionDraftState('planner:customCityName', '')
+  const [citySearchStatus, setCitySearchStatus] = useSessionDraftState('planner:citySearchStatus', 'idle', value => ['idle', 'results', 'no-key', 'empty', 'error'].includes(value))
+  const [cityCandidates, setCityCandidates] = useSessionDraftState('planner:cityCandidates', [])
+  const [selectedCandidateIds, setSelectedCandidateIds] = useSessionDraftState('planner:selectedCandidateIds', new Set())
+  const [confirmedCustomPlaces, setConfirmedCustomPlaces] = useSessionDraftState('planner:confirmedCustomPlaces', null)
+  const [customCity, setCustomCity] = useSessionDraftState('planner:customCity', null)
 
-  const [quickText, setQuickText] = useState('')
+  const [quickText, setQuickText] = useSessionDraftState('planner:quickText', '')
+  const [quickOpen, setQuickOpen] = useState(Boolean(quickText))
   const [quickStatus, setQuickStatus] = useState('idle') // idle | parsing | no-key | error
-  const [quickNotice, setQuickNotice] = useState(null)
+  const [quickNotice, setQuickNotice] = useSessionDraftState('planner:quickNotice', null)
 
-  const [saveTripStatus, setSaveTripStatus] = useState('idle') // idle | saving | saved | error
-  const [savedTripId, setSavedTripId] = useState(null)
+  const [saveTripStatus, setSaveTripStatus] = useSessionDraftState('planner:saveTripStatus', 'idle', value => ['idle', 'saved', 'error'].includes(value)) // idle | saving | saved | error
+  const [savedTripId, setSavedTripId] = useSessionDraftState('planner:savedTripId', null)
+  const [paymentReturn] = useSessionDraftState('planner:paymentReturn', null)
+  const serviceSignature = JSON.stringify(services)
+  const [savedServices, setSavedServices] = useSessionDraftState('planner:savedServices', '')
+  useEffect(() => {
+    if (saveTripStatus === 'saved' && savedServices !== serviceSignature) setSaveTripStatus('idle')
+  }, [saveTripStatus, savedServices, serviceSignature, setSaveTripStatus])
   const [shareStatus, setShareStatus] = useState('idle') // idle | sharing | copied | shared | error
   const [liveTripStatus, setLiveTripStatus] = useState('idle') // idle | starting | error
+  const [tripBusy, setTripBusy] = useState(false)
+  const [editingStop, setEditingStop] = useState(false)
+  const tripLock = useRef(false), generateLock = useRef(false)
+  const cityRequest = useRef(0), hotelRequest = useRef(0), quickRequest = useRef(0)
+  const validStartDate = !!stayForTrip({startDate,duration,people}) && startDate >= todayVn()
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      document.getElementById('planner-step-content')?.focus({preventScroll:true})
+      window.scrollTo({top:0, behavior:'instant'})
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [step])
+  useEffect(() => () => { cityRequest.current++; hotelRequest.current++; quickRequest.current++ }, [user?.id])
 
   /**
    * Back to the first step for a new itinerary. What the traveller entered —
@@ -270,11 +307,12 @@ export default function Planner() {
    * and showed "Đã lưu" on a plan that had never been saved.
    */
   function startOver() {
+    if (tripLock.current || editingStop) return
+    cityRequest.current++; hotelRequest.current++; quickRequest.current++
     setStep(0)
     setDays(null)
     setHotels([])
     setHotelStatus('idle')
-    setSelectedHotelId(null)
     setTripStyle('self')
     setSelectedTours([])
     setItineraryTours([])
@@ -285,18 +323,19 @@ export default function Planner() {
     setShareStatus('idle')
     setLiveTripStatus('idle')
     setQuickNotice(null)
+    setQuickStatus('idle')
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  // The nav's "Tạo lịch trình" button points at this same page. Clicked from
-  // here, a plain link did nothing at all, so it sends a fresh token in the
-  // navigation state and the planner starts over when it sees a new one.
+  // External navigation intents are consumed once; Back/reload resumes edits.
   const location = useLocation()
+  const [handledStartOver, setHandledStartOver] = useSessionDraftState('planner:handledStartOver', null)
+  const [handledTour, setHandledTour] = useSessionDraftState('planner:handledTour', null)
   const startOverToken = location.state?.startOver
   useEffect(() => {
-    if (startOverToken) startOver()
+    if (!authLoading && startOverToken && handledStartOver !== startOverToken) { setHandledStartOver(startOverToken); startOver() }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [startOverToken])
+  }, [startOverToken, authLoading])
 
   // Arriving from a tour's own page (/tour/:id): the destination, the dates and
   // the tour are already chosen, so the planner opens on "dates & budget" for
@@ -305,19 +344,27 @@ export default function Planner() {
   // written into "Điền tự động" and read straight away.
   const assistantRequest = location.state?.assistantRequest
   // Each request is read once, even when an effect runs twice (React's development mode).
-  const readAssistantRequest = useRef(null)
+  const [readAssistantRequest, setReadAssistantRequest] = useSessionDraftState('planner:handledAssistant', null)
   useEffect(() => {
-    if (!assistantRequest?.text || readAssistantRequest.current === assistantRequest.at) return
-    readAssistantRequest.current = assistantRequest.at
+    if (authLoading || !assistantRequest?.text || readAssistantRequest === assistantRequest.at) return
+    setReadAssistantRequest(assistantRequest.at)
     startOver()
     setQuickText(assistantRequest.text)
     runQuickFill(assistantRequest.text)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [assistantRequest])
+  }, [assistantRequest, authLoading])
+
+  useEffect(() => {
+    if (!authLoading && location.hash.startsWith('#tour-card-') && tripCart.editing) {
+      setTripStyle('tour')
+      setStep(2)
+    }
+  }, [authLoading, location.hash, tripCart.editing, setStep, setTripStyle])
 
   const planTour = location.state?.planTour
   useEffect(() => {
-    if (!planTour) return
+    if (authLoading || !planTour || handledTour === location.key) return
+    setHandledTour(location.key)
     setDestMode('curated')
     setCityId(planTour.cityId)
     setStartDate(planTour.startDate)
@@ -326,24 +373,35 @@ export default function Planner() {
     setSelectedTours([planTour.tour])
     setDays(null)
     setStep(1)
-  }, [planTour])
+  }, [planTour, authLoading, handledTour, location.key, setHandledTour, setDestMode, setCityId, setStartDate, setDuration, setTripStyle, setSelectedTours, setDays, setStep])
+
+  useEffect(() => {
+    if (confirmedCustomPlaces) registerCustomPlaces(confirmedCustomPlaces)
+  }, [confirmedCustomPlaces])
+  useEffect(() => {
+    if (step === 5 && !days && !generating) setStep(4)
+
+    // Restore an interrupted step without re-running a completed itinerary.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, days, generating, hotelStatus])
 
   const city = destMode === 'custom' ? customCity : getCity(cityId)
   const tripTours = city && tripStyle === 'tour'
-    ? toursForTrip(selectedTours, { names: destinationNames(city, destMode === 'curated' ? cityId : null), startDate, duration }).onTrip
+    ? toursForTrip(withTourQuotes(selectedTours, tripCart.items, people), { names: destinationNames(city, destMode === 'curated' ? cityId : null), startDate, duration }).onTrip
     : []
   const tourCostPerPerson = budget - budgetAfterTours(budget, tripTours)
   const nightlyBudget = nightlyRoomBudget({ budgetPerPerson: budgetAfterTours(budget, tripTours), people, duration })
+  const partnerHotels = hotels.filter(hotel => hotel.bookable === true)
+  const hotelGroups = groupHotelsByBudgetTier(partnerHotels, nightlyBudget)
   const weatherLocation = useMemo(() => destinationWeatherLocation(
     destMode === 'curated' ? cityId : null,
     destMode === 'custom' ? (confirmedCustomPlaces ?? cityCandidates) : [],
   ), [cityCandidates, cityId, confirmedCustomPlaces, destMode])
 
-  useEffect(() => {
-    if (hasMapsKey) void loadMapStyle({ lightweight: true }).catch(() => null)
-  }, [])
-
   function selectCuratedCity(id) {
+    cityRequest.current++; quickRequest.current++
+    setQuickStatus('idle')
+    if (id !== cityId || destMode !== 'curated') { setHotels([]); setHotelStatus('idle'); setSelectedTours([]); setItineraryTours([]) }
     setDestMode('curated')
     setCityId(id)
     setCitySearchStatus('idle')
@@ -352,13 +410,18 @@ export default function Planner() {
 
   async function runCitySearch(name) {
     if (!name) return
+    setCityQuery('')
+    const request = ++cityRequest.current
     setCitySearchStatus('searching')
     try {
+      const { loadPlannerCatalog, plannerPool } = await import('../lib/plannerCatalog.js')
+      if (request !== cityRequest.current) return
       const [live, stored] = await Promise.all([
         searchCityPlaces(name).catch(() => null),
         loadPlannerCatalog({ destinationName: name }),
       ])
       const results = live === null && !stored.places.length ? null : plannerPool(live ?? [], stored.places)
+      if (request !== cityRequest.current) return
       if (results === null) {
         setCitySearchStatus('no-key')
         return
@@ -372,7 +435,7 @@ export default function Planner() {
       setDestMode('custom')
       setCitySearchStatus('results')
     } catch {
-      setCitySearchStatus('error')
+      if (request === cityRequest.current) setCitySearchStatus('error')
     }
   }
 
@@ -404,10 +467,12 @@ export default function Planner() {
 
   async function runQuickFill(text) {
     if (!text) return
+    const request = ++quickRequest.current
     setQuickStatus('parsing')
     setQuickNotice(null)
     try {
       const parsed = await parseTripRequestText(text)
+      if (request !== quickRequest.current) return
       if (parsed.error === 'missing-api-key') {
         setQuickStatus('no-key')
         return
@@ -446,7 +511,7 @@ export default function Planner() {
         runCitySearch(resolved.name)
       }
     } catch {
-      setQuickStatus('error')
+      if (request === quickRequest.current) setQuickStatus('error')
     }
   }
 
@@ -460,10 +525,13 @@ export default function Planner() {
   }
 
   const canAdvanceFromCity =
-    destMode === 'curated' ? Boolean(cityId) : citySearchStatus === 'results' && selectedCandidateIds.size > 0
+    destMode === 'curated' ? visibleCities.some(ci => ci.id === cityId) : citySearchStatus === 'results' && selectedCandidateIds.size > 0
 
   function confirmDestinationAndAdvance() {
+    setCityQuery('')
+    cityRequest.current++; quickRequest.current++; setQuickStatus('idle')
     if (destMode === 'custom') {
+      setHotels([]); setHotelStatus('idle')
       const selected = cityCandidates.filter((p) => selectedCandidateIds.has(p.id))
       registerCustomPlaces(selected)
       cacheCustomPlaces(selected)
@@ -483,55 +551,49 @@ export default function Planner() {
   }
 
   function goNext() {
+    if (step === 1 && !validStartDate) return
     setStep((s) => Math.min(s + 1, 5))
   }
   function goBack() {
+    setEditingStayId(null)
     setStep((s) => Math.max(s - 1, 0))
   }
 
   async function runHotelSearch() {
-    setSelectedHotelId(null)
+    const request = ++hotelRequest.current
     setHotelStatus('searching')
     try {
-      // Hotelbeds prices per occupancy, so the party size decides which rates
-      // come back at all — a room for four is not the same tariff as for two.
-      // The budget is one traveller's for the whole trip, so what a night can
-      // cost is that spread across the days; the party size never divides it.
-      // Partner properties near the destination come too: a homestay no
-      // search finds still reaches travellers planning a trip nearby.
-      let searchFailed = false
-      const [results, partners] = await Promise.all([
-        searchHotelsForCity({ cityName: city.name.vi, nightlyBudget, adults: people }).catch(() => { searchFailed = true; return [] }),
-        partnerHotelsNear(weatherLocation, TRIP_PARTNER_RADIUS_KM),
-      ])
-      const found = results ?? []
-      const extra = partners.filter((p) => !found.some((hotel) => hotel.id === p.id))
-      if (searchFailed && !extra.length) {
-        setHotelStatus('error')
-        return
-      }
-      if (results === null && !extra.length) {
-        setHotelStatus('no-key')
-        return
-      }
-      if (!found.length && !extra.length) {
-        setHotelStatus('empty')
-        return
-      }
-      setHotels(await withBookable([...extra, ...found]))
-      setHotelStatus('ready')
+      const partners = await partnerHotelsNear(weatherLocation, TRIP_PARTNER_RADIUS_KM, { strict: true })
+      if (request !== hotelRequest.current) return
+      setHotels(partners)
+      setHotelStatus(partners.length ? 'ready' : 'empty')
     } catch {
-      setHotelStatus('error')
+      if (request === hotelRequest.current) { setHotelStatus('error'); setHotels([]) }
     }
   }
 
+  useEffect(() => {
+    const requests = hotelRequest
+    if (!authLoading && step === 3) void runHotelSearch()
+    return () => { requests.current++ }
+    // Entering/resuming the step rechecks partner eligibility; draft flags are not approval.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, authLoading])
+
   function confirmTripStyleAndAdvance() {
-    runHotelSearch()
+    goNext()
+  }
+  function confirmHotelAndAdvance() {
+    setEditingStayId(null)
+    if (hotelStatus !== 'ready') setHotels([])
     goNext()
   }
 
   async function handleGenerate() {
+    if (generateLock.current) return
+    if (!validStartDate) { setStep(1); return }
     if (!user) { openLogin(lang === 'vi' ? 'Đăng nhập để tạo lịch trình của bạn. Các lựa chọn đang điền được giữ lại.' : 'Sign in to generate your trip. Your selections will be preserved.'); return }
+    generateLock.current = true
     setStep(5)
     setGenerating(true)
     setCatalogResult(null)
@@ -545,6 +607,7 @@ export default function Planner() {
     void loadMapStyle({ lightweight: true }).catch(() => null)
     const selectedHotel = hotels.find((hotel) => hotel.id === selectedHotelId) ?? null
     try {
+      const { generateItinerary } = await import('../lib/itineraryEngine.js')
       const generatedDays = await generateItinerary({
         cityId: destMode === 'curated' ? cityId : undefined,
         places: destMode === 'custom' ? confirmedCustomPlaces : undefined,
@@ -574,13 +637,13 @@ export default function Planner() {
     } catch {
       setCatalogResult({ status: 'generation-error', places: [] })
       setStep(4)
-    } finally { setGenerating(false) }
+    } finally { generateLock.current = false; setGenerating(false) }
   }
 
   async function handleExportExcel() {
     if (!user) { openLogin(lang === 'vi' ? 'Đăng nhập để xuất lịch trình' : 'Sign in to export your itinerary'); return }
     const { exportItineraryToExcel } = await import('../lib/exportItinerary.js')
-    exportItineraryToExcel({ city, days, hotels, tours: itineraryTours, startDate, people, budget, transport, lang })
+    exportItineraryToExcel({ city, days, hotels, services, tours: itineraryTours, startDate, people, budget, transport, lang })
   }
 
   function handleExportPdf() {
@@ -590,6 +653,7 @@ export default function Planner() {
 
   async function persistTrip(isPublic) {
     const id = await saveItinerary({
+      id: savedTripId,
       userId: user.id,
       cityId: destMode === 'curated' ? cityId : null,
       customCityName: destMode === 'custom' ? customCityName.trim() : null,
@@ -601,16 +665,19 @@ export default function Planner() {
       prefs,
       originId,
       days,
+      services,
       hotels: hotels.map((hotel) => ({ ...hotel, selected: hotel.id === selectedHotelId })),
       tours: itineraryTours,
       isPublic,
     })
+    setSavedServices(serviceSignature)
     setSavedTripId(id)
     return id
   }
 
   async function handleSaveTrip() {
-    if (!user) return
+    if (!user || tripLock.current || editingStop) return
+    tripLock.current = true; setTripBusy(true)
     setSaveTripStatus('saving')
     try {
       await persistTrip(false)
@@ -618,15 +685,16 @@ export default function Planner() {
       toast.success({ vi: 'Đã lưu lịch trình vào Chuyến đi của tôi.', en: 'Trip saved to My trips.' })
     } catch {
       setSaveTripStatus('error')
-    }
+    } finally { tripLock.current = false; setTripBusy(false) }
   }
 
   async function handleShare() {
-    if (!user) return
+    if (!user || tripLock.current || editingStop) return
+    tripLock.current = true; setTripBusy(true)
     setShareStatus('sharing')
     try {
-      const id = savedTripId ?? (await persistTrip(true))
-      if (savedTripId) await setItineraryPublic(id, true)
+      const id = savedTripId && saveTripStatus === 'saved' ? savedTripId : await persistTrip(true)
+      if (savedTripId && saveTripStatus === 'saved') await setItineraryPublic(id, true)
       setSaveTripStatus('saved')
       const url = `${window.location.origin}/trip/${id}`
       const result = await shareOrCopyLink(url, { title: c.shareTripTitle(city.name[lang]), text: c.shareTripText })
@@ -636,93 +704,136 @@ export default function Planner() {
       else setShareStatus('error')
     } catch {
       setShareStatus('error')
-    }
+    } finally { tripLock.current = false; setTripBusy(false) }
   }
 
   async function handleStartLiveTrip() {
-    if (!user) return
+    if (!user || tripLock.current || editingStop) return
+    tripLock.current = true; setTripBusy(true)
     setLiveTripStatus('starting')
     try {
-      const id = savedTripId ?? (await persistTrip(false))
+      const id = savedTripId && saveTripStatus === 'saved' ? savedTripId : await persistTrip(false)
       const room = await createLiveTrip(id)
       setSaveTripStatus('saved')
       navigate(`/live/${id}?room=${encodeURIComponent(room.token)}`)
     } catch {
       setLiveTripStatus('error')
-    }
+    } finally { tripLock.current = false; setTripBusy(false) }
   }
 
-  return (
-    <div className="max-w-[1180px] mx-auto px-5 md:px-8 py-12 md:py-16">
-      <motion.div initial="hidden" animate="show" variants={staggerContainer(0.08)} className="no-print max-w-[700px] mb-10">
-        <motion.span variants={fadeUp} className="eyebrow eyebrow-tick">
-          {c.eyebrow}
-        </motion.span>
-        <motion.h1 variants={fadeUp} className="text-3xl md:text-4xl font-bold leading-[1.15] mt-3">{c.title}</motion.h1>
-      </motion.div>
+  function editDays(nextDays) {
+    if (tripLock.current) return
+    setDays(nextDays)
+    setSaveTripStatus('idle'); setShareStatus('idle'); setLiveTripStatus('idle')
+  }
+  function changeOrigin(next) {
+    if (tripLock.current) return
+    setOriginId(next)
+    setSaveTripStatus('idle'); setShareStatus('idle'); setLiveTripStatus('idle')
+  }
 
-      <div className="no-print">
+  const hasTicket = tripCart.items.some(item => item.kind === 'bus' || item.kind === 'flight')
+  const ticketSearch = !hasTicket && city && (
+    <GettingThere
+      originId={originId}
+      onOriginChange={changeOrigin}
+      cityId={destMode === 'curated' ? cityId : null}
+      cityName={city.name[lang]}
+      location={weatherLocation}
+      startDate={startDate}
+      duration={duration}
+      people={people}
+      lang={lang}
+    />
+  )
+
+  const ready = step === 5 && !generating && !!days
+  return (
+    <div className={personalPage}>
+      <PersonalHeader title={ready ? c.resultTitle(city.name[lang]) : c.title} icon={MapTrifold}>
+        {ready && (tripCart?.items.length>0||paymentReturn)&&<Link to={tripCart?.items.length>0?'/checkout':typeof paymentReturn==='string'&&/^\/(flights\/ticket\/|bus\/(ticket\/|roundtrip\/ticket\/)|checkout|pay\/|tour-payment\/)/.test(paymentReturn)?paymentReturn:'/checkout'} className="w-full rounded-full bg-chili px-4 py-3 text-center text-sm font-bold text-chili-ink sm:w-auto">{lang==='vi'?'Kiểm tra lịch trình & thanh toán':'Review itinerary & payment'}</Link>}
+      </PersonalHeader>
+      {!ready && <div className="no-print">
         <StepProgress steps={c.steps} current={step} />
-      </div>
+      </div>}
 
       {quickNotice && step > 0 && step < 5 && <div className="mb-6 rounded-xl border border-herb/40 bg-herb/5 px-4 py-3"><QuickNotice notice={quickNotice} c={c} /></div>}
 
+      {step < 3 && <SelectedServices lang={lang} />}
       <StepWrap key={step}>
         {step === 0 && (
           <>
-            <div className="mb-8 rounded-xl border-[1.5px] border-dashed border-line-strong p-4 sm:p-5">
-              <label className="font-utility text-xs font-bold uppercase tracking-wide text-chili flex items-center gap-1.5 mb-2">
-                <Sparkle size={14} weight="fill" /> {c.quickTitle}
-              </label>
-              <form onSubmit={handleQuickFill} className="flex gap-2 flex-col sm:flex-row">
-                <input
-                  value={quickText}
-                  onChange={(e) => setQuickText(e.target.value)}
-                  placeholder={c.quickPlaceholder}
-                  className="flex-1 min-w-0 rounded-full border-[1.5px] border-line-strong px-4 py-2.5 text-md outline-none focus:border-chili"
-                />
-                <button
-                  type="submit"
-                  disabled={quickStatus === 'parsing'}
-                  className="inline-flex items-center justify-center gap-2 font-utility font-semibold text-md px-5 py-2.5 rounded-full bg-chili text-chili-ink shrink-0 disabled:opacity-60"
-                >
-                  <MagicWand size={15} /> {c.quickSubmit}
-                </button>
-              </form>
-              {quickStatus === 'parsing' && <p className="mt-2.5 text-sm text-ink-muted">{c.quickParsing}</p>}
-              {quickStatus === 'no-key' && <p className="mt-2.5 text-sm text-lantern">{c.quickNoKey}</p>}
-              {quickStatus === 'error' && <p className="mt-2.5 text-sm text-lantern">{c.quickErrorText}</p>}
-              {quickNotice && quickStatus === 'idle' && <QuickNotice notice={quickNotice} c={c} />}
-            </div>
+            <details className="group mb-4 rounded-2xl border border-line bg-surface px-4" open={quickOpen} onToggle={event => setQuickOpen(event.currentTarget.open)}>
+              <summary className="flex min-h-12 list-none items-center gap-2 text-sm font-bold text-herb">
+                <Sparkle size={17} weight="fill" /> {c.quickTitle}
+                <CaretDown size={16} className="ml-auto shrink-0 group-open:rotate-180" />
+              </summary>
+              <div className="pb-4">
+                <form onSubmit={handleQuickFill} className="flex gap-2 flex-col sm:flex-row">
+                  <input
+                    aria-label={c.quickTitle}
+                    value={quickText}
+                    onChange={(e) => { quickRequest.current++; setQuickStatus('idle'); setQuickText(e.target.value) }}
+                    placeholder={c.quickPlaceholder}
+                    className="min-h-11 flex-1 min-w-0 rounded-xl border border-line-strong bg-paper/50 px-3 py-2.5 text-base focus:border-herb"
+                  />
+                  <button
+                    type="submit"
+                    disabled={quickStatus === 'parsing'}
+                    className="inline-flex items-center justify-center gap-2 font-utility font-semibold text-md px-5 py-2.5 rounded-full bg-chili text-chili-ink shrink-0 disabled:opacity-60"
+                  >
+                    <MagicWand size={15} /> {c.quickSubmit}
+                  </button>
+                </form>
+                {quickStatus === 'parsing' && <p className="mt-2.5 text-sm text-ink-muted">{c.quickParsing}</p>}
+                {quickStatus === 'no-key' && <p className="mt-2.5 text-sm text-lantern">{c.quickNoKey}</p>}
+                {quickStatus === 'error' && <p className="mt-2.5 text-sm text-lantern">{c.quickErrorText}</p>}
+                {quickNotice && quickStatus === 'idle' && <QuickNotice notice={quickNotice} c={c} />}
+              </div>
+            </details>
 
-            <h2 className="text-xl font-bold mb-5">{c.stepCity}</h2>
-            <div className="grid gap-4 grid-cols-2 sm:grid-cols-3">
-              {CITIES.map((ci) => (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-xl font-bold">{c.stepCity}</h2>
+              <label className="relative w-full sm:w-80">
+                <MagnifyingGlass size={19} className="pointer-events-none absolute left-3 top-3 text-ink-muted" />
+                <input type="search" value={cityQuery} onChange={e => setCityQuery(e.target.value)}
+                  aria-label={lang === 'vi' ? 'Tìm thành phố' : 'Search cities'}
+                  placeholder={lang === 'vi' ? 'Tìm thành phố' : 'Search cities'} className={personalField + ' pl-10'} />
+              </label>
+            </div>
+            {!visibleCities.length && <p role="status" className="rounded-xl bg-surface p-4 text-sm text-ink-muted">
+              {lang === 'vi' ? 'Không có trong danh sách. Nhập điểm đến khác bên dưới để tìm thêm.' : 'No matches. Search for another destination below.'}
+            </p>}
+            <div className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
+              {visibleCities.map((ci) => (
                 <button
                   key={ci.id}
                   onClick={() => selectCuratedCity(ci.id)}
-                  className={`rounded-xl overflow-hidden border-2 transition-colors text-left ${destMode === 'curated' && cityId === ci.id ? 'border-chili' : 'border-transparent'}`}
+                  aria-pressed={destMode === 'curated' && cityId === ci.id}
+                  className={`relative flex flex-col rounded-2xl overflow-hidden border-2 bg-surface transition-colors hover:border-herb text-left ${destMode === 'curated' && cityId === ci.id ? 'border-chili' : 'border-line'}`}
                 >
                   {ci.image ? (
-                    <img src={ci.image} alt={ci.name[lang]} loading="lazy" className="h-[100px] w-full object-cover" />
+                    <CityThumbnail src={ci.image} alt={ci.name[lang]} className="h-[100px] w-full object-cover" />
                   ) : (
-                    <CityPattern pattern={ci.pattern} accent={ci.accent} className="h-[100px]" />
+                    <CityPattern pattern={ci.pattern} accent={ci.accent} className="h-[100px] w-full" />
                   )}
-                  <div className="bg-surface p-3">
-                    <div className="font-bold text-md">{ci.name[lang]}</div>
+                  {destMode === 'curated' && cityId === ci.id && <span aria-hidden className="ft-picked absolute right-2 top-2 grid size-7 place-items-center rounded-full bg-chili text-chili-ink"><Check weight="bold" /></span>}
+                  <div className="p-3">
+                    <div className="font-bold">{ci.name[lang]}</div>
                   </div>
                 </button>
               ))}
             </div>
 
             <div className="mt-8 pt-6 border-t border-dashed border-line">
-              <label className="font-utility text-xs font-bold uppercase tracking-wide text-ink-faint block mb-2">{c.orOther}</label>
-              <form onSubmit={handleSearchDestination} className="flex gap-2 max-w-[480px]">
+              <label className="text-sm font-bold text-ink-muted block mb-2">{c.orOther}</label>
+              <form onSubmit={handleSearchDestination} className="flex flex-wrap gap-2 max-w-[540px]">
                 <input
+                  aria-label={c.orOther}
                   value={customCityName}
-                  onChange={(e) => setCustomCityName(e.target.value)}
+                  onChange={(e) => { cityRequest.current++; quickRequest.current++; setQuickStatus('idle'); setCitySearchStatus('idle'); setCustomCityName(e.target.value) }}
                   placeholder={c.otherPlaceholder}
-                  className="flex-1 min-w-0 rounded-full border-[1.5px] border-line-strong px-4 py-2.5 text-md outline-none focus:border-chili"
+                  className="min-h-11 flex-1 min-w-0 rounded-xl border border-line-strong bg-paper/50 px-3 py-2.5 text-base focus:border-herb"
                 />
                 <button
                   type="submit"
@@ -771,32 +882,34 @@ export default function Planner() {
               )}
             </div>
 
-            <NavRow onNext={confirmDestinationAndAdvance} nextLabel={c.next} nextDisabled={!canAdvanceFromCity} />
+            <NavRow summary={canAdvanceFromCity ? (destMode === 'curated' ? city?.name?.[lang] : customCityName) : null} onNext={confirmDestinationAndAdvance} nextLabel={c.next} nextDisabled={!canAdvanceFromCity} />
           </>
         )}
 
         {step === 1 && (
           <>
-            <h2 className="text-xl font-bold mb-5">{c.stepTime}</h2>
-            <div className="flex flex-col gap-7 max-w-[520px]">
+            <h2 className="sr-only lg:not-sr-only lg:mb-5 lg:text-xl lg:font-bold">{c.stepTime}</h2>
+            <div className="grid gap-5 rounded-2xl border border-line bg-surface p-4 sm:p-6 md:grid-cols-2 md:gap-x-8 [&>div]:min-w-0 md:[&>div:nth-child(4)]:col-span-2 md:[&>div:nth-child(4)]:row-start-3">
               <div>
-                <label htmlFor="trip-start-date" className="font-utility text-xs font-bold uppercase tracking-wide text-ink-faint block mb-2">{c.startDate}</label>
+                <label htmlFor="trip-start-date" className="text-sm font-bold text-ink-muted block mb-2">{c.startDate}</label>
                 <input
                   id="trip-start-date"
                   type="date"
+                  required
                   min={dateInputValue(0)}
                   value={startDate}
                   onChange={(event) => setStartDate(event.target.value)}
-                  className="w-full rounded-xl border-[1.5px] border-line-strong bg-surface px-4 py-3 font-utility text-md outline-none transition-colors focus:border-chili"
+                  className="min-w-0 w-full rounded-xl border border-line-strong bg-paper/50 px-3 py-3 text-base outline-none transition-colors focus:border-chili"
                 />
+                {!validStartDate && <p role="alert" className="mt-2 text-sm text-chili">{lang === 'vi' ? 'Chọn ngày khởi hành hợp lệ, từ hôm nay trở đi.' : 'Choose a valid departure date from today onwards.'}</p>}
               </div>
               <div>
-                <label htmlFor="trip-origin" className="font-utility text-xs font-bold uppercase tracking-wide text-ink-faint block mb-2">{c.origin}</label>
+                <label htmlFor="trip-origin" className="text-sm font-bold text-ink-muted block mb-2">{c.origin}</label>
                 <select
                   id="trip-origin"
                   value={originId}
                   onChange={(event) => setOriginId(event.target.value)}
-                  className="w-full rounded-xl border-[1.5px] border-line-strong bg-surface px-4 py-3 font-utility text-md outline-none transition-colors focus:border-chili"
+                  className="min-w-0 w-full rounded-xl border border-line-strong bg-paper/50 px-3 py-3 text-base outline-none transition-colors focus:border-chili"
                 >
                   <option value="">{c.originNone}</option>
                   {ORIGINS.map((origin) => <option key={origin.id} value={origin.id}>{origin.name[lang]}</option>)}
@@ -804,8 +917,8 @@ export default function Planner() {
                 <p className="mt-1.5 text-sm text-ink-muted">{c.originHint}</p>
               </div>
               <div>
-                <label className="font-utility text-xs font-bold uppercase tracking-wide text-ink-faint block mb-2">{c.duration}</label>
-                <div className="flex items-center gap-4">
+                <label className="text-sm font-bold text-ink-muted block mb-2">{c.duration}</label>
+                <div className="flex flex-wrap items-center gap-3">
                   <button
                     onClick={() => setDuration((d) => Math.max(1, d - 1))}
                     aria-label={c.durationMinus}
@@ -826,11 +939,12 @@ export default function Planner() {
               </div>
 
               <div>
-                <label className="font-utility text-xs font-bold uppercase tracking-wide text-ink-faint block mb-2">
+                <label htmlFor="trip-budget" className="text-sm font-bold text-ink-muted block mb-2">
                   {c.budget}: <span className="text-chili tabular">{formatVnd(budget)}</span>
                 </label>
                 <input
                   type="range"
+                  id="trip-budget"
                   min={500000}
                   max={15000000}
                   step={250000}
@@ -841,11 +955,11 @@ export default function Planner() {
               </div>
 
               <div>
-                <label className="font-utility text-xs font-bold uppercase tracking-wide text-ink-faint block mb-2">{c.people}</label>
-                <div className="flex items-center gap-4">
+                <label className="text-sm font-bold text-ink-muted block mb-2">{c.people}</label>
+                <div className="flex flex-wrap items-center gap-3">
                   <button
                     onClick={() => setPeople((p) => Math.max(1, p - 1))}
-                    aria-label="Giảm số người"
+                    aria-label={lang === 'vi' ? 'Giảm số người' : 'Fewer travellers'}
                     className="w-11 h-11 rounded-full border-[1.5px] border-line-strong flex items-center justify-center hover:border-chili"
                   >
                     <Minus size={16} />
@@ -853,7 +967,7 @@ export default function Planner() {
                   <span className="font-display font-bold text-xl w-12 text-center tabular">{people}</span>
                   <button
                     onClick={() => setPeople((p) => Math.min(8, p + 1))}
-                    aria-label="Tăng số người"
+                    aria-label={lang === 'vi' ? 'Tăng số người' : 'More travellers'}
                     className="w-11 h-11 rounded-full border-[1.5px] border-line-strong flex items-center justify-center hover:border-chili"
                   >
                     <Plus size={16} />
@@ -862,7 +976,7 @@ export default function Planner() {
                 </div>
               </div>
             </div>
-            <div className="mt-7 max-w-[820px]">
+            <div className="mt-6">
               <TripWeatherAdvice
                 cityId={destMode === 'curated' ? cityId : null}
                 location={weatherLocation}
@@ -871,14 +985,14 @@ export default function Planner() {
                 lang={lang}
               />
             </div>
-            <NavRow onBack={goBack} onNext={goNext} backLabel={c.back} nextLabel={c.next} />
+            <NavRow onBack={goBack} onNext={goNext} backLabel={c.back} nextLabel={c.next} nextDisabled={!validStartDate} />
           </>
         )}
 
         {step === 2 && (
           <>
-            <h2 className="text-xl font-bold mb-2">{c.stepTour}</h2>
-            <p className="text-md text-ink-muted mb-5 max-w-[60ch]">{c.tourHint}</p>
+            <h2 className="mb-2 flex items-center gap-3 text-xl font-bold"><ServiceIcon kind="tour" />{c.stepTour}</h2>
+            <p className="mb-4 text-sm text-ink-muted">{c.tourHint}</p>
             <TourPicker
               city={city}
               cityId={destMode === 'curated' ? cityId : null}
@@ -890,6 +1004,7 @@ export default function Planner() {
               onModeChange={setTripStyle}
               selected={selectedTours}
               onChange={setSelectedTours}
+              cartItems={tripCart.items}
               lang={lang}
             />
             <NavRow onBack={goBack} onNext={confirmTripStyleAndAdvance} backLabel={c.back} nextLabel={c.next} />
@@ -898,57 +1013,68 @@ export default function Planner() {
 
         {step === 3 && (
           <>
-            <h2 className="text-xl font-bold mb-2">{c.stepHotel}</h2>
-            <p className="text-md text-ink-muted mb-3 max-w-[52ch]">{c.hotelHint}</p>
-            <p className="mb-5 max-w-[60ch] rounded-xl bg-paper-2 px-4 py-3 text-sm text-ink-muted">
-              {c.roomBudget(`${nightlyBudget.toLocaleString('vi-VN')}đ`, Math.round(LODGING_SHARE * 100), people, Math.max(1, duration - 1))}
-              {tourCostPerPerson > 0 && ` ${c.roomBudgetAfterTour(`${tourCostPerPerson.toLocaleString('vi-VN')}đ`)}`}
-            </p>
-
-            {hotelStatus === 'ready' && (
-              <p className="mb-5 max-w-[70ch] text-sm text-ink-muted">{c.bookableCount(hotels.filter((hotel) => hotel.bookable).length, hotels.length)}</p>
-            )}
-            {hotelStatus === 'searching' && <p className="text-ink-muted text-md">{c.hotelSearching}</p>}
-            {(hotelStatus === 'no-key' || hotelStatus === 'empty' || hotelStatus === 'error') && (
-              <p className="flex items-start gap-2 text-md text-lantern">
-                <Warning size={16} className="shrink-0 mt-0.5" />
-                {hotelStatus === 'no-key' ? c.hotelNoKey : hotelStatus === 'empty' ? c.hotelEmpty : c.hotelError}
+            <h2 className="mb-2 flex items-center gap-3 text-xl font-bold"><ServiceIcon kind="hotel" />{c.stepHotel}</h2>
+            {selectedStay && <SelectedServices
+              lang={lang}
+              hotelOnly
+              editingHotel={editingHotel}
+              onEditHotel={() => setEditingStayId(editingHotel ? null : selectedStay.id)}
+            />}
+            {(!selectedStay || editingHotel) && <>
+              <p className="mb-3 text-sm text-ink-muted">{c.hotelHint}</p>
+              <p className="mb-3 rounded-xl border border-herb/20 bg-herb/5 px-3 py-2 text-sm font-semibold text-herb">
+                {c.roomBudget(`${nightlyBudget.toLocaleString('vi-VN')}đ`, people, Math.max(1, duration - 1))}
+                {tourCostPerPerson > 0 && <span className="mt-1 block font-normal">{c.roomBudgetAfterTour(`${tourCostPerPerson.toLocaleString('vi-VN')}đ`)}</span>}
               </p>
-            )}
 
-            {hotelStatus === 'ready' && (
-              <div className="flex flex-col gap-6">
-                {[
-                  { key: 'match', label: c.tierMatch },
-                  { key: 'value', label: c.tierValue },
-                  { key: 'unknown', label: c.tierUnknown },
-                  { key: 'premium', label: c.tierPremium },
-                ].map(({ key, label }) => {
-                  // Within a price group, hotels bookable on FoodTrip come first.
-                  const group = [...groupHotelsByBudgetTier(hotels, nightlyBudget)[key]].sort((a, b) => Number(Boolean(b.bookable)) - Number(Boolean(a.bookable)))
-                  if (!group.length) return null
-                  return (
-                    <div key={key}>
-                      <div className="font-utility text-xs font-bold uppercase tracking-wide text-chili mb-3">{label}</div>
-                      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                        {group.map((hotel) => (
-                          <HotelCard
-                            key={hotel.id}
-                            hotel={hotel}
-                            cityName={city.name.vi}
-                            selected={selectedHotelId === hotel.id}
-                            onSelect={() => setSelectedHotelId(selectedHotelId === hotel.id ? null : hotel.id)}
-                            stay={stayForTrip({ startDate, duration, people })}
-                          />
-                        ))}
+              {hotelStatus === 'ready' && (
+                <p className="mb-5 max-w-[70ch] text-sm text-ink-muted">{c.bookableCount(partnerHotels.length)}</p>
+              )}
+              {hotelStatus === 'searching' && <p className="text-ink-muted text-md">{c.hotelSearching}</p>}
+              {(hotelStatus === 'no-key' || hotelStatus === 'empty' || hotelStatus === 'error') && (
+                <p className="flex items-start gap-2 text-md text-lantern">
+                  <Warning size={16} className="shrink-0 mt-0.5" />
+                  {hotelStatus === 'no-key' ? c.hotelNoKey : hotelStatus === 'empty' ? c.hotelEmpty : c.hotelError}
+                </p>
+              )}
+
+              {hotelStatus === 'ready' && (
+                <div className="flex flex-col gap-6">
+                  {[
+                    { key: 'match', label: c.tierMatch },
+                    { key: 'value', label: c.tierValue },
+                    { key: 'unknown', label: c.tierUnknown },
+                    { key: 'premium', label: c.tierPremium },
+                  ].map(({ key, label }) => {
+                    const group = hotelGroups[key]
+                    if (!group.length) return null
+                    return (
+                      <div key={key}>
+                        <h3 className="mb-3 flex items-center gap-2 text-base font-bold">{label}<span className="rounded-full bg-herb/10 px-2.5 py-1 text-xs text-herb">{group.length}</span></h3>
+                        <div className="planner-offers">
+                          {group.map((hotel) => (
+                            <HotelCard
+                              fromPlanner
+                              onRoomSelected={() => {
+                                setEditingStayId(null)
+                                requestAnimationFrame(() => focusBookingStep('planner-step-content'))
+                              }}
+                              key={hotel.id}
+                              hotel={hotel}
+                              cityName={city.name.vi}
+                              selected={selectedHotelId === hotel.id}
+                              stay={stayForTrip({ startDate, duration, people })}
+                            />
+                          ))}
+                        </div>
                       </div>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
+                    )
+                  })}
+                </div>
+              )}
+            </>}
 
-            <NavRow onBack={goBack} onNext={goNext} backLabel={c.back} nextLabel={selectedHotelId ? c.nextWithHotel : c.skipHotel} />
+            <NavRow onBack={goBack} onNext={confirmHotelAndAdvance} backLabel={c.back} nextLabel={selectedHotelId ? c.nextWithHotel : c.skipHotel} />
           </>
         )}
 
@@ -965,7 +1091,7 @@ export default function Planner() {
               ))}
             </div>
 
-            <label className="font-utility text-xs font-bold uppercase tracking-wide text-ink-faint block mb-2">{c.transport}</label>
+            <label className="text-sm font-bold text-ink-muted block mb-2">{c.transport}</label>
             <div className="flex flex-wrap gap-2">
               {Object.entries(TRANSPORT).map(([key, label]) => {
                 const Icon = TRANSPORT_ICON[key]
@@ -980,21 +1106,14 @@ export default function Planner() {
                 )
               })}
             </div>
-            <section className="mt-8" aria-labelledby="arrival-tickets-title">
-              <h2 id="arrival-tickets-title" className="mb-2 text-xl font-bold">{c.arrivalTickets}</h2>
-              <p className="mb-4 max-w-[70ch] text-sm text-ink-muted">{c.arrivalHint}</p>
-              <GettingThere
-                originId={originId}
-                onOriginChange={setOriginId}
-                cityId={destMode === 'curated' ? cityId : null}
-                cityName={city.name[lang]}
-                location={weatherLocation}
-                startDate={startDate}
-                duration={duration}
-                people={people}
-                lang={lang}
-              />
-            </section>
+            {hasTicket ? <SelectedServices lang={lang} /> : (
+              <section className="mt-8" aria-labelledby="arrival-tickets-title">
+                <h2 id="arrival-tickets-title" className="mb-2 flex items-center gap-3 text-xl font-bold"><ServiceIcon kind="bus" />{c.arrivalTickets}</h2>
+                <p className="mb-4 max-w-[70ch] text-sm text-ink-muted">{c.arrivalHint}</p>
+                <SelectedServices lang={lang} />
+                {ticketSearch}
+              </section>
+            )}
             <NavRow onBack={goBack} onNext={handleGenerate} backLabel={c.back} nextLabel={c.generate} nextLoading={generating} />
           </>
         )}
@@ -1003,72 +1122,36 @@ export default function Planner() {
           <>
             {generating || !days ? (
               <div className="flex flex-col items-center gap-4 py-20 text-center">
-                <motion.div
-                  className="w-10 h-10 rounded-full border-[3px] border-line-strong border-t-chili"
-                  animate={{ rotate: 360 }}
-                  transition={{ duration: 0.8, repeat: Infinity, ease: 'linear' }}
-                />
-                <p className="text-ink-muted text-md max-w-[40ch]">{c.generating}</p>
+                <JourneyTrail className="w-52 max-w-full text-herb" />
+                <p role="status" className="text-ink-muted text-md max-w-[40ch]">{c.generating}</p>
               </div>
             ) : (
               <>
-                <div className="no-print text-center mb-8">
-                  <h2 className="text-2xl font-bold mb-2">{c.resultTitle(city.name[lang])}</h2>
-                  <p className="text-ink-muted">{c.resultSub}</p>
-                  {catalogResult && <p className="mt-2 text-sm text-ink-muted">{catalogResult.status === 'error'
-                    ? (lang === 'vi' ? 'Chưa tải được quán đã lưu. Lịch trình lần này dùng dữ liệu mẫu và tìm kiếm hiện có; bạn có thể tạo lại để thử tải danh sách đã lưu.' : 'Saved places could not be loaded. This itinerary uses available sample and search data; regenerate to retry.')
-                    : (lang === 'vi' ? `Đã xét ${itineraryCandidates.filter((p) => p.inCatalog).length} địa điểm đã lưu trong danh sách gợi ý cho điểm đến này, cùng các địa điểm có sẵn khác.` : `Considered ${itineraryCandidates.filter((p) => p.inCatalog).length} saved places for this destination alongside the other available candidates.`)}</p>}
-                </div>
-                <GettingThere
-                  originId={originId}
-                  onOriginChange={setOriginId}
-                  cityId={destMode === 'curated' ? cityId : null}
-                  cityName={city.name[lang]}
-                  location={weatherLocation}
-                  startDate={startDate}
-                  duration={duration}
-                  people={people}
-                  lang={lang}
-                />
-                <ItineraryTicket
-                  city={city}
-                  days={days}
-                  hotels={hotels}
-                  selectedHotelId={selectedHotelId}
-                  tours={itineraryTours}
-                  startDate={startDate}
-                  people={people}
-                  budget={budget}
-                  transport={transport}
-                  preferredTags={prefs}
-                  animate="mount"
-                  editable
-                  onDaysChange={setDays}
-                  candidatePlaces={itineraryCandidates}
-                  cityId={destMode === 'curated' ? cityId : null}
-                />
-                <div className="no-print flex justify-center gap-3 mt-8 flex-wrap">
+                <div className={tripToolbar}>
                   {user && (
                     <button
+                      aria-label={liveTripStatus === 'starting' ? c.startLiveTripStarting : c.startLiveTrip}
                       onClick={handleStartLiveTrip}
-                      disabled={liveTripStatus === 'starting'}
-                      className="inline-flex items-center gap-2 rounded-full bg-herb px-6 py-[14px] font-utility text-md font-semibold text-herb-ink shadow-soft transition-shadow hover:shadow-lifted disabled:opacity-70"
+                      disabled={tripBusy || editingStop}
+                      className={tripActions.live}
                     >
                       <PlayCircle size={18} weight="fill" />
-                      {liveTripStatus === 'starting' ? c.startLiveTripStarting : c.startLiveTrip}
+                      {liveTripStatus === 'starting' ? c.startLiveTripStarting : <><span className="sm:hidden">{lang === 'vi' ? 'Đi cùng nhau' : 'Go together'}</span><span className="hidden sm:inline">{c.startLiveTrip}</span></>}
                     </button>
                   )}
                   <button
+                    aria-label={showMap ? c.hideMap : c.showMap}
+                    aria-expanded={showMap}
                     onClick={() => setShowMap((v) => !v)}
-                    className="inline-flex items-center gap-2 font-utility font-semibold text-md px-6 py-[14px] rounded-full bg-chili text-chili-ink shadow-soft hover:shadow-lifted transition-shadow"
+                    className={tripActions.map}
                   >
-                    <MapTrifold size={16} /> {showMap ? c.hideMap : c.showMap}
+                    <MapTrifold size={16} /> {showMap ? c.hideMap : <><span className="sm:hidden">{lang === 'vi' ? 'Bản đồ' : 'Map'}</span><span className="hidden sm:inline">{c.showMap}</span></>}
                   </button>
                   {user && (
                     <button
                       onClick={handleSaveTrip}
-                      disabled={saveTripStatus === 'saving' || saveTripStatus === 'saved'}
-                      className="inline-flex items-center gap-2 font-utility font-semibold text-md px-6 py-[14px] rounded-full border-[1.5px] border-line-strong hover:border-chili hover:text-chili transition-colors disabled:opacity-70"
+                      disabled={tripBusy || editingStop || saveTripStatus === 'saved'}
+                      className={tripActions.regular}
                     >
                       <BookmarkSimple size={16} weight={saveTripStatus === 'saved' ? 'fill' : 'regular'} />
                       {saveTripStatus === 'saved' ? c.saveTripSaved : c.saveTrip}
@@ -1076,49 +1159,44 @@ export default function Planner() {
                   )}
                   {user && (
                     <button
+                      aria-label={shareStatus === 'copied' ? c.shareTripCopied : shareStatus === 'shared' ? c.shareTripShared : c.shareTrip}
                       onClick={handleShare}
-                      disabled={shareStatus === 'sharing'}
-                      className="inline-flex items-center gap-2 font-utility font-semibold text-md px-6 py-[14px] rounded-full border-[1.5px] border-line-strong hover:border-chili hover:text-chili transition-colors disabled:opacity-70"
+                      disabled={tripBusy || editingStop}
+                      className={tripActions.regular}
                     >
                       {shareStatus === 'copied' || shareStatus === 'shared' ? <Check size={16} /> : <ShareNetwork size={16} />}
-                      {shareStatus === 'copied' ? c.shareTripCopied : shareStatus === 'shared' ? c.shareTripShared : c.shareTrip}
+                      {shareStatus === 'copied' ? c.shareTripCopied : shareStatus === 'shared' ? c.shareTripShared : <><span className="sm:hidden">{lang === 'vi' ? 'Chia sẻ' : 'Share'}</span><span className="hidden sm:inline">{c.shareTrip}</span></>}
                     </button>
                   )}
                   <button
+                    aria-label={c.exportExcel}
                     onClick={handleExportExcel}
-                    className="inline-flex items-center gap-2 font-utility font-semibold text-md px-6 py-[14px] rounded-full border-[1.5px] border-line-strong hover:border-chili hover:text-chili transition-colors"
+                    className={tripActions.compact}
                   >
-                    <FileXls size={16} /> {c.exportExcel}
+                    <FileXls size={16} /> <span className="sm:hidden">Excel</span><span className="hidden sm:inline">{c.exportExcel}</span>
                   </button>
                   <button
+                    aria-label={c.exportPdf}
                     onClick={handleExportPdf}
-                    className="inline-flex items-center gap-2 font-utility font-semibold text-md px-6 py-[14px] rounded-full border-[1.5px] border-line-strong hover:border-chili hover:text-chili transition-colors"
+                    className={tripActions.compact}
                   >
-                    <FilePdf size={16} /> {c.exportPdf}
+                    <FilePdf size={16} /> <span className="sm:hidden">PDF</span><span className="hidden sm:inline">{c.exportPdf}</span>
                   </button>
                   <button
+                    aria-label={c.restart}
                     onClick={startOver}
-                    className="inline-flex items-center gap-2 font-utility font-semibold text-md px-6 py-[14px] rounded-full border-[1.5px] border-line-strong hover:border-chili hover:text-chili transition-colors"
+                    disabled={tripBusy || editingStop}
+                    className={tripActions.compact}
                   >
-                    <ArrowCounterClockwise size={16} /> {c.restart}
+                    <ArrowCounterClockwise size={16} /> <span className="sm:hidden">{lang === 'vi' ? 'Tạo mới' : 'New'}</span><span className="hidden sm:inline">{c.restart}</span>
                   </button>
                 </div>
-                {!user && <p className="no-print text-center text-sm text-ink-faint mt-3">{c.saveTripLoginHint}</p>}
-                {itineraryTours.length > 0 && (
-                  <TourReservePanel
-                    key={itineraryTours.map((tour) => tour.id).join()}
-                    tours={itineraryTours}
-                    people={people}
-                    user={user}
-                    onLogin={() => setAuthOpen(true)}
-                    lang={lang}
-                  />
-                )}
-                {saveTripStatus === 'error' && <p className="no-print text-center text-sm text-chili mt-3">{c.saveTripError}</p>}
-                {shareStatus === 'error' && <p className="no-print text-center text-sm text-chili mt-3">{c.shareTripError}</p>}
-                {liveTripStatus === 'error' && <p className="no-print text-center text-sm text-chili mt-3">{c.startLiveTripError}</p>}
+                {!user && <p className="no-print text-center text-sm text-ink-muted mb-3">{c.saveTripLoginHint}</p>}
+                {saveTripStatus === 'error' && <p className="no-print text-center text-sm text-chili mb-3">{c.saveTripError}</p>}
+                {shareStatus === 'error' && <p className="no-print text-center text-sm text-chili mb-3">{c.shareTripError}</p>}
+                {liveTripStatus === 'error' && <p className="no-print text-center text-sm text-chili mb-3">{c.startLiveTripError}</p>}
                 {showMap && (
-                  <div className="no-print mt-6 max-w-[880px] mx-auto">
+                  <div className="no-print mb-4">
                     <DailyItineraryMap
                       days={days}
                       hotels={hotels}
@@ -1130,6 +1208,30 @@ export default function Planner() {
                     />
                   </div>
                 )}
+                {catalogResult?.status === 'error' && <p role="alert" className="no-print mb-3 text-sm text-chili">
+                  {lang === 'vi' ? 'Chưa tải được quán đã lưu. Lịch trình dùng dữ liệu mẫu và kết quả tìm kiếm hiện có.' : 'Saved places unavailable. This itinerary uses sample data and available search results.'}
+                </p>}
+                <ItineraryTicket
+                  savedView
+                  city={city}
+                  days={days}
+                  tours={itineraryTours}
+                  startDate={startDate}
+                  people={people}
+                  budget={budget}
+                  transport={transport}
+                  preferredTags={prefs}
+                  animate="mount"
+                  editable={!tripBusy}
+                  onDaysChange={editDays}
+                  onBusyChange={setEditingStop}
+                  candidatePlaces={itineraryCandidates}
+                  cityId={destMode === 'curated' ? cityId : null}
+                />
+                {ticketSearch && <details className="no-print mt-4 rounded-2xl border border-line bg-surface p-4">
+                  <summary className="cursor-pointer font-semibold text-herb">{lang === 'vi' ? 'Tìm vé xe và vé máy bay' : 'Find bus tickets and flights'}</summary>
+                  {ticketSearch}
+                </details>}
               </>
             )}
           </>
@@ -1318,29 +1420,28 @@ function MapDayTab({ active, onClick, label }) {
 }
 
 function StepWrap({ children }) {
+  const { lang } = useLanguage()
   return (
-    <motion.div
-      initial={{ opacity: 0, x: 24 }}
-      animate={{ opacity: 1, x: 0 }}
-      transition={{ duration: 0.35, ease: easeOut }}
-    >
-      {children}
-    </motion.div>
+    <div id="planner-step-content" tabIndex={-1} className="scroll-mt-28 focus-visible:outline-none!">
+      <Suspense fallback={<p role="status" className="py-8 text-center text-ink-muted">{lang === 'vi' ? 'Đang tải…' : 'Loading…'}</p>}>
+        {children}
+      </Suspense>
+    </div>
   )
 }
 
-function NavRow({ onBack, onNext, backLabel, nextLabel, nextLoading = false, nextDisabled = false }) {
+function NavRow({ summary, onBack, onNext, backLabel, nextLabel, nextLoading = false, nextDisabled = false }) {
   return (
-    <div className="flex items-center justify-between mt-8">
+    <div className="no-print sticky bottom-2 z-10 mx-auto mt-6 flex max-w-[780px] flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-surface p-2 shadow-soft pr-16 sm:pr-56 xl:pr-3">
       {onBack ? (
-        <button onClick={onBack} className="inline-flex items-center gap-2 font-utility font-semibold text-md text-ink-muted hover:text-chili transition-colors">
+        <button onClick={onBack} className="inline-flex min-h-11 items-center gap-1 px-2 text-sm font-semibold text-ink-muted hover:text-chili transition-colors">
           <ArrowLeft size={16} /> {backLabel}
         </button>
-      ) : <span />}
+      ) : <span className="min-w-0 flex-1 truncate pl-2 text-sm font-bold text-herb">{summary}</span>}
       <button
         onClick={onNext}
         disabled={nextLoading || nextDisabled}
-        className="inline-flex items-center gap-2 font-utility font-semibold text-md px-6 py-[13px] rounded-full bg-chili text-chili-ink shadow-soft hover:shadow-lifted active:scale-[0.97] transition-all disabled:opacity-60"
+        className="ft-forward inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-chili px-4 py-2 text-sm font-bold text-chili-ink hover:shadow-soft disabled:opacity-60"
       >
         {nextLabel} <ArrowRight size={16} />
       </button>
@@ -1351,30 +1452,21 @@ function NavRow({ onBack, onNext, backLabel, nextLabel, nextLoading = false, nex
 function StepProgress({ steps, current }) {
   const { lang } = useLanguage()
   return (
-    <div className="mb-10" aria-label={lang === 'vi' ? 'Tiến trình' : 'Progress'}>
-      <div className="mb-3 flex items-baseline justify-between gap-3 sm:hidden">
-        <span className="font-utility text-xs font-bold text-chili">{steps[current]}</span>
-        <span className="font-utility text-2xs font-semibold text-ink-faint tabular">{current + 1} / {steps.length}</span>
+    <nav className="mb-4 rounded-2xl border border-line bg-surface p-3 lg:p-2" aria-label={lang === 'vi' ? 'Tiến trình' : 'Progress'}>
+      <div className="mb-2 flex justify-between gap-2 text-sm font-bold lg:hidden">
+        <span>{steps[current]}</span>
+        <span className="tabular-nums text-herb">{current + 1} / {steps.length}</span>
       </div>
-      <div className="flex items-center gap-2">
-      {steps.map((label, i) => (
-        <div key={label} className="flex items-center gap-2 flex-1">
-          <div className="flex flex-col gap-2 w-full">
-            <div className="h-[3px] rounded-full bg-line overflow-hidden">
-              <motion.div
-                className="h-full bg-chili rounded-full"
-                initial={false}
-                animate={{ width: i <= current ? '100%' : '0%' }}
-                transition={{ duration: 0.4, ease: easeOut }}
-              />
-            </div>
-            <span className={`font-utility text-2xs font-semibold hidden sm:block ${i <= current ? 'text-chili' : 'text-ink-faint'}`}>
-              {label}
-            </span>
-          </div>
-        </div>
-      ))}
-      </div>
-    </div>
+      <ol className="ft-progress grid grid-cols-6 gap-1.5">
+        {steps.map((label, i) => (
+          <li key={label} aria-current={i === current ? 'step' : undefined}
+            className={'flex h-1.5 items-center gap-2 rounded-xl lg:h-auto lg:min-h-11 lg:px-2 ' +
+              (i === current ? 'bg-chili text-chili-ink' : i < current ? 'bg-herb lg:bg-herb/10 lg:text-herb' : 'bg-paper-2 text-ink-muted')}>
+            <span aria-hidden className="hidden size-6 shrink-0 place-items-center rounded-full bg-surface/20 text-sm font-bold lg:grid">{i < current ? <Check weight="bold" /> : i + 1}</span>
+            <span className="sr-only text-sm font-semibold leading-tight lg:not-sr-only">{label}</span>
+          </li>
+        ))}
+      </ol>
+    </nav>
   )
 }

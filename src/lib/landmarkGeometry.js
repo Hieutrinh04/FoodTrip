@@ -12,7 +12,7 @@ export function roofHeight(x, z, { width, depth, height, lift, gable = false }) 
 /** A closed roof shell: tiles above; a timber soffit and fascia underneath. */
 export function roofGeometry(options) {
   const { width, depth, height } = options
-  const nx = 32, nz = 24, stride = nx + 1, count = stride * (nz + 1)
+  const nx = options.segmentsX ?? 32, nz = options.segmentsZ ?? 24, stride = nx + 1, count = stride * (nz + 1)
   const positions = [], uv = [], top = [], bottom = [], sides = []
   const thickness = Math.max(height * 0.065, Math.min(width, depth) * 0.012)
   for (let layer = 0; layer < 2; layer++) for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
@@ -40,8 +40,11 @@ export function roofGeometry(options) {
 }
 
 /** Coherent, indexed limestone cliffs. Shared vertices prevent random cracks. */
-export function karstGeometry(height, radius, seed) {
-  const rings = 20, segments = 40, positions = [], colors = [], indices = []
+export function karstGeometry(height, radius, seed, distant = false) {
+  // Only the outer basin uses this grid. Keep enough samples for the 11 ridges
+  // around each ring and rows at the shoulder (75%) and summit.
+  const rings = distant ? 12 : 20, segments = distant ? 28 : 40
+  const positions = [], colors = [], indices = []
   const stone = new THREE.Color('#969588'), foliage = new THREE.Color('#4b633c'), damp = new THREE.Color('#526052')
   for (let j = 0; j <= rings; j++) {
     const t = j / rings
@@ -79,9 +82,9 @@ export function karstGeometry(height, radius, seed) {
 }
 
 /** Nested contours have the same undulations so adjacent rice banks never cross. */
-export function terraceContour(radius, seed, scale = 1) {
-  return Array.from({ length: 96 }, (_, k) => {
-    const a = k / 96 * Math.PI * 2
+export function terraceContour(radius, seed, scale = 1, segments = 96) {
+  return Array.from({ length: segments }, (_, k) => {
+    const a = k / segments * Math.PI * 2
     const r = radius * scale * (0.9 + 0.075 * Math.sin(a * 3 + seed) + 0.035 * Math.cos(a * 5 - seed))
     return new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r * 0.8)
   })
@@ -101,4 +104,51 @@ export function mountainGeometry(seed = 1) {
   g.computeVertexNormals()
   g.computeBoundingBox()
   return g
+}
+
+// ExtrudeGeometry stores each material as a contiguous non-indexed range.
+// Split without copying so StaticBatch can combine rice and earth separately.
+export function terraceSurfaces(geometry) {
+  return geometry.groups.map(({start,count}) => {
+    const surface = new THREE.BufferGeometry()
+    for (const [name,attr] of Object.entries(geometry.attributes)) {
+      const values = attr.array.subarray(start*attr.itemSize,(start+count)*attr.itemSize)
+      surface.setAttribute(name,new THREE.BufferAttribute(values,attr.itemSize,attr.normalized))
+    }
+    return surface
+  })
+}
+
+
+// Distant fields are concentric, star-shaped and seated on the ground.
+// Indexed strips replace the full extrusion at each level. Only the
+// exposed annulus between levels is drawn, with a solid cap at the summit.
+export function distantTerrace(radius, seed, innerRatio = 0) {
+  const contour = terraceContour(radius,seed,1,48)
+  const top = [], uv = [], bank = [], faces = [], walls = []
+  const n = contour.length
+  for (let i=0; i<n; i++) {
+    const {x,y} = contour[i]
+    const j = (i+1)%n
+    top.push(x,.04,-y)
+    uv.push(x,y)
+    bank.push(x,0,-y,x,.04,-y)
+    walls.push(2*i,2*j,2*i+1, 2*j,2*j+1,2*i+1)
+    faces.push(i,j,n+i)
+    if (innerRatio) faces.push(j,n+j,n+i)
+  }
+  for (const {x,y} of contour) {
+    top.push(x*innerRatio,.04,-y*innerRatio)
+    uv.push(x*innerRatio,y*innerRatio)
+  }
+  function surface(vertices,indices) {
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3))
+    geometry.setIndex(indices)
+    geometry.computeVertexNormals()
+    return geometry
+  }
+  const rice=surface(top,faces)
+  rice.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2))
+  return [rice,surface(bank,walls)]
 }

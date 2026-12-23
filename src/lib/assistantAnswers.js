@@ -35,7 +35,7 @@ const isoOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, 
  */
 export function paymentAvailabilityNote({ sepay, vnpay }, lang = 'vi') {
   const vi = lang === 'vi'
-  if (sepay === 'mock') return vi ? 'Lưu ý: hiện thanh toán đang ở chế độ thử, không chuyển tiền thật và đơn được gắn nhãn DEMO.' : 'Note: payments are in test mode right now. No real money moves and orders are marked DEMO.'
+  if (sepay === 'mock') return vi ? "Lưu ý: hiện thanh toán đang ở chế độ thử, không chuyển tiền thật và đơn được gắn nhãn MÔ PHỎNG." : "Note: payments are in test mode right now. No real money moves and orders are marked SIMULATED."
   if (sepay === 'ready' || sepay === 'unknown' || vnpay === 'unknown') return null
   if (vnpay === 'ready') return vi ? 'Lưu ý: hiện chỉ có VNPay ở môi trường sandbox để thử, chưa nhận tiền thật.' : 'Note: only the VNPay sandbox is on right now, for testing. It does not take real money.'
   return vi ? 'Lưu ý: hiện web chưa mở thanh toán trực tuyến.' : 'Note: online payment is not open on the site yet.'

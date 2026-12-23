@@ -55,7 +55,7 @@ export default function NavigationBanner({ navigation, destinationName, followin
   const shell = 'pointer-events-auto absolute left-3 right-14 top-3 z-20 rounded-2xl border border-line bg-surface/95 p-3 shadow-lifted backdrop-blur-md sm:right-16 sm:max-w-[440px]'
   // Just the cross on a phone, where every character of the banner counts.
   const endButton = (
-    <button type="button" onClick={onEnd} aria-label={copy.end} className="flex shrink-0 items-center gap-1.5 rounded-full bg-chili p-2.5 font-utility text-xs font-semibold text-chili-ink sm:px-3.5 sm:py-2">
+    <button type="button" onClick={onEnd} aria-label={copy.end} className="flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-chili p-2.5 font-utility text-xs font-semibold text-chili-ink sm:px-3.5 sm:py-2">
       <X size={13} weight="bold" /><span className="hidden sm:inline">{copy.end}</span>
     </button>
   )
@@ -91,7 +91,7 @@ export default function NavigationBanner({ navigation, destinationName, followin
   return (
     <div role="status" aria-live="polite" className={shell}>
       <div className="flex items-center gap-3">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#2583d8] text-white">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-herb text-herb-ink">
           {status === 'navigating' ? <NavigationArrow size={18} weight="fill" /> : <SpinnerGap size={18} className="animate-spin" />}
         </span>
         <div className="min-w-0 flex-1">
@@ -99,11 +99,11 @@ export default function NavigationBanner({ navigation, destinationName, followin
           {status === 'rerouting' && <p className="text-sm font-semibold">{copy.rerouting}</p>}
           {status === 'navigating' && (
             <>
-              <div className="flex items-baseline gap-2 whitespace-nowrap font-utility">
+              <div className="flex flex-wrap items-baseline gap-x-2 font-display">
                 <span className="text-xl font-bold text-ink">{remainingMeters != null ? formatDistance(remainingMeters) : '—'}</span>
                 {remainingSeconds != null && <span className="text-sm font-semibold text-ink-muted">{formatDuration(remainingSeconds, copy)}</span>}
               </div>
-              <p className="truncate text-xs text-ink-muted">
+              <p className="line-clamp-2 break-words text-xs text-ink-muted">
                 {arrival && <span className="font-semibold">{copy.arriveAt(arrival)} · </span>}
                 {copy.to(destinationName)}
                 {accuracy != null && accuracy > 30 && <span className="text-ink-faint"> · {copy.accuracy(Math.round(accuracy))}</span>}
@@ -115,7 +115,7 @@ export default function NavigationBanner({ navigation, destinationName, followin
       </div>
       {error === 'weak-signal' && <p className="mt-2 text-2xs text-lantern">{copy.weakSignal}</p>}
       {!following && status !== 'locating' && (
-        <button type="button" onClick={onRecenter} className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-full border border-[#2583d8] px-3 py-1.5 font-utility text-xs font-semibold text-[#2583d8]">
+        <button type="button" onClick={onRecenter} className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-full border min-h-11 border-herb px-3 py-1.5 font-utility text-xs font-semibold text-herb">
           <Crosshair size={14} />{copy.recenter}
         </button>
       )}

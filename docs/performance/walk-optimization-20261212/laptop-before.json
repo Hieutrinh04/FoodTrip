@@ -1,0 +1,59 @@
+{
+  "measuredAt": "2026-12-12T11:21:08.221Z",
+  "width": 1280,
+  "cpuRate": 1,
+  "environment": "Fresh headless Chromium software GPU; 2 CPU/2GB hints, mocked backend, no network throttle. DPR/ambient policy recorded in config. Single run; submitted FPS is renderer callback throughput, not displayed/GPU-complete FPS. Input timings include CDP protocol latency.",
+  "config": {
+    "legacy": false,
+    "coldCache": false,
+    "switchBaseline": false,
+    "fixedDpr": false,
+    "settlingProbe": true,
+    "rawEntry": false,
+    "ambientTime": null
+  },
+  "windowMs": 6000,
+  "firstFrameAtMs": 7862.29999999702,
+  "rafTicks": 6,
+  "rafGapP95Ms": 2086.8000000044703,
+  "longestRafGapMs": 2086.8000000044703,
+  "submittedFrames": 6,
+  "submittedGapP95Ms": 2140.10000000149,
+  "longTaskOverlapMs": 5961,
+  "inputHandlerLatencyMs": 2032,
+  "inputSentOffsetMs": 36,
+  "inputSimulationLatencyMs": 2054,
+  "inputSubmittedLatencyMs": 2099,
+  "gpu": null,
+  "modelRequests": 3,
+  "renderTimes": [
+    {
+      "at": 9965.10000000149,
+      "duration": 37.29999999701977
+    },
+    {
+      "at": 11880,
+      "duration": 7.799999997019768
+    },
+    {
+      "at": 12405.10000000149,
+      "duration": 5.199999995529652
+    },
+    {
+      "at": 12929.29999999702,
+      "duration": 16.5
+    },
+    {
+      "at": 13522,
+      "duration": 4.299999997019768
+    }
+  ],
+  "canvasDpr": 0.85,
+  "steady": {
+    "windowMs": 6037.9000000059605,
+    "submittedFrames": 15,
+    "submittedFps": 2.4843074578885362
+  },
+  "activeJSHeapBytes": 24382100,
+  "errors": []
+}

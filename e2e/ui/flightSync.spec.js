@@ -1,3 +1,4 @@
+import {approveItinerary,withCompletedItinerary} from '../fixtures/itineraryReview.js'
 import {test,expect} from '@playwright/test'
 import {mockBackend} from '../fixtures/backend.js'
 
@@ -14,26 +15,28 @@ test('ticket uses server time, preserves data on errors and rechecks changed can
     row={...row,status:'cancelled',payment_status:'refunded',refund_amount:row.total_price,state_token:'cancelled-v1'}
     return r.fulfill({json:row})
   })
+  await withCompletedItinerary(page)
   await page.goto(`/flights/ticket/${id}`)
-  const pay=page.getByRole('button',{name:'Xác nhận thanh toán Demo',exact:true})
+  await approveItinerary(page)
+  const pay=page.getByRole('button',{name:"Xác nhận thanh toán mô phỏng",exact:true})
   await expect(pay).toBeEnabled()
   await expect(page.getByTestId('flight-ticket')).toContainText('1F')
   broken=true;await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
   await expect(page.getByRole('alert')).toBeVisible()
   await expect(page.getByTestId('flight-ticket')).toContainText('3B')
   await expect(pay).toBeDisabled()
-  await expect(page.getByRole('button',{name:'Huỷ vé Demo',exact:true})).toBeDisabled()
+  await expect(page.getByRole('button',{name:"Huỷ vé",exact:true})).toBeDisabled()
   broken=false;await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
   await expect(pay).toBeEnabled()
-  await page.getByRole('button',{name:'Huỷ vé Demo',exact:true}).click()
+  await page.getByRole('button',{name:"Huỷ vé",exact:true}).click()
   row={...row,status:'confirmed',payment_status:'paid',state_token:'paid-v1',hold_until:null}
-  await page.getByRole('button',{name:'Xác nhận huỷ Demo',exact:true}).click()
+  await page.getByRole('button',{name:"Xác nhận huỷ mô phỏng",exact:true}).click()
   await expect(page.getByRole('alert')).toContainText('Vé vừa được cập nhật')
-  await expect(page.getByRole('button',{name:'Xác nhận huỷ Demo',exact:true})).toHaveCount(0)
-  await expect(page.getByTestId('flight-ticket')).toContainText('Đã xác nhận Demo')
-  await page.getByRole('button',{name:'Huỷ vé Demo',exact:true}).click()
-  await page.getByRole('button',{name:'Xác nhận huỷ Demo',exact:true}).click()
-  await expect(page.getByTestId('flight-ticket')).toContainText('Đã hoàn 4.000.000₫ Demo')
+  await expect(page.getByRole('button',{name:"Xác nhận huỷ mô phỏng",exact:true})).toHaveCount(0)
+  await expect(page.getByTestId('flight-ticket')).toContainText("Đã xác nhận mô phỏng")
+  await page.getByRole('button',{name:"Huỷ vé",exact:true}).click()
+  await page.getByRole('button',{name:"Xác nhận huỷ mô phỏng",exact:true}).click()
+  await expect(page.getByTestId('flight-ticket')).toContainText("Đã hoàn 4.000.000₫ mô phỏng")
   expect(cancellations.map(c=>c.p_token)).toEqual(['held-v1','paid-v1'])
   expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false)
   mock.assertNoErrors()
@@ -44,8 +47,8 @@ test('confirmed ticket stops offering cancellation after departure without reloa
   const row={...initial(),status:'confirmed',payment_status:'paid',hold_until:null,server_now:new Date().toISOString(),legs:[{...leg,departs_at:new Date(Date.now()+3000).toISOString()}]}
   await page.route('**/rpc/flight_demo_ticket',r=>r.fulfill({json:row}))
   await page.goto(`/flights/ticket/${id}`)
-  await expect(page.getByRole('button',{name:'Huỷ vé Demo',exact:true})).toBeVisible()
-  await expect(page.getByRole('button',{name:'Huỷ vé Demo',exact:true})).toHaveCount(0,{timeout:8000})
+  await expect(page.getByRole('button',{name:"Huỷ vé",exact:true})).toBeVisible()
+  await expect(page.getByRole('button',{name:"Huỷ vé",exact:true})).toHaveCount(0,{timeout:8000})
   mock.assertNoErrors()
 })
 
@@ -59,7 +62,7 @@ test('flight history keeps both seat sets and follows refunds after network reco
   await expect(section.getByRole('alert')).toBeVisible();await expect(card).toBeVisible()
   broken=false;row={...row,status:'cancelled',payment_status:'refunded',refund_amount:4000000}
   await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
-  await expect(card).toContainText('Đã hoàn tiền Demo: 4.000.000₫')
+  await expect(card).toContainText("Đã hoàn tiền mô phỏng: 4.000.000₫")
   await expect(card).toContainText('Đã huỷ')
   mock.assertNoErrors()
 })

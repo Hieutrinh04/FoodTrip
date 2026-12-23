@@ -82,6 +82,9 @@ function LandmarkPanel({ landmark, lang, onClose, viewers = 0, onLantern, onReac
           <span><span className="block font-display text-lg font-bold">{c.enter}</span><span className="block text-xs opacity-80">{c.enterHint}</span></span>
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-chili text-chili-ink"><Footprints size={20} weight="fill" /></span>
         </Link>
+        <Link to={walkPath(landmark.id)} state={{ aerial: true }} className="press flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-herb/30 bg-herb/5 px-3 font-display text-sm font-bold text-herb hover:bg-herb/10">
+          <Eye size={19} />{lang === 'vi' ? 'Ngắm toàn cảnh từ trên cao' : 'Explore from above'}
+        </Link>
         <p className="text-md leading-relaxed text-ink-muted">{landmark.blurb[lang]}</p>
         {companions.length > 0 && (
           <div className="rounded-2xl border border-herb/30 bg-herb/5 px-4 py-3">

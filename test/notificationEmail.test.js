@@ -125,3 +125,29 @@ test('flight retries freeze both legs and refund context after lost acknowledgem
   assert.equal(requests[0].headers['Idempotency-Key'],requests[1].headers['Idempotency-Key'])
   assert.match(JSON.parse(requests[0].body).text,/12F, 12E/)
 })
+
+test('paid trip sends one itemised receipt with actual charges to the verified account',async()=>{
+  const {queue,writes}=fixture()
+  queue.claim=async()=>[{...n,kind:'trip.paid'}]
+  queue.tripReceipt=async()=>({order_id:n.id,paid_at:n.created_at,amount:4900,items:[
+    {kind:'hotel',name:'Sơn Trà <Hotel>',amount:800},{kind:'flight',name:'FoodTrip Air',amount:4100}]})
+  const calls=[]
+  await deliverNotificationEmails(queue,config,async(_,options)=>{
+    calls.push(JSON.parse(options.body))
+    return Response.json({id:'receipt-1'})
+  },pause)
+  assert.equal(calls.length,1)
+  assert.equal(calls[0].to,'guest@foodtrip.vn')
+  assert.match(calls[0].text,/800đ[\s\S]*4\.100đ[\s\S]*4\.900đ/)
+  assert.match(calls[0].html,/Sơn Trà &lt;Hotel&gt;/)
+  assert.ok(calls[0].text.includes('/checkout/order/'+n.id))
+  assert.equal(writes[0][1],'sent')
+})
+
+test('missing payment details defer a receipt without sending a generic confirmation',async()=>{
+  const {queue,writes}=fixture()
+  queue.claim=async()=>[{...n,kind:'trip.paid'}]
+  await deliverNotificationEmails(queue,config,async()=>assert.fail('no email expected'),pause)
+  assert.equal(writes[0][1],'pending')
+  assert.equal(writes[0][2],'receipt-unavailable')
+})

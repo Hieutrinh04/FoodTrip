@@ -1,3 +1,4 @@
+import { parkBakedLeaf, parkBakedBranches } from './staticBatchPolicy.js'
 import * as THREE from 'three'
 import { sceneryMaterial } from './sceneryMaterial.js'
 
@@ -50,9 +51,11 @@ export function movingInstances(root) {
     mesh.frustumCulled = false
     mesh.userData.dynamic = true; mesh.userData.fleet = true
     root.add(mesh)
-    for (const part of bucket.parts) { part.source.visible = false; hidden.push(part.source) }
-    batches.push({ mesh, parts: bucket.parts })
+    for (const part of bucket.parts) { hidden.push(parkBakedLeaf(part.source)) }
+    batches.push({ mesh, colours: [], parts: bucket.parts, wide: bucket.parts.filter(p => p.bounds.radius >= .38) })
   }
+  // Keep each actor root live for its route, but skip fully instanced subtrees.
+  for (const actor of actors) hidden.push(parkBakedBranches(actor.object))
   const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), matrix = new THREE.Matrix4()
   return {
     batches,
@@ -66,26 +69,45 @@ export function movingInstances(root) {
         actor.object.updateWorldMatrix(false, false)
         actor.matrix.multiplyMatrices(inverse, actor.object.matrixWorld)
         sphere.copy(actor.bounds).applyMatrix4(actor.object.matrixWorld)
-        actor.visible = actor.object.visible && frustum.intersectsSphere(sphere)
+        actor.visible = actor.object.visible
+        actor.inside = true
+        // A fully visible vehicle needs just six plane tests, regardless of
+        // wheel, rider and trim count. Keep per-part culling at the edges.
+        for (const plane of frustum.planes) {
+          const d = plane.distanceToPoint(sphere.center)
+          if (d < -sphere.radius) { actor.visible = false; break }
+          if (d < sphere.radius) actor.inside = false
+        }
       }
-      for (const { mesh, parts } of batches) {
-        let count = 0
+      for (const batch of batches) {
+        const { mesh } = batch
+        const parts = camera.userData.distantOrbit ? batch.wide : batch.parts
+        let count = 0, changed = false
         for (const part of parts) {
           if (!part.actor.visible) continue
-          sphere.copy(part.bounds).applyMatrix4(part.actor.object.matrixWorld)
-          if (!frustum.intersectsSphere(sphere)) continue
+          if (!part.actor.inside) {
+            sphere.copy(part.bounds).applyMatrix4(part.actor.object.matrixWorld)
+            if (!frustum.intersectsSphere(sphere)) continue
+          }
           matrix.multiplyMatrices(part.actor.matrix, part.local)
-          mesh.setMatrixAt(count, matrix); mesh.setColorAt(count, part.color); count++
+          mesh.setMatrixAt(count, matrix)
+          if (batch.colours[count] !== part.color) {
+            mesh.setColorAt(count, part.color)
+            batch.colours[count] = part.color
+            changed = true
+          }
+          count++
         }
         mesh.count = count
         mesh.visible = count > 0
+        if (!count) continue
         mesh.instanceMatrix.needsUpdate = true
-        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+        if (changed) mesh.instanceColor.needsUpdate = true
       }
     },
     dispose() {
       for (const { mesh } of batches) { root.remove(mesh); mesh.dispose(); if (!mesh.material.userData.retiredForScene) mesh.material.dispose() }
-      for (const mesh of hidden) mesh.visible = true
+      for (const restore of hidden) restore()
       // Source geometry/materials belong to React and shared caches.
     },
   }

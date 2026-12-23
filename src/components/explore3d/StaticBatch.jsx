@@ -1,10 +1,14 @@
 import { useContext, useLayoutEffect, useRef } from 'react'
+import { useFrame } from '@react-three/fiber'
+import { orbitBatch } from '../../lib/orbitGeometry.js'
 import * as THREE from 'three'
 import { texture } from './kit.jsx'
 import { mergeStaticGeometry, restoreStaticGeometry, staticGeometryBuffers } from '../../lib/staticGeometry.js'
 import { sceneryMaterial } from '../../lib/sceneryMaterial.js'
 import { SceneCacheContext, SurfaceDetailContext } from './SurfaceDetailContext.js'
 import { warmSceneBuffers } from '../../lib/warmSceneBuffers.js'
+import {compactWalkTiles,staticMaterialKey,parkBakedLeaf,parkBakedBranches} from '../../lib/staticBatchPolicy.js'
+import { sceneBufferPriority } from '../../lib/sceneBufferPriority.js'
 
 /*
  * Draw calls, not triangles, are what made the walkable scenes slow: every
@@ -21,14 +25,7 @@ import { warmSceneBuffers } from '../../lib/warmSceneBuffers.js'
 
 const MERGEABLE = new Set(['MeshStandardMaterial', 'MeshPhysicalMaterial', 'MeshLambertMaterial', 'MeshBasicMaterial', 'MeshPhongMaterial'])
 
-/** What has to match for two parts to share one draw: everything about the material but its colour, and how it meets the light. */
-function materialKey(m, mesh) {
-  const e = m.emissive ? m.emissive.getHexString() : ''
-  return [m.type, m.map?.source.uuid ?? '', m.bumpMap?.source.uuid ?? '', m.bumpScale ?? '', m.normalMap?.uuid ?? '', m.roughnessMap?.uuid ?? '', e, m.emissiveIntensity ?? '', m.roughness ?? '', m.metalness ?? '',
-    m.transparent ? m.opacity : 1, m.side, m.flatShading ? 1 : 0, m.alphaTest, m.depthWrite ? 1 : 0, m.toneMapped ? 1 : 0, m.fog ? 1 : 0, m.envMapIntensity ?? '',
-    mesh.castShadow ? 1 : 0, mesh.receiveShadow ? 1 : 0].join('|')
-}
-
+/** Animated geometry and custom shaders retain their own draw path. */
 function canMerge(obj) {
   if (!obj.isMesh || obj.isInstancedMesh || obj.isSkinnedMesh || obj.morphTargetInfluences) return false
   if (Array.isArray(obj.material) || !obj.material || !MERGEABLE.has(obj.material.type) || obj.material.isDerivedMaterial || obj.material.vertexColors) return false
@@ -41,12 +38,12 @@ function canMerge(obj) {
 // (or outside the sun's shadow box) is still skipped; huge parts get a tile of their own kind.
 const CELL = 24
 const _sphere = new THREE.Sphere()
-function cellOf(mesh) {
+function cellOf(mesh, size) {
   const g = mesh.geometry
   if (!g.boundingSphere) g.computeBoundingSphere()
   _sphere.copy(g.boundingSphere).applyMatrix4(mesh.matrixWorld)
-  if (_sphere.radius > CELL) return 'big'
-  return `${Math.floor(_sphere.center.x / CELL)},${Math.floor(_sphere.center.z / CELL)}`
+  if (_sphere.radius > size) return 'big'
+  return `${Math.floor(_sphere.center.x / size)},${Math.floor(_sphere.center.z / size)}`
 }
 
 // How many world units one repeat of the weathering texture covers.
@@ -71,16 +68,18 @@ function worldUvs(geometry) {
 }
 
 /** Merge the static parts under `root` (not crossing into dynamic or separately batched groups); returns an undo. */
-function batchStatic(root, detail = false, scenery = false, cachePrefix = null) {
+function batchStatic(root, orbit, detail = false, scenery = false, cachePrefix = null, economical = false, cacheOrigin = null) {
   root.updateWorldMatrix(true, true)
   const toBatch = new THREE.Matrix4().copy(root.matrixWorld).invert()
   const buckets = new Map()
+  const compact = economical
   const visit = (obj, isRoot) => {
     if (!isRoot && (obj.userData.dynamic || obj.userData.batch || obj.userData.merged)) return
     if (!obj.visible) return
     if (canMerge(obj)) {
-      const key = `${materialKey(obj.material, obj)}|${cellOf(obj)}`
-      if (!buckets.has(key)) buckets.set(key, { material: obj.material, mesh: obj, parts: [] })
+      const shader = staticMaterialKey(obj.material, obj, scenery || (economical && !obj.material.map), !compact)
+      const key = `${shader}|${cellOf(obj, scenery && economical ? CELL * 2 : CELL)}`
+      if (!buckets.has(key)) buckets.set(key, { key: shader, material: obj.material, mesh: obj, parts: [] })
       buckets.get(key).parts.push(obj)
     }
     for (const child of obj.children) visit(child, false)
@@ -89,16 +88,20 @@ function batchStatic(root, detail = false, scenery = false, cachePrefix = null) 
 
   const added = [], hidden = [], owned = []
   let slot = 0
-  for (const { material, mesh, parts } of buckets.values()) {
+  const tiles = compact ? compactWalkTiles(buckets.values()) : buckets.values()
+  for (const { material, mesh, parts } of tiles) {
     const partSlot = slot++
     if (parts.length < 2 && !scenery && !(detail && wantsDetail(material))) continue
     const vertices = parts.reduce((sum, part) => sum + part.geometry.attributes.position.count, 0)
     const indices = parts.reduce((sum, part) => sum + (part.geometry.index?.count ?? part.geometry.attributes.position.count), 0)
-    const warmKey = cachePrefix ? `${cachePrefix}/${partSlot}/${parts.length}/${vertices}/${indices}` : null
+    const normalFormat = scenery ? 'snorm16' : 'float32'
+    const warmKey = cachePrefix ? `${cachePrefix}/${normalFormat}/${partSlot}/${parts.length}/${vertices}/${indices}` : null
     const cached = warmKey ? warmSceneBuffers.take(warmKey) : null
-    const merged = cached ? restoreStaticGeometry(cached) : mergeStaticGeometry(parts, toBatch)
+    const merged = cached ? restoreStaticGeometry(cached) : mergeStaticGeometry(parts, toBatch, { compactNormals: scenery })
     if (!merged.boundingSphere) merged.computeBoundingSphere()
-    const m = scenery ? sceneryMaterial(material) : material.clone()
+    // Keep mapped foreground architecture on its original shader: painted
+    // floors/roofs retain their highlights and need no extra shader variant.
+    const m = scenery || (economical && !material.map) ? sceneryMaterial(material) : material.clone()
     delete m.userData.sharedWalkMaterial
     m.vertexColors = true
     m.color = new THREE.Color(1, 1, 1)
@@ -119,27 +122,45 @@ function batchStatic(root, detail = false, scenery = false, cachePrefix = null) 
     out.userData.merged = true
     out.userData.warmKey = warmKey
     out.userData.warmHit = Boolean(cached)
+    out.userData.warmPriority = sceneBufferPriority(merged.boundingSphere.clone().applyMatrix4(root.matrixWorld), cacheOrigin, scenery)
+    // Fill the large base plane last, so nearer opaque objects reject covered pixels.
+    if (merged.boundingSphere.radius > 200 && mesh.geometry.type === 'CircleGeometry') out.renderOrder = 3
     out.matrixAutoUpdate = false
     root.add(out)
     added.push(out)
-    for (const p of parts) { p.visible = false; hidden.push(p) }
+    if (economical) orbit.items.push(orbitBatch(out,parts))
+    for (const p of parts) hidden.push(parkBakedLeaf(p))
   }
+  const resumeBranches = parkBakedBranches(root)
   return () => {
+    resumeBranches()
+    for (const lod of orbit.items) lod.dispose()
+    orbit.items.length = 0
+    orbit.active = false
     for (const out of added) {
       root.remove(out); out.geometry.dispose(); if (!out.material.userData.retiredForScene) out.material.dispose()
-      if (out.userData.warmKey) warmSceneBuffers.put(out.userData.warmKey, staticGeometryBuffers(out.geometry), 'geometry')
+      if (out.userData.warmKey) warmSceneBuffers.put(out.userData.warmKey, staticGeometryBuffers(out.geometry), 'geometry', out.userData.warmPriority)
     }
-    for (const p of hidden) p.visible = true
+    for (const restore of hidden) restore()
     for (const t of owned) t.dispose()
   }
 }
 
 /** A group whose static contents are drawn as a handful of merged meshes. */
-export default function StaticBatch({ children, own = false, detail = false, scenery = false, cacheKey = null, ...rest }) {
+export default function StaticBatch({ children, own = false, detail = false, scenery = false, cacheKey = null, cacheOrigin = null, ...rest }) {
   const group = useRef(null)
+  const orbit = useRef({active: false, items: []})
+  useFrame(({camera}) => {
+    const active = Boolean(camera.userData.distantOrbit)
+    const state = orbit.current
+    if (active === state.active) return
+    state.active = active
+    for (const lod of state.items) lod.set(active)
+  })
   const surfaceDetail = useContext(SurfaceDetailContext)
   const scope = useContext(SceneCacheContext)
-  const prefix = scope && cacheKey ? `${scope}/${cacheKey}/${detail}/${scenery}` : null
-  useLayoutEffect(() => batchStatic(group.current, detail, scenery, prefix), [detail, scenery, surfaceDetail, prefix])
+  const economical = !surfaceDetail
+  const prefix = scope && cacheKey ? `${scope}/${cacheKey}/${detail}/${scenery}/${economical}` : null
+  useLayoutEffect(() => batchStatic(group.current, orbit.current, detail, scenery, prefix, economical, cacheOrigin), [detail, scenery, surfaceDetail, prefix, economical, cacheOrigin])
   return <group ref={group} userData={own ? { batch: true } : undefined} {...rest}>{children}</group>
 }

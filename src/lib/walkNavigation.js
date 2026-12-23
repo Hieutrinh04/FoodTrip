@@ -78,21 +78,24 @@ function nearestIndex(values, value) {
 
 /** Bounded A* over reachable body positions, including distinct storeys at the same x/z.
  * Runs in a worker in the app; no WebGL meshes or navmesh downloads are needed. */
-export function findWalkRoute(scene, start, spotId, limit = 45000) {
-  const goal = scene.spots.find((s) => s.id === spotId)
+export function findWalkRoute(scene, start, spotId, limit = 45000, destination = null) {
+  const goal = destination ?? scene.spots.find((s) => s.id === spotId)
   if (!goal || ![start?.x, start?.y, start?.z].every(Number.isFinite)) return null
   const world = worldOf(scene), axes = routeAxes(world), queue = new Heap(), costs = new Map()
-  const heuristic = (p) => Math.max(0, Math.hypot(p.x - goal.at[0], p.z - goal.at[1]) - 1.35) + Math.abs(p.y - (goal.y ?? 0)) * 1.4
+  const heuristic = (p) => Math.max(0, Math.hypot(p.x - goal.at[0], p.z - goal.at[1]) - (destination ? 0 : 1.35)) + Math.abs(p.y - (goal.y ?? 0)) * 1.4
   queue.push({ p: start, cost: 0, rank: heuristic(start), parent: null, key: 'start' })
   costs.set('start', 0)
   let expanded = 0
   while (queue.items.length && expanded++ < limit) {
     const current = queue.pop(), { p } = current
     if (current.cost > costs.get(current.key) + 0.001) continue
-    if (Math.hypot(p.x - goal.at[0], p.z - goal.at[1]) <= 1.35 && Math.abs(p.y - (goal.y ?? 0)) < 0.75 && nearestSpot(p, scene)?.id === goal.id) {
-      const path = []
-      for (let node = current; node; node = node.parent) path.push(node.p)
-      return path.reverse()
+    if (Math.hypot(p.x - goal.at[0], p.z - goal.at[1]) <= 1.35 && Math.abs(p.y - (goal.y ?? 0)) < 0.75) {
+      const end = destination && walkSegment(world, p, { x: goal.at[0], z: goal.at[1] })
+      if (destination ? end && Math.abs(end.y - goal.y) <= .08 : nearestSpot(p, scene)?.id === goal.id) {
+        const path = end ? [end] : []
+        for (let node = current; node; node = node.parent) path.push(node.p)
+        return path.reverse()
+      }
     }
     const ix = current.ix ?? nearestIndex(axes.x, p.x), iz = current.iz ?? nearestIndex(axes.z, p.z)
     for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {

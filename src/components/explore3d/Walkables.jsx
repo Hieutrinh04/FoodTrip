@@ -313,8 +313,13 @@ function JapaneseBridge({ dark }) {
       {colours.concat(colours).map((c, i) => <Lantern key={i} at={[-6 + (i % 6) * 2.4, 3.6, i < 6 ? -1.9 : 1.9]} size={0.22} color={c} glow={dark ? 1.9 : 0.7} />)}
       <Roof names={['bridge']}>
         <Box at={[0, 4.1, 0]} size={[14.4, 0.15, 3.9]} color="#5a3a22" />
-        <CurvedRoof width={16.5} depth={5.4} height={1.5} lift={0.45} gable at={[0, 4.15, 0]} color="#e8b4a0" />
-        <CurvedRoof width={5.8} depth={4.2} height={1.4} lift={0.55} at={[0, 4.5, 3.3]} color="#e8b4a0" />
+        <CurvedRoof width={16.5} depth={5.4} height={1.5} lift={0.45} gable at={[0, 4.15, 0]} color="#b7bec0" ridgeColor="#514034" />
+        <CurvedRoof width={5.8} depth={4.2} height={1.4} lift={0.55} at={[0, 4.5, 3.3]} color="#cebbb0" ridgeColor="#594334" />
+        <Box at={[0,5.69,0]} size={[15.9,0.1,0.3]} color="#bda884" />
+        {[-1,1].map(side=><group key={side}>
+          <Box at={[side*7.55,5.73,0]} size={[0.56,0.21,0.46]} color="#685446" />
+          <Ball at={[side*7.55,6.04,0]} r={0.17} color="#c89146" />
+        </group>)}
       </Roof>
     </group>
   )
@@ -392,6 +397,7 @@ function Ponagar({ dark }) {
 
 const GOODS = ['#e4442b', '#2f6fb8', '#f2b705', '#2f8f6f', '#e889b0', '#7a5cd6', '#e86a2a', '#f8f4ea']
 function StallBlock({ rect, i }) {
+  const detail = useContext(SurfaceDetailContext)
   const [x1, z1, x2, z2] = rect
   const w = x2 - x1, d = z2 - z1, cx = (x1 + x2) / 2, cz = (z1 + z2) / 2
   const kind = i % 3
@@ -406,15 +412,15 @@ function StallBlock({ rect, i }) {
         <Block at={[0, 0, 0]} size={[w - 0.3, 0.045, 0.65]} tex="wood" color="#ad9470" />
         {[-1, 1].map((side) => <Block key={side} at={[0, 0.04, side * 0.3]} size={[w - 0.3, 0.11, 0.045]} tex="wood" color="#c7ad82" />)}
       </group>)}
-      {kind === 1 && Array.from({ length: 12 }, (_, k) => <Ball key={k} at={[-w / 2 + 0.45 + (k % 6) * (w - 0.9) / 5, 1.08, k < 6 ? -d / 4 : d / 4]} r={0.2} color={['#e86a2a', '#7fb04e', '#f2b705', '#b8372a'][(k + i) % 4]} />)}
+      {kind === 1 && Array.from({ length: 12 }, (_, k) => <Ball flat={!detail} key={k} at={[-w / 2 + 0.45 + (k % 6) * (w - 0.9) / 5, 1.08, k < 6 ? -d / 4 : d / 4]} r={0.2} color={['#e86a2a', '#7fb04e', '#f2b705', '#b8372a'][(k + i) % 4]} />)}
       {kind === 2 && Array.from({ length: 6 }, (_, k) => <group key={k} position={[-w / 2 + 0.6 + (k % 3) * (w - 1.2) / 2, 0.96, k < 3 ? -d / 4 : d / 4]}>
-        <Vessel basket scale={1.25} color="#c7b48d" />
-        <mesh position={[0, 0.37, 0]} scale={[0.285, 0.075, 0.285]}><sphereGeometry args={[1, 12, 8]} /><meshStandardMaterial color={['#b6a575', '#a35f35', '#647648'][k % 3]} roughness={1} /></mesh>
+        <Vessel basket segments={detail ? 20 : 12} scale={1.25} color="#c7b48d" />
+        <mesh position={[0, 0.37, 0]} scale={[0.285, 0.075, 0.285]}><sphereGeometry args={detail ? [1, 12, 8] : [1, 10, 5]} /><meshStandardMaterial color={['#b6a575', '#a35f35', '#647648'][k % 3]} roughness={1} /></mesh>
       </group>)}
       {kind === 0 && [-0.7, 0.7].map((x) => <group key={x}>
         {[0, 1, 2].map((layer) => <Block key={layer} at={[x, 0.96 + layer * 0.08, -d * 0.1]} size={[0.6, 0.08, 0.45]} tex="woven" color={GOODS[(i + layer + 2) % GOODS.length]} />)}
       </group>)}
-      {kind === 2 && [-0.7, 0.7].map((x) => <Vessel key={x} at={[x, 0.96, d * 0.25]} scale={1.3} basket color="#c7b48d" />)}
+      {kind === 2 && [-0.7, 0.7].map((x) => <Vessel key={x} at={[x, 0.96, d * 0.25]} scale={1.3} basket segments={detail ? 20 : 12} color="#c7b48d" />)}
       {[-1, 1].map((s) => <Cyl key={s} at={[s * (w / 2 - 0.1), 0.9, 0]} r={0.04} h={1.5} color="#555" />)}
       <Box at={[0, 2.4, 0]} size={[w, 0.05, d * 0.6]} color={GOODS[i % GOODS.length]} />
       <Sign text={['VẢI & THỔ CẨM', 'TRÁI CÂY', 'TRÀ & GIA VỊ'][kind]} at={[0, 2.15, d * 0.3 + 0.015]} width={Math.min(w - 0.3, 2.5)} height={0.32} bg="#514334" fg="#eee2c1" />
@@ -423,6 +429,27 @@ function StallBlock({ rect, i }) {
       
     </group>
   )
+}
+
+// The opaque market roof covers the stalls in the wide overview. Keep
+// the interior mounted for instant zoom-in, but skip its entire matrix tree.
+function MarketStalls() {
+  const root = useRef(null)
+  const detail = useContext(SurfaceDetailContext)
+  useFrame(({camera}) => {
+    const group = root.current
+    if (!group) return
+    const visible = !camera.userData.distantOrbit
+    if (visible === group.visible) return
+    group.visible = visible
+    if (visible) delete group.updateMatrixWorld
+    else group.updateMatrixWorld = () => {}
+  })
+  return <group ref={root}>
+    <StaticBatch own detail={detail} cacheKey="market-stalls-v2">
+      {MARKET_RECTS.map((r, i) => <StallBlock key={i} rect={r} i={i} />)}
+    </StaticBatch>
+  </group>
 }
 
 function BenThanhMarket({ dark }) {
@@ -442,7 +469,7 @@ function BenThanhMarket({ dark }) {
       {[-1, 1].flatMap((s) => [[-18, 12], [-3.5, 11]].map(([z, len]) => <Block key={`${s}${z}`} size={[0.4, 5.5, len]} at={[s * 17.8, 0, z]} tex="plaster" rx={len / 2} ry={2} color={wall} />))}
       {[-1, 1].map((s) => <Box key={`l${s}`} at={[s * 17.8, 3.4, -10.5]} size={[0.4, 2.1, 3]} color={wall} />)}
       {[-15, -11, -7, 7, 11, 15].map((x) => <Box key={x} at={[x, 1.6, 2.02]} size={[1.6, 2.4, 0.04]} color="#2c3e4f" />)}
-      {MARKET_RECTS.map((r, i) => <StallBlock key={i} rect={r} i={i} />)}
+      <MarketStalls />
       {/* The clock tower over the south gate. */}
       {[-1, 1].map((s) => <Block key={s} size={[2.2, 10, 5]} at={[s * 2.9, 0, 4.5]} tex="plaster" rx={1.5} ry={5} color={wall} />)}
       <Roof names={['market']}>

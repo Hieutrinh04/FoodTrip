@@ -36,9 +36,18 @@ export function deviceReducesMotion() {
   try { return Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) } catch { return false }
 }
 
+// Unknown capabilities keep the full experience. This only affects decorations.
+export function lightEffects(device = globalThis.navigator) {
+  const limited = n => n > 0 && n <= 4
+  return limited(device?.hardwareConcurrency) || limited(device?.deviceMemory) || device?.connection?.saveData === true
+}
+
 /** Sets <html data-motion> before the first paint, so nothing flashes or jumps. */
 export function applyMotionAttribute(choice = readMotionChoice(), reduces = deviceReducesMotion()) {
   const value = effectiveMotion(choice, reduces)
-  if (typeof document !== 'undefined') document.documentElement.dataset.motion = value
+  if (typeof document !== 'undefined') {
+    document.documentElement.dataset.motion = value
+    document.documentElement.dataset.effects = lightEffects() ? 'light' : 'full'
+  }
   return value
 }

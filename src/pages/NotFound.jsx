@@ -29,16 +29,16 @@ export default function NotFound() {
   const { lang } = useLanguage()
   const c = C[lang]
   return (
-    <div className="stagger-in max-w-[1180px] mx-auto px-5 md:px-8 py-24 text-center flex flex-col items-center gap-5">
+    <div className="stagger-in mx-auto flex max-w-xl flex-col items-center gap-4 px-4 py-10 text-center md:py-16">
       <SteamingBowl />
       <span className="eyebrow text-ink-faint">{c.code}</span>
       <SplitHeadline text={c.title} className="text-3xl font-bold -mt-2 md:text-4xl" />
       <p className="text-ink-muted max-w-[46ch]">{c.body}</p>
-      <div className="flex flex-wrap items-center justify-center gap-3">
-        <NavLink to="/" className="magnetic press shine inline-flex items-center gap-2 font-utility font-semibold text-md px-6 py-[13px] rounded-full bg-chili text-chili-ink shadow-soft hover:shadow-lifted transition-shadow">
+      <div className="grid w-full gap-2 sm:flex sm:justify-center">
+        <NavLink to="/" className="magnetic press shine inline-flex justify-center items-center gap-2 font-utility font-semibold text-md px-6 py-[13px] rounded-full bg-chili text-chili-ink shadow-soft hover:shadow-lifted transition-shadow">
           {c.cta}
         </NavLink>
-        <NavLink to="/explore" className="magnetic press inline-flex items-center gap-2 font-utility font-semibold text-md px-6 py-[13px] rounded-full border-[1.5px] border-line-strong hover:border-chili hover:text-chili transition-colors">
+        <NavLink to="/explore" className="magnetic press inline-flex justify-center items-center gap-2 font-utility font-semibold text-md px-6 py-[13px] rounded-full border-[1.5px] border-line-strong hover:border-chili hover:text-chili transition-colors">
           {c.explore}
         </NavLink>
       </div>

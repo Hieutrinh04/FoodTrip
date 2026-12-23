@@ -10,10 +10,12 @@ import MfaGate from './components/auth/MfaGate.jsx'
 import { AccessProvider } from './auth/AccessContext.jsx'
 import RequireAccess from './auth/RequireAccess.jsx'
 import { LoginPromptProvider } from './auth/LoginPromptContext.jsx'
+import { TripCartProvider } from './components/checkout/TripCartContext.jsx'
 import Layout from './components/layout/Layout.jsx'
 import RecoveryRedirect from './auth/RecoveryRedirect.jsx'
 import Legacy3DRedirect from './components/explore/Legacy3DRedirect.jsx'
 
+const TripCheckout = lazy(() => import('./pages/TripCheckout.jsx'))
 const Landing = lazy(() => import('./pages/Landing.jsx'))
 const ExploreHub = lazy(() => import('./pages/ExploreHub.jsx'))
 const ExplorePlace = lazy(() => import('./pages/ExplorePlace.jsx'))
@@ -61,6 +63,7 @@ const AdminLayout = lazy(() => import('./components/admin/AdminLayout.jsx'))
 const Account = lazy(() => import('./pages/Account.jsx'))
 const AuthConfirmation = lazy(() => import('./pages/AuthConfirmation.jsx'))
 const AuthCallback = lazy(() => import('./pages/AuthCallback.jsx'))
+const ZaloCallback = lazy(() => import('./pages/ZaloCallback.jsx'))
 
 function PageFallback() {
   return <div role="status" className="mx-auto max-w-[1180px] px-5 py-16 text-center font-utility text-sm text-ink-muted"><span className="route-bar" aria-hidden="true" />Đang tải… / Loading…</div>
@@ -72,6 +75,7 @@ function App() {
       <LanguageProvider>
         <ToastProvider>
         <AuthProvider>
+          <TripCartProvider>
           <LoginPromptProvider>
           <AccessProvider>
           <RecoveryRedirect />
@@ -89,6 +93,7 @@ function App() {
                 <Route path="/forgot-password" element={<PasswordRecovery key="forgot" />} />
                 <Route path="/auth/confirm" element={<AuthConfirmation />} />
                 <Route path="/auth/callback" element={<AuthCallback />} />
+                <Route path="/auth/zalo" element={<ZaloCallback />} />
                 <Route path="/reset-password" element={<PasswordRecovery key="reset" reset />} />
                 <Route path="/" element={<Landing />} />
                 <Route path="/explore" element={<ExploreHub />} />
@@ -101,6 +106,8 @@ function App() {
                 <Route path="/su-kien" element={<EventsPage />} />
                 <Route path="/su-kien/:id" element={<EventPage />} />
                 <Route path="/uu-dai" element={<OffersPage />} />
+                <Route path="/checkout" element={<RequireAccess><TripCheckout /></RequireAccess>} />
+                <Route path="/checkout/order/:orderId" element={<RequireAccess><TripCheckout /></RequireAccess>} />
                 <Route path="/plan" element={<Planner />} />
                 <Route path="/nearby" element={<NearbyEats />} />
                 <Route path="/trips" element={<RequireAccess><SavedTrips /></RequireAccess>} />
@@ -152,6 +159,7 @@ function App() {
           </Suspense>
           </AccessProvider>
           </LoginPromptProvider>
+          </TripCartProvider>
         </AuthProvider>
         </ToastProvider>
       </LanguageProvider>

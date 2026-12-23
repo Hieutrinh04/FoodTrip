@@ -3,52 +3,69 @@
 export function createWarmSceneCache({ maxBytes, groups, sizeOf, ttl = 30000,
   now = Date.now, schedule = setTimeout, cancel = clearTimeout, canStore = () => true } = {}) {
   const entries = new Map()
-  let timer = null
+  const used = new Map(groups.map(group=>[group,0]))
+  let timer = null,timerAt=Infinity
+  const remove=key=>{
+    const entry=entries.get(key)
+    if(!entry)return
+    used.set(entry.category,used.get(entry.category)-entry.bytes)
+    entries.delete(key)
+  }
   const prune = () => {
     const time = now()
-    for (const [key, entry] of entries) if (entry.expires <= time) entries.delete(key)
+    for (const [key, entry] of entries) if (entry.expires <= time) remove(key)
   }
-  const arm = () => {
+  const arm = (candidate=Infinity) => {
+    // An earlier timer can safely wake and re-arm. Do not create/cancel a
+    // native timer for every texture/buffer when a whole world is stashed.
+    if(entries.size&&timer!==null&&candidate>=timerAt)return
     if (timer != null) cancel(timer)
-    timer = null
+    timer = null;timerAt=Infinity
     if (!entries.size) return
-    const expiry = Math.min(...[...entries.values()].map((entry) => entry.expires))
-    timer = schedule(() => { timer = null; prune(); arm() }, Math.max(0, expiry - now()))
+    for(const entry of entries.values())timerAt=Math.min(timerAt,entry.expires)
+    timer = schedule(() => { timer = null;timerAt=Infinity; prune(); arm() }, Math.max(0, timerAt - now()))
     timer?.unref?.()
   }
   const cache = {
-    put(key, value, category) {
+    put(key, value, category, priority = 0) {
       prune()
-      if (!canStore()) return
+      if (!canStore()) {arm();return}
       const bytes = sizeOf(value), categoryBudget = Math.floor(maxBytes / groups.length)
-      entries.delete(key)
+      remove(key)
+      let expires=Infinity
       if (groups.includes(category) && bytes > 0 && bytes <= categoryBudget) {
-        entries.set(key, { value, category, bytes, expires: now() + ttl })
+        expires=now()+ttl
+        entries.set(key, { value, category, bytes, expires, priority: Number.isFinite(priority) ? priority : 0 })
+        used.set(category,used.get(category)+bytes)
         // A busy street cannot evict all architectural textures, or vice versa.
-        let used = [...entries.values()].filter((entry) => entry.category === category).reduce((sum, entry) => sum + entry.bytes, 0)
-        for (const [oldKey, entry] of entries) {
-          if (used <= categoryBudget) break
-          if (entry.category === category) { entries.delete(oldKey); used -= entry.bytes }
+        while (used.get(category) > categoryBudget) {
+          // Keep expensive first-view payloads ahead of distant scenery. Ties
+          // retain FIFO eviction, including the default image-cache policy.
+          let victim, lowest = Infinity
+          for (const [oldKey, entry] of entries) if (entry.category === category && entry.priority < lowest) {
+            victim = oldKey; lowest = entry.priority
+          }
+          remove(victim)
         }
       }
-      arm()
+      arm(expires)
     },
     take(key) {
       prune()
       const entry = entries.get(key)
-      entries.delete(key); arm()
+      remove(key); arm()
       return entry?.value ?? null
     },
     clear() {
       entries.clear()
+      for(const group of groups)used.set(group,0)
       if (timer != null) cancel(timer)
-      timer = null
+      timer = null;timerAt=Infinity
     },
     stats() {
       prune()
-      const all = [...entries.values()]
-      return { entries: entries.size, bytes: all.reduce((sum, entry) => sum + entry.bytes, 0), maxBytes,
-        groups: Object.fromEntries(groups.map((group) => [group, all.filter((entry) => entry.category === group).reduce((sum, entry) => sum + entry.bytes, 0)])) }
+      return { entries: entries.size, bytes: [...used.values()].reduce((sum,bytes)=>sum+bytes,0), maxBytes,
+        groups: Object.fromEntries(used) }
     },
   }
   return cache

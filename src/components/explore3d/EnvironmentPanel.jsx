@@ -15,7 +15,7 @@ const TEXT = {
     reduced: 'Reduced motion: lighting and mist remain; raindrops and cloud motion are off.', error: 'Could not enable sound in this browser. You can try again.' },
 }
 
-export default function EnvironmentPanel({ environment, lang, motion }) {
+export default function EnvironmentPanel({ environment, lang, motion, showFps, toggleFps }) {
   const c = TEXT[lang], a = environment
   return <>
     <h2 className="text-lg font-bold">{c.title}</h2>
@@ -36,6 +36,10 @@ export default function EnvironmentPanel({ environment, lang, motion }) {
       </select>
     </label>
     <p className="mt-1 text-xs text-ink-muted">{c.qualityHint}</p>
+    <label className="mt-3 flex min-h-11 items-center gap-2 text-sm">
+      <input type="checkbox" className="size-4 accent-herb" checked={showFps} onChange={toggleFps} />
+      {lang==='vi'?'Hiện FPS khi xem toàn cảnh':'Show FPS in aerial view'}
+    </label>
     <button type="button" aria-pressed={a.enabled} onClick={a.toggleSound} className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-line bg-ink px-3 py-2.5 text-sm font-bold text-paper">
       {a.enabled ? <SpeakerHigh size={18} /> : <SpeakerSlash size={18} />}{a.enabled ? c.off : c.on}
     </button>

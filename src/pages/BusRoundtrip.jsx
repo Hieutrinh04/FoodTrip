@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {usePlannerBooking} from '../hooks/usePlannerBooking.js'
+import {serviceDisplayName} from '../lib/serviceDisplayName.js'
+import BookingProgress from '../components/booking/BookingProgress.jsx'
+import {focusBookingStep} from '../lib/bookingFocus.js'
+import {tripDate} from '../lib/tripOrders.js'
+import { useSessionDraftState } from '../hooks/useSessionDraftState.js'
+import { clearPageDraft } from '../lib/sessionDrafts.js'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import SeatMap from '../components/bus/SeatMap.jsx'
 import BusSimulationNotice from '../components/bus/BusSimulationNotice.jsx'
@@ -15,6 +22,25 @@ export default function BusRoundtrip() {
   return <Checkout key={`${params.get('out')}:${params.get('back')}:${params.get('people')}`} params={params} />
 }
 function Checkout({ params }) {
+ const planBooking = usePlannerBooking()
+  function buildCartItem() {
+    return ['out', 'back'].map(direction => {
+      const trip = data[direction]
+      const route = trip.route
+      const total = trip.price * wanted
+      const leg = direction === 'out' ? t('Lượt đi', 'Outbound') : t('Lượt về', 'Return')
+      return {
+        kind: 'bus', routes: [route.from_stop + '>' + route.to_stop],
+        bundle: 'bus-roundtrip:' + data.out.id + ':' + data.back.id,
+        identity: 'bus:' + trip.id, title: trip.operator.name,
+        summary: [leg, route.from_name + ' → ' + route.to_name, tripDate(trip.departs_at, lang),
+          t('Ghế ', 'Seats ') + seats[direction].join(', ')].join(' · '),
+        total, editHref: '/bus/roundtrip?' + params.toString(),
+        args: { trip: trip.id, seats: [...seats[direction]], total },
+      }
+    })
+  }
+
   const { lang } = useLanguage(), t = (vi,en) => lang === 'vi' ? vi : en
   const { user } = useAuth(), login = useLoginPrompt(), navigate = useNavigate()
   const wanted = Math.min(10, Math.max(1, Number(params.get('people')) || 1))
@@ -23,11 +49,14 @@ function Checkout({ params }) {
     return { out, back }
   }, [params])
   const { data, error, refresh } = useBusResource(fetchTrips, 10000)
-  const [seats, setSeats] = useState({ out: [], back: [] })
-  const [name, setName] = useState(''), [phone, setPhone] = useState('')
+  const [seats, setSeats] = useSessionDraftState(`bus-roundtrip:${params.get('out')}:${params.get('back')}:${wanted}:seats`, { out: [], back: [] })
+  const [name, setName] = useSessionDraftState(`bus-roundtrip:${params.get('out')}:${params.get('back')}:${wanted}:name`, ''), [phone, setPhone] = useSessionDraftState(`bus-roundtrip:${params.get('out')}:${params.get('back')}:${wanted}:phone`, '')
   const [busy, setBusy] = useState(false), [failure, setFailure] = useState(null)
-  const locked = useRef(false), pending = useRef(null)
-  const [uncertain,setUncertain] = useState(false)
+  const [savedPending, savePending] = useSessionDraftState(`bus-roundtrip:${params.get('out')}:${params.get('back')}:${wanted}:pending`, null)
+  const locked = useRef(false), pending = useRef(savedPending)
+  function setPending(value) { pending.current = value; savePending(value) }
+  pending.current = savedPending
+  const uncertain = !!savedPending
   const account = useRef(user?.id)
   account.current = user?.id
   async function deadline(action) {
@@ -37,18 +66,15 @@ function Checkout({ params }) {
   }
   useEffect(() => {
     if (data && !pending.current) setSeats(s => ({ out: s.out.filter(code => !data.out.taken.includes(code)), back: s.back.filter(code => !data.back.taken.includes(code)) }))
-  }, [data])
-  const signature = JSON.stringify([params.get('out'),params.get('back'),seats,name.trim(),phone.trim()])
-  const request = useMemo(() => ({ signature, key: crypto.randomUUID() }), [signature])
+  }, [data, setSeats])
   const valid = data && data.out.bookable && data.back.bookable && data.out.payment.online && data.back.payment.online &&
     data.out.route.from_stop === data.back.route.to_stop && data.out.route.to_stop === data.back.route.from_stop &&
     new Date(data.back.departs_at) > new Date(data.out.arrives_at) && Boolean(data.out.operator.is_simulated) === Boolean(data.back.operator.is_simulated)
-  async function submit(event) {
+  function submit(event) {
     event.preventDefault()
     if (!user) { login(t('Đăng nhập để giữ ghế khứ hồi', 'Log in to hold round-trip seats')); return }
-    if (locked.current || !valid || error || seats.out.length !== wanted || seats.back.length !== wanted) return
-    pending.current = { user:user.id, args:{ out: data.out.id, back: data.back.id, outSeats: seats.out, backSeats: seats.back, name: name.trim(), phone: phone.trim(), key: request.key, outTotal: data.out.price * wanted, backTotal: data.back.price * wanted } }
-    await completeRequest()
+    if (locked.current || uncertain || !valid || error || seats.out.length !== wanted || seats.back.length !== wanted) return
+    planBooking(buildCartItem)
   }
   async function completeRequest() {
     if (locked.current || !pending.current || pending.current.user!==account.current) return
@@ -56,16 +82,15 @@ function Checkout({ params }) {
     locked.current=true; setBusy(true); setFailure(null)
     try {
       const order=await deadline(()=>reserveBusRoundtrip(original.args))
-      if(account.current===original.user) navigate(`/bus/roundtrip/ticket/${order.id}`)
+      if(account.current===original.user) { clearPageDraft(original.user, `bus-roundtrip:${params.get('out')}:${params.get('back')}:${wanted}`); navigate(`/bus/roundtrip/ticket/${order.id}`) }
     } catch(err) {
       try {
         const saved=await deadline(()=>busRoundtripForRequest(original.args.key))
-        if(saved?.id) { if(account.current===original.user) navigate(`/bus/roundtrip/ticket/${saved.id}`); return }
+        if(saved?.id) { if(account.current===original.user) { clearPageDraft(original.user, `bus-roundtrip:${params.get('out')}:${params.get('back')}:${wanted}`); navigate(`/bus/roundtrip/ticket/${saved.id}`) }; return }
       } catch { /* Keep the original request for a safe retry after reconnecting. */ }
       if(account.current!==original.user) return
       const definite = /^[0-9A-Z]{5}$/.test(err?.code ?? '')
-      if(definite) {pending.current=null;setUncertain(false);refresh()}
-      else setUncertain(true)
+      if(definite) {setPending(null);refresh()}
       setFailure(busError(err,lang))
     } finally { locked.current=false;setBusy(false) }
   }
@@ -75,8 +100,9 @@ function Checkout({ params }) {
   }
   const day = date => new Date(date).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' })
   const backLink = data ? `/tickets?${new URLSearchParams({ type:'bus',from:data.out.route.from_stop,to:data.out.route.to_stop,date:day(data.out.departs_at),back:day(data.back.departs_at),people:String(wanted),...(params.get('operator') ? { operator:params.get('operator') } : {}) })}` : '/tickets?type=bus'
-  return <div className="mx-auto max-w-[1120px] px-5 py-10 md:px-8">
+  return <div className="service-page max-w-[1120px]">
     <Link to={backLink} className="font-semibold text-chili">← {t('Chọn lại hai chuyến', 'Choose departures again')}</Link>
+    <BookingProgress stage={1} lang={lang} selectionLabel={t('Chọn hai chuyến','Choose both departures')} detailsLabel={t('Ghế & hành khách','Seats & passengers')} />
     <h1 className="my-4 text-3xl font-bold">{t('Chọn ghế khứ hồi, thanh toán một lần', 'Round-trip seats, one payment')}</h1>
     <p className="mb-5 text-ink-muted">{t(`Chọn ${wanted} ghế ở mỗi lượt. Chỉ giữ chỗ khi cả hai lượt còn đủ ghế; thời gian giữ là 15 phút.`, `Choose ${wanted} seats on each leg. Both are held together for 15 minutes only if all seats are available.`)}</p>
     {error && <div role="alert" className="mb-4 rounded-xl border border-line p-4">{busError(error,lang)} <button type="button" onClick={refresh} className="ml-2 text-chili underline">{t('Thử lại','Retry')}</button></div>}
@@ -88,22 +114,23 @@ function Checkout({ params }) {
         <fieldset disabled={busy || uncertain} className="contents">
         <div className="grid min-w-0 gap-5">{['out','back'].map(direction => {
           const trip = data[direction]
-          return <section key={direction} aria-label={direction === 'out' ? t('Ghế lượt đi','Outbound seats') : t('Ghế lượt về','Return seats')} className="min-w-0 rounded-2xl border border-line bg-surface p-4 shadow-soft sm:p-5">
+          return <section id={'bus-roundtrip-seats-'+direction} tabIndex={-1} key={direction} className="min-w-0 scroll-mt-28 rounded-2xl border border-line bg-surface p-4 shadow-soft outline-none sm:p-5" aria-label={direction === 'out' ? t('Ghế lượt đi','Outbound seats') : t('Ghế lượt về','Return seats')}>
             <h2 className="font-bold">{direction === 'out' ? t('Lượt đi','Outbound') : t('Lượt về','Return')} · {trip.route.from_name} → {trip.route.to_name}</h2>
-            <p className="mt-1 text-sm text-ink-muted">{busDate(trip.departs_at,lang)} {busTime(trip.departs_at,lang)} · {trip.operator.name} · {busMoney(trip.price)}/{t('khách','passenger')}</p>
+            <p className="mt-1 text-sm text-ink-muted">{busDate(trip.departs_at,lang)} {busTime(trip.departs_at,lang)} · {serviceDisplayName(trip.operator.name,lang)} · {busMoney(trip.price)}/{t('khách','passenger')}</p>
             <p className="my-3 text-sm">{t('Đã chọn','Selected')}: {seats[direction].join(', ') || '—'} · {seats[direction].length}/{wanted}</p>
             <SeatMap layout={trip.layout} taken={trip.taken} selected={seats[direction]} onSeat={code => toggle(direction,code)} lang={lang} />
+            {seats[direction].length===wanted&&<button type="button" onClick={()=>focusBookingStep(direction==='out'?'bus-roundtrip-seats-back':'bus-roundtrip-passengers')} className="mt-4 min-h-11 w-full rounded-full bg-chili px-4 py-2.5 font-semibold text-chili-ink">{direction==='out'?t('Tiếp tục: Chọn ghế lượt về','Continue: return seats'):t('Tiếp tục: Thông tin hành khách','Continue: passenger details')}</button>}
           </section>
         })}</div>
-        <aside className="min-w-0 rounded-2xl border border-line bg-surface p-5 shadow-soft lg:sticky lg:top-24">
+        <aside id="bus-roundtrip-passengers" tabIndex={-1} className="min-w-0 scroll-mt-28 outline-none rounded-2xl border border-line bg-surface p-5 shadow-soft lg:sticky lg:top-24">
           <h2 className="mb-4 text-lg font-bold">{t('Thông tin hành khách','Passenger contact')}</h2>
           <label className="block text-sm font-semibold">{t('Họ tên người đi','Passenger name')}<input required minLength={2} maxLength={150} value={name} onChange={e=>setName(e.target.value)} className={field} autoComplete="name" /></label>
           <label className="mt-3 block text-sm font-semibold">{t('Số điện thoại','Phone')}<input required type="tel" inputMode="tel" minLength={9} maxLength={25} value={phone} onChange={e=>setPhone(e.target.value)} className={field} autoComplete="tel" /></label>
           <dl className="mt-5 grid grid-cols-2 gap-2 text-sm"><dt>{t('Lượt đi','Outbound')}</dt><dd className="text-right">{busMoney(data.out.price*wanted)}</dd><dt>{t('Lượt về','Return')}</dt><dd className="text-right">{busMoney(data.back.price*wanted)}</dd></dl>
           <p className="mt-3 flex justify-between border-t border-line pt-3 font-bold"><span>{t('Tổng hai lượt','Both legs total')}</span><span className="text-chili">{busMoney((data.out.price+data.back.price)*wanted)}</span></p>
-          <p className="mt-3 text-sm text-ink-muted">{data.out.operator.is_simulated ? t('Xác nhận thanh toán giả lập cho cả hai lượt, không chuyển tiền.','Confirm simulated payment for both legs without a bank transfer.') : t('Thanh toán bằng một QR và một nội dung chuyển khoản chung. Cả hai vé được xác nhận khi nhận đủ tiền.','One QR and transfer reference pay for both legs. Both tickets are confirmed when the full amount arrives.')}</p>
+          <p className="mt-3 text-sm text-ink-muted">{data.out.operator.is_simulated ? t('Cả hai lượt tự xác nhận khi đơn hoàn tất và còn đủ ghế. Không thu tiền vé xe.','Both legs confirm automatically at checkout if seats are available. No bus fare is charged.') : t('Thanh toán bằng một QR và một nội dung chuyển khoản chung. Cả hai vé được xác nhận khi nhận đủ tiền.','One QR and transfer reference pay for both legs. Both tickets are confirmed when the full amount arrives.')}</p>
           {failure && <p role="alert" className="mt-3 text-sm text-chili">{failure}</p>}
-          <button type="submit" disabled={busy || !valid || !!error || seats.out.length !== wanted || seats.back.length !== wanted} className="mt-4 min-h-11 w-full rounded-full bg-chili px-4 py-3 font-semibold text-chili-ink disabled:opacity-50">{busy ? t('Đang giữ ghế…','Holding seats…') : t('Giữ ghế và thanh toán chung','Hold seats and pay together')}</button>
+          <button type="submit" disabled={busy || uncertain || !valid || !!error || seats.out.length !== wanted || seats.back.length !== wanted} className="mt-4 min-h-11 w-full rounded-full bg-chili px-4 py-3 font-semibold text-chili-ink disabled:opacity-50">{busy ? t('Đang giữ ghế…','Holding seats…') : t('Lưu vé & xem lịch trình','Save selection & review itinerary')}</button>
         </aside>
         </fieldset>
       </form>

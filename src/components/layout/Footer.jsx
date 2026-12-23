@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import { useToast } from '../ui/Toast.jsx'
 import { NavLink } from 'react-router-dom'
-import { EnvelopeSimple, FacebookLogo, InstagramLogo, TiktokLogo, CheckCircle } from '@phosphor-icons/react'
+import { CaretDown, EnvelopeSimple, FacebookLogo, InstagramLogo, TiktokLogo, CheckCircle } from '@phosphor-icons/react'
 import LogoMark from '../ui/LogoMark.jsx'
 import Wordmark from '../ui/Wordmark.jsx'
 import { useLanguage } from '../../i18n/LanguageContext.jsx'
@@ -9,30 +9,28 @@ import { supabase, hasSupabase } from '../../lib/supabaseClient.js'
 
 const CONTENT = {
   vi: {
-    blurb: 'Ăn ngon, đi vui, lịch trình vừa ý — cùng cộng đồng yêu ẩm thực Việt.',
     newsletterPlaceholder: 'Email của bạn',
     newsletterSuccess: 'Đã đăng ký! Cảm ơn bạn.',
     newsletterError: 'Có lỗi xảy ra, thử lại nhé.',
     newsletterDuplicate: 'Email này đã đăng ký rồi.',
     cols: [
-      { title: 'Sản phẩm', links: [{ to: '/explore', label: 'Khám phá' }, { to: '/#thanh-pho', label: 'Các thành phố' }, { to: '/explore?view=3d', label: 'Khám phá 3D' }, { to: '/su-kien', label: 'Sự kiện ẩm thực' }, { to: '/uu-dai', label: 'Ưu đãi' }, { to: '/plan', label: 'Lịch trình' }, { to: '/tickets?type=bus', label: 'Vé xe khách' }, { to: '/tickets?type=flight', label: 'Vé máy bay Demo' }, { to: '/community', label: 'Cộng đồng du lịch' }] },
+      { title: 'Sản phẩm', links: [{ to: '/explore', label: 'Khám phá' }, { to: '/#thanh-pho', label: 'Các thành phố' }, { to: '/explore?view=3d', label: 'Khám phá 3D' }, { to: '/su-kien', label: 'Sự kiện ẩm thực' }, { to: '/uu-dai', label: 'Ưu đãi' }, { to: '/plan', label: 'Lịch trình' }, { to: '/tickets?type=bus', label: 'Vé xe khách' }, { to: '/tickets?type=flight', label: "Vé máy bay" }, { to: '/community', label: 'Cộng đồng du lịch' }] },
       { title: 'Công ty', links: [{ to: '/about', label: 'Về chúng tôi' }, { to: '/blog', label: 'Blog ẩm thực' }, { to: '/hop-tac', label: 'Hợp tác với FoodTrip' }] },
       { title: 'Hỗ trợ', links: [{ to: '/help', label: 'Trung tâm trợ giúp' }, { to: '/permissions', label: 'Vai trò & quyền truy cập' }, { to: '/contact', label: 'Liên hệ' }, { to: '/terms', label: 'Điều khoản' }, { to: '/privacy', label: 'Quyền riêng tư' }, { to: '/ghi-cong-anh', label: 'Nguồn ảnh' }] },
     ],
-    bottom: '© 2026 FoodTrip. Made with vị giác tại Việt Nam.',
+    bottom: '© 2026 FoodTrip',
   },
   en: {
-    blurb: 'Eat well, travel happy, itinerary just right — for Vietnam’s food-loving community.',
     newsletterPlaceholder: 'Your email',
     newsletterSuccess: "You're subscribed! Thanks.",
     newsletterError: 'Something went wrong — please try again.',
     newsletterDuplicate: 'That email is already subscribed.',
     cols: [
-      { title: 'Product', links: [{ to: '/explore', label: 'Explore' }, { to: '/#thanh-pho', label: 'Cities' }, { to: '/explore?view=3d', label: '3D explorer' }, { to: '/su-kien', label: 'Food events' }, { to: '/uu-dai', label: 'Offers' }, { to: '/plan', label: 'Itinerary' }, { to: '/tickets?type=bus', label: 'Bus tickets' }, { to: '/tickets?type=flight', label: 'Demo flights' }, { to: '/community', label: 'Travel community' }] },
+      { title: 'Product', links: [{ to: '/explore', label: 'Explore' }, { to: '/#thanh-pho', label: 'Cities' }, { to: '/explore?view=3d', label: '3D explorer' }, { to: '/su-kien', label: 'Food events' }, { to: '/uu-dai', label: 'Offers' }, { to: '/plan', label: 'Itinerary' }, { to: '/tickets?type=bus', label: 'Bus tickets' }, { to: '/tickets?type=flight', label: "Flights" }, { to: '/community', label: 'Travel community' }] },
       { title: 'Company', links: [{ to: '/about', label: 'About us' }, { to: '/blog', label: 'Food blog' }, { to: '/hop-tac', label: 'Partner with FoodTrip' }] },
       { title: 'Support', links: [{ to: '/help', label: 'Help center' }, { to: '/permissions', label: 'Roles & permissions' }, { to: '/contact', label: 'Contact' }, { to: '/terms', label: 'Terms' }, { to: '/privacy', label: 'Privacy' }, { to: '/ghi-cong-anh', label: 'Photo credits' }] },
     ],
-    bottom: '© 2026 FoodTrip. Made with a taste for Vietnam.',
+    bottom: '© 2026 FoodTrip',
   },
 }
 
@@ -44,10 +42,11 @@ const SOCIAL_LINKS = [
   { Icon: TiktokLogo, label: 'TikTok', href: null },
 ]
 
-export default function Footer() {
+function Footer() {
   const toast = useToast()
   const { lang } = useLanguage()
   const c = CONTENT[lang]
+  const [openGroup, setOpenGroup] = useState(null)
   const [email, setEmail] = useState('')
   const [status, setStatus] = useState('idle') // idle | busy | success | error | duplicate
 
@@ -68,24 +67,23 @@ export default function Footer() {
   }
 
   return (
-    <footer className="no-print border-t border-line pt-12 pb-8">
+    <footer className="no-print border-t border-line bg-surface pt-8 pb-6 font-display">
       <div className="max-w-[1180px] mx-auto px-5 md:px-8">
-        <div className="grid gap-10 grid-cols-2 md:grid-cols-[1.3fr_1fr_1fr_1fr]">
+        <div className="grid gap-x-6 gap-y-1 md:grid-cols-[1.3fr_1fr_1fr_1fr]">
           {/* Full width on phones: in half a column the email box was too
               narrow to show its own placeholder. */}
-          <div className="col-span-2 md:col-span-1">
+          <div className="mb-3 min-w-0 md:mb-0">
             <div className="flex items-center gap-2 font-display font-bold text-xl mb-3">
               <LogoMark size={26} />
               <Wordmark />
             </div>
-            <p className="text-md text-ink-muted max-w-[32ch] mb-4">{c.blurb}</p>
             <form className="flex gap-2 max-w-[340px]" onSubmit={handleSubscribe}>
               <input
                 type="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder={c.newsletterPlaceholder}
+                placeholder={lang === 'vi' ? 'Nhập email nhận tin' : 'Email for updates'}
                 aria-label={c.newsletterPlaceholder}
                 className="flex-1 min-w-0 px-3.5 py-[11px] rounded-full border-[1.5px] border-line-strong bg-transparent text-md placeholder:text-ink-faint"
               />
@@ -103,13 +101,18 @@ export default function Footer() {
             {status === 'error' && <p className="text-sm text-chili font-medium mt-2">{c.newsletterError}</p>}
           </div>
 
-          {c.cols.map((col) => (
-            <div key={col.title}>
-              <h4 className="font-utility text-xs uppercase tracking-wider text-ink-faint mb-4">{col.title}</h4>
-              <ul className="flex flex-col gap-2.5">
+          {c.cols.map((col, i) => (
+            <div key={col.title} className="border-t border-line md:border-0">
+              <h4 className="mb-3 hidden font-bold md:block">{col.title}</h4>
+              <button type="button" className="flex min-h-11 w-full items-center justify-between font-bold md:hidden"
+                aria-expanded={openGroup === i} aria-controls={'footer-links-' + i}
+                onClick={() => setOpenGroup(openGroup === i ? null : i)}>
+                {col.title}<CaretDown aria-hidden size={17} className={openGroup === i ? 'rotate-180' : ''} />
+              </button>
+              <ul id={'footer-links-' + i} className={openGroup === i ? 'block' : 'hidden md:block'}>
                 {col.links.map((l) => (
                   <li key={l.label}>
-                    <NavLink to={l.to} className="text-md opacity-85 hover:opacity-100 hover:text-chili transition-colors">{l.label}</NavLink>
+                    <NavLink to={l.to} className="inline-flex min-h-11 items-center text-sm md:min-h-9 text-ink-muted hover:text-chili transition-colors">{l.label}</NavLink>
                   </li>
                 ))}
               </ul>
@@ -117,7 +120,7 @@ export default function Footer() {
           ))}
         </div>
 
-        <div className="flex justify-between items-center flex-wrap gap-3 mt-12 pt-5 border-t border-line text-sm text-ink-faint">
+        <div className="flex justify-between items-center flex-wrap gap-3 mt-7 pt-5 border-t border-line text-sm text-ink-faint">
           <span>{c.bottom}</span>
           <div className="flex gap-3 empty:hidden">
             {SOCIAL_LINKS.filter((s) => s.href).map(({ Icon, label, href }) => (
@@ -138,3 +141,5 @@ export default function Footer() {
     </footer>
   )
 }
+
+export default memo(Footer)

@@ -54,10 +54,10 @@ export default function AvatarPicker({ lang }) {
         : <span aria-hidden="true" className="grid h-20 w-20 shrink-0 place-items-center rounded-full bg-chili font-display text-3xl font-bold text-chili-ink">{initial}</span>}
       <div className="grid min-w-0 gap-2">
         <div className="flex flex-wrap gap-2">
-          <button type="button" disabled={busy} onClick={() => input.current?.click()} className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-line-strong bg-surface px-4 py-2 font-utility text-sm font-semibold hover:border-chili hover:text-chili disabled:opacity-50">
+          <button type="button" disabled={busy} onClick={() => input.current?.click()} className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-line-strong bg-surface px-4 py-2 font-display text-sm font-semibold hover:border-chili hover:text-chili disabled:opacity-50">
             <Camera size={16} />{busy ? c.uploading : photo ? c.change : c.add}
           </button>
-          {photo && <button type="button" disabled={busy} onClick={remove} className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 py-2 font-utility text-sm font-semibold text-ink-muted hover:text-chili disabled:opacity-50"><Trash size={16} />{c.remove}</button>}
+          {photo && <button type="button" disabled={busy} onClick={remove} className="inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 py-2 font-display text-sm font-semibold text-ink-muted hover:text-chili disabled:opacity-50"><Trash size={16} />{c.remove}</button>}
         </div>
         <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={choose} />
         <p className="text-xs text-ink-muted">{c.hint}</p>

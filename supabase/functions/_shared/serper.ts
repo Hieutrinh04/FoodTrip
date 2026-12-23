@@ -22,12 +22,11 @@ export type SerperItem = {
   date?: string
 }
 
-// The Serper keys in the order they are tried: the main one, then a backup
-// that takes over when the main account runs out of credits.
-const KEY_NAMES = ['SERPER_API_KEY', 'SERPER_API_KEY_BACKUP']
+// Preserve the main key and both backups, trying them in this order.
+const KEY_NAMES = ['SERPER_API_KEY', 'SERPER_API_KEY_BACKUP', 'SERPER_API_KEY_BACKUP_2']
 
 export function serperKeys() {
-  return KEY_NAMES.map((name) => Deno.env.get(name)).filter((key): key is string => Boolean(key))
+  return [...new Set(KEY_NAMES.map((name) => Deno.env.get(name)?.trim()).filter((key): key is string => Boolean(key)))]
 }
 
 /**

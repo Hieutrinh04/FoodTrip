@@ -92,19 +92,19 @@ export default function EventsPage() {
   const shown = state.events.filter((e) => showPast || e.when.status !== 'past')
 
   return (
-    <div className="stagger-in mx-auto max-w-[1180px] px-5 py-12 md:px-8 md:py-16">
+    <div className="stagger-in mx-auto max-w-[1180px] px-4 py-6 md:px-8 md:py-10">
       <span className="eyebrow eyebrow-tick">{c.eyebrow}</span>
-      <SplitHeadline text={c.title} className="mt-3 text-3xl font-bold leading-[1.15] md:text-4xl" />
-      <p className="mt-3 max-w-[70ch] text-ink-muted">{c.sub}</p>
+      <SplitHeadline text={c.title} className="mt-2 text-3xl font-bold md:text-4xl" />
+      <p className="mt-2 max-w-[65ch] text-ink-muted">{c.sub}</p>
 
-      <div className="mt-6 flex flex-wrap items-center gap-3">
+      <div className="mt-5 flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface p-3">
         <select value={cityId} onChange={(e) => setParams(e.target.value ? { city: e.target.value } : {}, { replace: true })} aria-label={c.allCities}
-          className="rounded-full border-[1.5px] border-line-strong bg-paper px-4 py-2 font-utility text-sm font-semibold">
+          className="min-h-11 w-full min-w-0 rounded-xl border border-line-strong bg-paper/60 px-3 py-2 text-base font-medium sm:w-auto sm:text-sm">
           <option value="">{c.allCities}</option>
           {CITIES.map((city) => <option key={city.id} value={city.id}>{city.name[lang]}</option>)}
         </select>
-        <label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" checked={showPast} onChange={(e) => setShowPast(e.target.checked)} />{c.showPast}</label>
-        <div className="ml-auto">
+        <label className="inline-flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={showPast} onChange={(e) => setShowPast(e.target.checked)} />{c.showPast}</label>
+        <div className="sm:ml-auto">
           {!user ? <button type="button" onClick={() => openLogin(c.signIn)} className="inline-flex items-center gap-2 rounded-full border-[1.5px] border-line-strong px-4 py-2 font-utility text-sm font-semibold hover:border-chili"><Plus size={14} />{c.signIn}</button>
             : partner ? <button type="button" onClick={() => { setProposing(true); setNotice('') }} className="inline-flex items-center gap-2 rounded-full bg-chili px-4 py-2 font-utility text-sm font-semibold text-chili-ink"><Plus size={14} />{c.propose}</button>
               : <span className="text-sm text-ink-muted">{c.notPartner} <Link to="/hop-tac" className="font-semibold text-chili hover:underline">{c.becomePartner} →</Link></span>}
@@ -215,10 +215,10 @@ export function EventPage() {
   const when = eventStatus(event)
   const location = event.lat != null ? { lat: event.lat, lng: event.lng } : null
   return (
-    <div className="mx-auto max-w-[900px] px-5 py-10 md:px-8 md:py-14">
+    <div className="mx-auto max-w-[900px] px-4 py-6 md:px-8 md:py-10">
       <Link to="/su-kien" className="inline-flex items-center gap-2 font-utility text-sm font-semibold text-ink-muted hover:text-chili"><ArrowLeft size={16} />{c.back}</Link>
       {event.image_url && <img src={event.image_url} alt="" referrerPolicy="no-referrer" loading="eager" className="mt-5 h-56 w-full rounded-2xl object-cover md:h-72" />}
-      <div className="mt-6 flex flex-wrap items-center gap-3"><StatusBadge status={when.status} lang={lang} />{city && <Link to={`/thanh-pho/${city.id}`} className="font-utility text-xs font-bold uppercase tracking-wide text-ink-faint hover:text-chili">{city.name[lang]}</Link>}</div>
+      <div className="mt-5 flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface p-3"><StatusBadge status={when.status} lang={lang} />{city && <Link to={`/thanh-pho/${city.id}`} className="font-utility text-xs font-bold uppercase tracking-wide text-ink-faint hover:text-chili">{city.name[lang]}</Link>}</div>
       <h1 className="mt-3 text-3xl font-bold leading-tight md:text-4xl">{eventTitle(event, lang)}</h1>
       <p className="mt-4 whitespace-pre-line text-ink-muted">{event.summary}</p>
       <dl className="mt-6 grid gap-3 rounded-xl border border-line bg-surface p-5 text-sm sm:grid-cols-[auto_1fr]">

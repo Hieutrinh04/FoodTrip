@@ -87,7 +87,7 @@ function buildRows({ city, days, startDate, people, budget, transport, lang }) {
   return rows
 }
 
-export function buildItineraryWorkbook({ city, days, hotels = [], tours = [], startDate, people, budget, transport, lang = 'vi' }) {
+export function buildItineraryWorkbook({ city, days, hotels = [], tours = [], services = [], startDate, people, budget, transport, lang = 'vi' }) {
   const rows = buildRows({ city, days, startDate, people, budget, transport, lang })
   const sheet = XLSX.utils.aoa_to_sheet(rows)
   sheet['!cols'] = [
@@ -108,12 +108,17 @@ export function buildItineraryWorkbook({ city, days, hotels = [], tours = [], st
       lang === 'vi' ? ['Tour','Đơn vị tổ chức','Điểm hẹn','Khởi hành (UTC+7)','Kết thúc (UTC+7)','Giá tham khảo / người (VND)','Số người','Tổng tham khảo (VND)','Mã lịch khởi hành'] : ['Tour','Operator','Meeting point','Starts (UTC+7)','Ends (UTC+7)','Quoted price / person (VND)','People','Quoted total (VND)','Departure ID'],
       ...tours.map((tour) => [tour.title,tour.operator_name,tour.meeting_point,
         `${vnDate(tour.starts_at)} ${vnTime(tour.starts_at)}`,`${vnDate(tour.ends_at)} ${vnTime(tour.ends_at)}`,
-        Number(tour.price),Number(people),Number(tour.price)*Number(people),tour.id]),
+        Number(tour.averagePrice ?? tour.price),Number(people),tour.partyTotal ?? Number(tour.price)*Number(people),tour.id]),
     ]
     const tourSheet = XLSX.utils.aoa_to_sheet(tourRows)
     tourSheet['!cols'] = [36,28,40,22,22,26,12,26,38].map((wch) => ({ wch }))
     tourSheet['!merges'] = [{ s:{ r:0,c:0 },e:{ r:0,c:8 } }]
     XLSX.utils.book_append_sheet(workbook,tourSheet,lang === 'vi' ? 'Tour đã chọn' : 'Selected tours')
+  }
+  if(services.length){
+    const sheet=XLSX.utils.aoa_to_sheet([lang==='vi'?['Dịch vụ trong đơn','Hành trình / ngày giờ','Giá dịch vụ (VND)']:['Booked service','Journey / dates','Catalogue fare (VND)'],...services.map(row=>[row.title,row.summary,Number(row.total??0)])])
+    sheet['!cols']=[{wch:30},{wch:85},{wch:25}]
+    XLSX.utils.book_append_sheet(workbook,sheet,lang==='vi'?'Dịch vụ trong đơn':'Booking services')
   }
   return workbook
 }
@@ -123,4 +128,16 @@ export function exportItineraryToExcel(options) {
   const workbook = buildItineraryWorkbook(options)
   const fileName = `foodtrip-${city.id}-${days.length}${lang === 'vi' ? 'ngay' : 'day'}.xlsx`
   XLSX.writeFile(workbook, fileName)
+}
+
+export function exportServiceItineraryToExcel(rows,lang='vi') {
+  const workbook=XLSX.utils.book_new()
+  const sheet=XLSX.utils.aoa_to_sheet([
+    [lang==='vi'?'Hành trình dịch vụ FoodTrip — bản xem trước, không phải xác nhận thanh toán':'FoodTrip service itinerary — preview, not a payment confirmation'],
+    lang==='vi'?['Dịch vụ','Hành trình / ngày giờ','Giá dịch vụ (VND)']:['Service','Journey / dates','Catalogue fare (VND)'],
+    ...rows.map(row=>[row.title,row.summary,Number(row.total??0)])
+  ])
+  sheet['!cols']=[{wch:30},{wch:85},{wch:25}]
+  XLSX.utils.book_append_sheet(workbook,sheet,lang==='vi'?'Hành trình':'Itinerary')
+  XLSX.writeFile(workbook,'foodtrip-itinerary.xlsx')
 }

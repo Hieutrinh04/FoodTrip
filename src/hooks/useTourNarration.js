@@ -41,6 +41,11 @@ export function useTourNarration({ contentKey, script, lang, arrivalKey=null, ar
   const stop = useCallback(() => {
     clearTimeout(timer.current);suppressed.current=latest.current.arrivalKey;resetPlayback()
   },[resetPlayback])
+  useLayoutEffect(()=>{
+    const controls=input.current
+    controls.stopTourVoice=stop
+    return ()=>{delete controls.stopTourVoice}
+  },[input,stop])
   const start=useCallback((audio,key,source)=>{
     if(!audio)return false
     clearTimeout(timer.current);playing.current={key,track:audio,source}
@@ -59,7 +64,7 @@ export function useTourNarration({ contentKey, script, lang, arrivalKey=null, ar
     if(suppressed.current!==arrivalKey)suppressed.current=null
     if(!enabled||!autoRead||!supported||!arrivalTrack||readKeys.current.has(arrivalKey)||suppressed.current===arrivalKey)return undefined
     const pending=setTimeout(()=>{
-      if(latest.current.arrivalKey!==arrivalKey||!latest.current.enabled||document.hidden||readKeys.current.has(arrivalKey))return
+      if(input.current.life?.kind==='talk'||latest.current.arrivalKey!==arrivalKey||!latest.current.enabled||document.hidden||readKeys.current.has(arrivalKey))return
       const status=controller.current?.state.status
       if(playing.current.key===arrivalKey&&['playing','loading','paused'].includes(status)){
         if(status==='playing')readKeys.current.add(arrivalKey)
@@ -69,7 +74,7 @@ export function useTourNarration({ contentKey, script, lang, arrivalKey=null, ar
     },700)
     timer.current=pending
     return ()=>clearTimeout(pending)
-  }, [enabled, autoRead, supported, arrivalTrack, arrivalKey, start,session])
+  }, [enabled, autoRead, supported, arrivalTrack, arrivalKey, start,session,input])
   const resetAutoHistory=useCallback(()=>{
     readKeys.current.clear();suppressed.current=null;setSession(value=>value+1)
   },[])

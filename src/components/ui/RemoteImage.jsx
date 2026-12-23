@@ -58,8 +58,9 @@ function sizedForGoogle(src, box, sizeHint) {
   return src
 }
 
-export default function RemoteImage({ src, alt = '', className = '', sizeHint = '', fallback = null, loading = 'lazy' }) {
+export default function RemoteImage({ src, alt = '', className = '', sizeHint = '', fallback = null, loading = 'lazy', retryOriginal = false }) {
   const [failed, setFailed] = useState(false)
+  const [original, setOriginal] = useState(null)
   const ref = useRef(null)
   // null until the box has been measured. Measured before the first paint
   // (layout effect), so no request is ever made at the wrong size and then
@@ -80,7 +81,7 @@ export default function RemoteImage({ src, alt = '', className = '', sizeHint = 
   if (!src || failed) return fallback
 
   const needsMeasure = GOOGLE_PHOTO.test(src)
-  const resolved = needsMeasure && box === null ? undefined : sizedForGoogle(src, box, sizeHint)
+  const resolved = original === src ? src : needsMeasure && box === null ? undefined : sizedForGoogle(src, box, sizeHint)
 
   return (
     <img
@@ -89,7 +90,10 @@ export default function RemoteImage({ src, alt = '', className = '', sizeHint = 
       alt={alt}
       loading={loading}
       referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
+      onError={() => {
+        if (retryOriginal && resolved && resolved !== src) setOriginal(src)
+        else setFailed(true)
+      }}
       className={className}
     />
   )

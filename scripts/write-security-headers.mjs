@@ -18,8 +18,11 @@ const START = '# --- security headers (npm run headers) ---'
 const END = '# --- end security headers ---'
 const current = await readFile(headersPath, 'utf8')
 const block = `${START}\n${headersFileBlock()}\n${END}`
-const next = current.includes(START)
-  ? current.replace(new RegExp(`${START}[\\s\\S]*?${END}`), block)
+const start = current.indexOf(START)
+const end = current.indexOf(END, start + START.length)
+if (start >= 0 && end < 0) throw new Error('Missing end marker in public/_headers')
+const next = start >= 0
+  ? current.slice(0, start) + block + current.slice(end + END.length)
   : `${block}\n\n${current}`
 await writeFile(headersPath, next)
 console.log('Security headers written to vercel.json and public/_headers')

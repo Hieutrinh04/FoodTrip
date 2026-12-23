@@ -1,3 +1,5 @@
+import PaymentItineraryGate from '../components/checkout/PaymentItineraryGate.jsx'
+import TripOrderPaymentLink from '../components/checkout/TripOrderPaymentLink.jsx'
 import { useBusResource } from '../hooks/useBusResource.js'
 import { useCallback, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -84,6 +86,7 @@ function TourPaymentForAccount({ reservationId }) {
 
   let body
   if (state.status === 'loading' || authLoading) body = <Spinner label="…" />
+  else if (state.status === 'trip-order-only') body = <TripOrderPaymentLink orderId={state.tripOrderId} />
   else if (state.status === 'auth-required') {
     body = <EmptyState icon={Lock} title={c.loginTitle} action={<button type="button" onClick={() => setAuthOpen(true)} className="rounded-full bg-chili px-6 py-[13px] font-utility text-md font-semibold text-chili-ink">{c.loginCta}</button>} />
   } else if (state.status === 'paid') body = <EmptyState icon={CheckCircle} title={c.paidTitle} body={c.paidBody} action={viewBookings} />
@@ -102,14 +105,14 @@ function TourPaymentForAccount({ reservationId }) {
   } else {
     const { payment, tour } = state
     body = (
-      <div className="grid gap-6 md:grid-cols-[320px_minmax(0,1fr)]">
-        <div className="flex flex-col items-center rounded-2xl border border-line bg-surface p-5 text-center">
+      <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-[minmax(260px,320px)_minmax(0,1fr)]">
+        <div className="flex flex-col items-center rounded-2xl border border-line bg-surface p-4 text-center sm:p-5">
           <div className="mb-3 flex items-center gap-2 font-utility text-xs font-bold uppercase tracking-wide text-ink-muted"><QrCode size={16} /> VietQR</div>
           <img src={payment.qrUrl} alt={`VietQR ${formatVnd(payment.amount)} ${payment.content}`} width={260} height={260} className="aspect-square w-full max-w-[260px] rounded-xl bg-white p-2" />
           <p className="mt-3 text-sm text-ink-muted">{c.scan}</p>
           <div className="mt-4 w-full rounded-xl bg-paper-2 px-3 py-2.5 text-left">
             <div className="font-display text-md font-bold">{tour?.title}</div>
-            <div className="mt-1 font-utility text-2xs text-ink-faint">{tour?.startsAt ? tourDate(tour.startsAt, lang) : ''} · {c.people(tour?.seats ?? 0)}</div>
+            <div className="mt-1 font-utility text-xs text-ink-muted">{tour?.startsAt ? tourDate(tour.startsAt, lang) : ''} · {c.people(tour?.seats ?? 0)}</div>
           </div>
         </div>
         <div className="flex flex-col gap-4">
@@ -120,7 +123,7 @@ function TourPaymentForAccount({ reservationId }) {
               <p className="text-sm text-ink-muted">{payment.receivedAmount>0 && <span className="mb-1 block font-semibold">{lang==='vi'?`Đã nhận ${formatVnd(payment.receivedAmount)}. Còn cần thanh toán ${formatVnd(payment.amount)}.`:`Received ${formatVnd(payment.receivedAmount)}. Remaining ${formatVnd(payment.amount)}.`}</span>}{c.waitingHint}{lastChecked && <span className="text-ink-faint"> · {c.lastChecked(lastChecked.toLocaleTimeString(lang === 'vi' ? 'vi-VN' : 'en-GB'))}</span>}</p>
             </div>
           </div>
-          <div className="rounded-2xl border border-line bg-surface px-5 py-2">
+          <div className="rounded-2xl border border-line bg-surface px-4 py-1 sm:px-5">
             <div className="pt-3 font-utility text-xs font-bold uppercase tracking-wide text-ink-muted">{c.orManual}</div>
             <CopyRow c={c} label={c.bank} value={payment.bank} />
             <CopyRow c={c} label={c.account} value={payment.accountNumber} />
@@ -134,13 +137,13 @@ function TourPaymentForAccount({ reservationId }) {
   }
 
   return (
-    <div className="stagger-in mx-auto max-w-[920px] px-5 py-10 md:px-8 md:py-14">
+    <div className="stagger-in service-page max-w-[920px]">
       <Link to="/bookings#tours" className="mb-6 flex w-fit items-center gap-2 font-utility text-md font-semibold text-ink-muted transition-colors hover:text-chili">
         <ArrowLeft size={16} /> {c.back}
       </Link>
       <span className="eyebrow eyebrow-tick">{c.eyebrow}</span>
-      <h1 className="mb-6 mt-3 text-3xl font-bold leading-[1.15] md:text-4xl">{c.title}</h1>
-      {body}
+      <h1 className="mb-6 mt-2 text-3xl font-bold">{c.title}</h1>
+      {state.status==='waiting'?<PaymentItineraryGate signature={JSON.stringify([reservationId,state.payment?.totalAmount])} rows={[{title:state.tour?.title??c.title,summary:[state.tour?.startsAt?tourDate(state.tour.startsAt,lang):'',c.people(state.tour?.seats??0)].filter(Boolean).join(' · '),total:state.payment?.catalogueAmount??state.payment?.totalAmount??state.payment?.amount}]}>{body}</PaymentItineraryGate>:body}
       {authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}
     </div>
   )

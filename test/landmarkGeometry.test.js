@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { karstGeometry, mountainGeometry, roofGeometry, roofHeight, terraceContour } from '../src/lib/landmarkGeometry.js'
+import { distantTerrace, karstGeometry, mountainGeometry, roofGeometry, roofHeight, terraceContour } from '../src/lib/landmarkGeometry.js'
 
 function finiteGeometry(g) {
   for (const name of ['position', 'normal']) for (const v of g.attributes[name].array) assert.ok(Number.isFinite(v), `${name} must stay finite`)
@@ -58,4 +58,36 @@ test('mountain ridges remain valid at the apex and on the ground', () => {
   assert.equal(g.boundingBox.max.y, 1)
   assert.ok(g.boundingBox.max.x > 0.9)
   g.dispose()
+})
+
+test('outer karsts preserve the shoreline, silhouette height and periodic seam at lower cost', () => {
+  const full = karstGeometry(34, 8, 31), far = karstGeometry(34, 8, 31, true)
+  finiteGeometry(far)
+  assert.ok(far.index.count < full.index.count * .5)
+  assert.equal(far.boundingBox.min.y, full.boundingBox.min.y)
+  assert.equal(far.boundingBox.max.y, full.boundingBox.max.y)
+  for (const name of ['position', 'normal', 'color']) {
+    const a = far.attributes[name].array
+    for (let i = 0; i < a.length; i += 29*3) {
+      assert.deepEqual(a.slice(i,i+3), a.slice(i+84,i+87))
+    }
+  }
+  full.dispose()
+  far.dispose()
+})
+
+test('Sa Pa field strips join without gaps, face upwards and keep the summit filled',()=>{
+  const [rice,bank]=distantTerrace(14,6,12/14)
+  const [cap,next]=distantTerrace(12,6)
+  for(const g of [rice,bank,cap,next])finiteGeometry(g)
+  for(let i=0;i<48;i++) {
+    for(const axis of ['getX','getZ']) {
+      assert.ok(Math.abs(rice.attributes.position[axis](48+i)-next.attributes.position[axis](2*i))<.00001)
+      assert.ok(Math.abs(cap.attributes.position[axis](48+i))<.00001)
+    }
+    assert.ok(rice.attributes.normal.getY(i)>.99 && cap.attributes.normal.getY(i)>.99)
+    const a=bank.attributes
+    assert.ok(a.normal.getX(i*2)*a.position.getX(i*2)+a.normal.getZ(i*2)*a.position.getZ(i*2)>0)
+  }
+  for(const g of [rice,bank,cap,next])g.dispose()
 })

@@ -34,13 +34,13 @@ export default function FeaturedTours({ cityId = null, cityName = '', lang, limi
         </h2>
         <Link to={searchHref} className="font-utility text-sm font-semibold text-chili hover:underline">{t('Xem tất cả tour', 'See all tours')} →</Link>
       </div>
-      <p className="mt-1 text-sm text-ink-muted">{t('Do đơn vị tour đối tác tổ chức — giữ chỗ trên FoodTrip, thanh toán sau khi đơn vị xác nhận.', 'Run by partner operators — reserve on FoodTrip, pay once the operator confirms.')}</p>
+      <p className="mt-1 text-sm text-ink-muted">{t('Tour đối tác · Thanh toán sau khi xác nhận chỗ.', 'Partner tours · Pay after confirmation.')}</p>
       {layout === 'grid'
         ? <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {shown.map((tour) => <li key={tour.tour_id}><TourCardMini tour={tour} lang={lang} size="large" className="w-full" /></li>)}
+          {shown.map((tour) => <li key={tour.tour_id}><TourCardMini tour={tour} lang={lang} size="large" className="h-full w-full" /></li>)}
         </ul>
-        : <ul className="mt-4 flex gap-3 overflow-x-auto pb-2">
-          {shown.map((tour) => <li key={tour.tour_id} className="w-[250px] shrink-0"><TourCardMini tour={tour} lang={lang} className="w-full" /></li>)}
+        : <ul className="mt-4 flex snap-x snap-mandatory gap-4 overflow-x-auto pb-2">
+          {shown.map((tour) => <li key={tour.tour_id} className="w-[83%] shrink-0 snap-start sm:w-[calc((100%-2rem)/3)] lg:w-[calc((100%-3rem)/4)]"><TourCardMini tour={tour} lang={lang} className="h-full w-full" /></li>)}
         </ul>}
     </section>
   )

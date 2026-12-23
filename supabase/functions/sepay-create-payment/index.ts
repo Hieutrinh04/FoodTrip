@@ -46,6 +46,34 @@ Deno.serve(async (req) => {
   const user = userData?.user
   if (!user) return jsonResponse({ error: 'auth-required' }, { status: 401 })
 
+  // A combined order uses one balance and one bank reference for every service.
+  if(body.tripOrderId){
+    const id=String(body.tripOrderId)
+    const {data:owner,error:ownerError}=await admin.from('trip_orders').select('user_id').eq('id',id).maybeSingle()
+    if(ownerError||!owner)return jsonResponse({error:'order-not-found'},{status:404})
+    if(owner.user_id!==user.id)return jsonResponse({error:'not-your-order'},{status:403})
+    const {data:order,error}=await admin.rpc('trip_order_payment_snapshot',{p_order:id})
+    if(error)return jsonResponse({error:'order-unavailable'},{status:503})
+    if(order.state!=='pending')return jsonResponse({status:order.state,order})
+    if(mock)return jsonResponse({status:'mock-unsupported',order})
+    const amount=Math.max(0,Number(order.transfer_total)-Number(order.received_amount))
+    if(!amount)return jsonResponse({status:'payment-review',order})
+    return jsonResponse({status:'ok',amount,totalAmount:Number(order.transfer_total),receivedAmount:Number(order.received_amount),content:order.payment_code,
+      bank:config!.bank,accountNumber:config!.accountNumber,accountName:config!.accountName,holdUntil:order.hold_until,
+      qrUrl:sepayQrUrl({bank:config!.bank,accountNumber:config!.accountNumber,amount,content:order.payment_code}),order})
+  }
+  const childKind=body.bookingId?'hotel':body.reservationId?'tour':body.busTicketId?'bus':body.flightDemoId?'flight':null
+  const childId=body.bookingId??body.reservationId??body.busTicketId??body.flightDemoId
+  if(childKind&&childId){
+    const {data:tripOrderId,error}=await admin.rpc('trip_order_for_service',{p_kind:childKind,p_ref:String(childId)})
+    if(error)return jsonResponse({error:'payment-group-unavailable'},{status:503})
+    if(tripOrderId){
+      const {data:owner}=await admin.from('trip_orders').select('user_id').eq('id',tripOrderId).maybeSingle()
+      if(owner?.user_id!==user.id)return jsonResponse({error:'not-your-order'},{status:403})
+      return jsonResponse({status:'trip-order-only',tripOrderId})
+    }
+  }
+
   // A tour reservation, payable once the operator has confirmed it
   // (supabase/migrations/20261119090000_tour_payments.sql).
   if (body.reservationId) {

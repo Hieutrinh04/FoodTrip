@@ -28,6 +28,7 @@ begin
   perform pg_temp.verify((select refund_amount=1920 and refund_status='pending' from public.bookings where id=b.id),'hotel refund is pending at actual amount');
   perform set_config('request.jwt.claim.sub',admin_id::text,true);
   perform set_config('request.jwt.claims',jsonb_build_object('sub',admin_id,'aal','aal2')::text,true);
+  perform pg_temp.verify(exists(select 1 from jsonb_array_elements(public.admin_ecosystem_operations()->'tasks') x where x->>'id'='refund-hotel:'||b.id and (x->>'amount')::bigint=1920),'operations queue uses the actual hotel refund');
   perform public.admin_complete_refund(b.id,'QA-NO-TRANSFER');
   perform pg_temp.verify((select refund_status='completed' and refund_amount=1920 from public.bookings where id=b.id),'hotel refund completion records actual amount');
 
@@ -36,6 +37,8 @@ begin
   perform set_config('request.jwt.claim.sub',customer::text,true);
   k:=public.flight_demo_reserve_seats(out_f,back_f,array['Demo bank flight'],'0900000000',gen_random_uuid(),1920000,array[72],array[71]);
   perform pg_temp.verify(k->>'payment_mode'='bank_demo' and (k->>'transfer_total')::bigint=1920,'flight roundtrip uses real small bank payment');
+  perform pg_temp.verify((select count(*)=2 from jsonb_array_elements(public.my_journey_timeline()->'events') x where x->>'id' like 'flight:'||(k->>'id')||':%'),'journey includes both flight legs once');
+  perform pg_temp.verify(not exists(select 1 from jsonb_array_elements(public.my_journey_timeline()->'events') x where x->>'id'='hotel:'||b.id),'cancelled hotel is removed from shared journey');
   begin perform public.flight_demo_confirm((k->>'id')::uuid);raise exception 'Virtual confirmation accepted';
   exception when invalid_parameter_value then perform pg_temp.verify(true,'virtual confirm cannot bypass bank receipt'); end;
   tx:=tx+1;p:=public.apply_sepay_transfer(jsonb_build_object('id',tx,'transferAmount',1000,'transferType','in','accountNumber','QA-SMALL','content',k->>'payment_code'),'QA-SMALL',false);

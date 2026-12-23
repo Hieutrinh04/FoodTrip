@@ -45,8 +45,8 @@ export const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
-  // Location only for FoodTrip itself ("Ăn gì gần đây"); no camera, microphone or payment APIs.
-  'Permissions-Policy': 'geolocation=(self), camera=(), microphone=(), payment=(), usb=(), magnetometer=(), gyroscope=()',
+  // Only FoodTrip may request geolocation or the 3D guide microphone.
+  'Permissions-Policy': 'geolocation=(self), camera=(), microphone=(self), payment=(), usb=(), magnetometer=(), gyroscope=()',
   // Keeps other windows from reaching into this one, while OAuth popups still work.
   'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
 }

@@ -9,7 +9,7 @@ const C = {
   vi: {
     paid: 'Đã ghi nhận thanh toán!', refunded: 'Đã hoàn tiền.', failed: 'Thanh toán thất bại.', pending: 'Đang chờ xác nhận thanh toán…',
     error: 'Có lỗi xảy ra khi xử lý thanh toán.', invalidSignature: 'Không xác thực được kết quả thanh toán.',
-    demoNote: 'Đây là xác nhận demo (không qua cổng thanh toán thật).',
+    demoNote: "Đây là xác nhận mô phỏng (không qua cổng thanh toán thật).",
     cancelled: 'Đơn đặt phòng đã được huỷ.', none: 'Không có giao dịch nào để hiển thị.',
     noneHint: 'Trang này hiện kết quả sau khi bạn thanh toán một đơn đặt phòng.',
     loading: 'Đang tải…', viewBookings: 'Xem lịch sử đặt phòng', backHome: 'Về trang chủ',
@@ -17,7 +17,7 @@ const C = {
   en: {
     paid: 'Payment recorded!', refunded: 'Payment refunded.', failed: 'Payment failed.', pending: 'Waiting for payment confirmation…',
     error: 'Something went wrong processing the payment.', invalidSignature: "Couldn't verify the payment result.",
-    demoNote: 'This is a demo confirmation (no real payment gateway involved).',
+    demoNote: "This is a simulated confirmation (no real payment gateway involved).",
     cancelled: 'This booking was cancelled.', none: 'There is no payment to show.',
     noneHint: 'This page shows the result after you pay for a booking.',
     loading: 'Loading…', viewBookings: 'View my bookings', backHome: 'Back home',
@@ -79,7 +79,7 @@ function BookingReturnForAccount() {
   const message = c[STATUS_MESSAGE_KEY[status]] ?? c.pending
 
   return (
-    <div className="stagger-in max-w-[560px] mx-auto px-5 md:px-8 py-16 md:py-24 text-center">
+    <div className="stagger-in mx-auto my-8 max-w-[560px] rounded-2xl border border-line bg-surface px-5 py-8 text-center md:my-14 md:px-8">
       <Icon size={48} weight="fill" className={status === 'paid' ? 'text-herb mx-auto' : status === 'failed' || status === 'error' || status === 'invalid-signature' ? 'text-chili mx-auto' : status === 'none' ? 'text-ink-faint mx-auto' : 'text-lantern mx-auto'} />
       <h1 className="text-2xl font-bold mt-4">{message}</h1>
       {status === 'none' && <p className="text-md text-ink-faint mt-2">{c.noneHint}</p>}

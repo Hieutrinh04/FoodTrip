@@ -68,7 +68,7 @@ export default function PlaceCommunityReviews({ placeId, lang, savedTick = 0 }) 
   }
 
   return (
-    <section className="mx-auto mt-14 max-w-[1180px] px-5 md:px-8" aria-labelledby="ft-reviews-title">
+    <section className="mx-auto mt-8 max-w-[1180px] px-4 md:px-8 font-display" aria-labelledby="ft-reviews-title">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 id="ft-reviews-title" className="text-xl font-bold">{c.title}</h2>
@@ -77,35 +77,35 @@ export default function PlaceCommunityReviews({ placeId, lang, savedTick = 0 }) 
             {facts.saved > 0 && <span className="inline-flex items-center gap-1"><BookmarkSimple size={13} weight="fill" className="text-herb" />{c.saved(facts.saved)}</span>}
           </p>
         </div>
-        {!editing && <button type="button" onClick={start} className="rounded-full border-[1.5px] border-line-strong px-4 py-2 font-utility text-sm font-semibold hover:border-chili hover:text-chili">{!user ? c.signIn : mine ? c.edit : c.write}</button>}
+        {!editing && <button type="button" onClick={start} className="min-h-11 rounded-full bg-chili px-5 py-2 text-sm font-bold text-chili-ink hover:shadow-soft">{!user ? c.signIn : mine ? c.edit : c.write}</button>}
       </div>
-      <p className="mt-1 text-xs text-ink-faint">{c.unverified}</p>
+      <p className="mt-1 text-xs text-ink-muted">{c.unverified}</p>
       {mine?.hidden && <p className="mt-3 rounded-lg bg-chili/10 px-3 py-2 text-sm text-chili">{c.hidden(mine.hidden_note)}</p>}
 
-      {editing && <form onSubmit={save} className="mt-4 rounded-xl border border-line bg-surface p-4">
+      {editing && <form onSubmit={save} className="mt-4 rounded-2xl border border-line bg-surface p-4">
         <fieldset><legend className="sr-only">{c.write}</legend>
           <div className="flex gap-1">{[1, 2, 3, 4, 5].map((n) => (
-            <button key={n} type="button" onClick={() => setDraft((d) => ({ ...d, rating: n }))} aria-label={c.stars(n)} aria-pressed={draft.rating === n} className="rounded p-1 text-lantern hover:scale-110">
+            <button key={n} type="button" onClick={() => setDraft((d) => ({ ...d, rating: n }))} aria-label={c.stars(n)} aria-pressed={draft.rating === n} className="grid size-11 place-items-center rounded-xl text-lantern hover:bg-lantern/10">
               <Star size={24} weight={n <= draft.rating ? 'fill' : 'regular'} />
             </button>))}</div>
         </fieldset>
         <label className="mt-3 block text-sm font-semibold">{c.comment}
-          <textarea value={draft.comment} onChange={(e) => setDraft((d) => ({ ...d, comment: e.target.value }))} rows={3} maxLength={1000} className="mt-1 w-full rounded-lg border border-line-strong bg-paper px-3 py-2 text-sm outline-none focus:border-chili" />
+          <textarea value={draft.comment} onChange={(e) => setDraft((d) => ({ ...d, comment: e.target.value }))} rows={3} maxLength={1000} className="mt-2 w-full rounded-xl border border-line-strong bg-paper/50 px-3 py-2 text-base outline-none focus:border-chili" />
         </label>
         {state.error && <p role="alert" className="mt-2 text-sm text-chili">{state.error}</p>}
         <div className="mt-3 flex flex-wrap justify-end gap-2">
-          {mine && <button type="button" disabled={state.busy} onClick={remove} className="mr-auto rounded-full border border-chili/40 px-4 py-2 font-utility text-sm font-semibold text-chili">{c.remove}</button>}
-          <button type="button" onClick={() => setEditing(false)} className="rounded-full border border-line px-4 py-2 font-utility text-sm font-semibold">{c.cancel}</button>
-          <button type="submit" disabled={state.busy} className="rounded-full bg-chili px-4 py-2 font-utility text-sm font-semibold text-chili-ink disabled:opacity-60">{state.busy ? c.saving : c.submit}</button>
+          {mine && <button type="button" disabled={state.busy} onClick={remove} className="mr-auto rounded-full border border-chili/40 min-h-11 px-4 py-2 font-display text-sm font-semibold text-chili">{c.remove}</button>}
+          <button type="button" onClick={() => setEditing(false)} className="rounded-full border border-line min-h-11 px-4 py-2 font-display text-sm font-semibold">{c.cancel}</button>
+          <button type="submit" disabled={state.busy} className="rounded-full bg-chili min-h-11 px-4 py-2 font-display text-sm font-semibold text-chili-ink disabled:opacity-60">{state.busy ? c.saving : c.submit}</button>
         </div>
       </form>}
 
       {facts.items.length > 0
         ? <ul className="mt-4 grid gap-3 md:grid-cols-2">{facts.items.map((r) => (
-          <li key={r.id} className="rounded-xl border border-line bg-surface p-4">
-            <div className="flex items-center justify-between gap-2"><span className="font-semibold">{r.author || c.anonymous}</span><Stars value={r.rating} /></div>
-            {r.comment && <p className="mt-2 text-sm text-ink-muted">{r.comment}</p>}
-            <div className="mt-2 text-2xs text-ink-faint">{new Date(r.created_at).toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-GB')}{r.updated_at && r.updated_at !== r.created_at ? ` · ${c.edited}` : ''}</div>
+          <li key={r.id} className="rounded-2xl border border-line bg-surface p-4">
+            <div className="flex items-center justify-between gap-2"><span className="min-w-0 break-words font-semibold">{r.author || c.anonymous}</span><Stars value={r.rating} /></div>
+            {r.comment && <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-ink">{r.comment}</p>}
+            <div className="mt-2 text-2xs text-ink-muted">{new Date(r.created_at).toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-GB')}{r.updated_at && r.updated_at !== r.created_at ? ` · ${c.edited}` : ''}</div>
             <ReportButton kind="place_review" id={r.id} />
           </li>))}</ul>
         : !editing && <p className="mt-4 text-sm text-ink-muted">{c.none}</p>}

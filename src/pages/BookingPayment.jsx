@@ -1,3 +1,5 @@
+import PaymentItineraryGate from '../components/checkout/PaymentItineraryGate.jsx'
+import TripOrderPaymentLink from '../components/checkout/TripOrderPaymentLink.jsx'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useToast } from '../components/ui/Toast.jsx'
 import { Link, useParams } from 'react-router-dom'
@@ -93,7 +95,7 @@ function BookingPaymentForAccount() {
         return
       }
       const data = await getSepayPayment(bookingId)
-      setState(data.status === 'ok' ? { status: 'waiting', payment: data } : { status: data.status, booking: data.booking })
+      setState(data.status === 'ok' ? { status: 'waiting', payment: data } : { status: data.status, booking: data.booking, tripOrderId: data.tripOrderId })
     } catch (error) {
       setState({ status: error.message })
     }
@@ -116,8 +118,8 @@ function BookingPaymentForAccount() {
         const row = await getBookingPaymentStatus(bookingId)
         setLastChecked(new Date())
         if (!stopped && row && row.payment_status !== 'pending') {
-          if (row.payment_status === 'paid') toast.success({ vi: 'Đã nhận thanh toán. Đơn đặt phòng đã được xác nhận!', en: 'Payment received. Your booking is confirmed!' })
-          setState((s) => ({ status: row.payment_status, booking: { ...s.payment?.booking, mock:row.payment_txn_ref==='DEMO' } }))
+          if (row.payment_status === 'paid') toast.success(row.fulfillment_status === 'confirmed' ? { vi: 'Đã nhận thanh toán và xác nhận phòng!', en: 'Payment received. Your booking is confirmed!' } : { vi: 'Đã nhận thanh toán.', en: 'Payment received.' })
+          setState((s) => ({ status: row.payment_status, booking: { ...s.payment?.booking, confirmed:row.fulfillment_status==='confirmed', mock:row.payment_txn_ref==='DEMO' } }))
         } else if(!stopped&&row){
           const payment=await getSepayPayment(bookingId)
           if(!stopped&&payment.status==='ok')setState(s=>({...s,payment}))
@@ -153,12 +155,13 @@ function BookingPaymentForAccount() {
 
   let body
   if (state.status === 'loading' || authLoading) body = <Spinner label="…" />
+  else if (state.status === 'trip-order-only') body = <TripOrderPaymentLink orderId={state.tripOrderId} />
   else if (state.status === 'auth-required') {
     body = <EmptyState icon={Lock} title={c.loginTitle} action={<button type="button" onClick={() => setAuthOpen(true)} className="rounded-full bg-chili px-6 py-[13px] font-utility text-md font-semibold text-chili-ink">{c.loginCta}</button>} />
   } else if (state.status === 'paid') {
     body = (
       <>
-        <EmptyState icon={CheckCircle} title={state.booking?.mock ? (lang === 'vi' ? 'Đã ghi nhận thanh toán thử' : 'Test payment recorded') : c.paidTitle} body={state.booking?.mock ? (lang === 'vi' ? 'Đây là giao dịch mô phỏng SePay. Không có tiền thật được chuyển; đơn được gắn nhãn DEMO.' : 'This is a simulated SePay transfer. No real funds were moved; the order is marked DEMO.') : c.paidBody} action={viewBookings} />
+        <EmptyState icon={CheckCircle} title={state.booking?.mock ? (lang === 'vi' ? 'Đã ghi nhận thanh toán thử' : 'Test payment recorded') : c.paidTitle} body={state.booking?.mock ? (lang === 'vi' ? "Đây là giao dịch mô phỏng SePay. Không có tiền thật được chuyển; đơn được gắn nhãn MÔ PHỎNG." : "This is a simulated SePay transfer. No real funds were moved; the order is marked SIMULATED.") : state.booking?.confirmed ? (lang === 'vi' ? 'Phòng của bạn đã được xác nhận.' : 'Your room is confirmed.') : c.paidBody} action={viewBookings} />
         <PaidVoucher bookingId={bookingId} lang={lang} />
       </>
     )
@@ -184,15 +187,15 @@ function BookingPaymentForAccount() {
     const { payment } = state
     const { booking } = payment
     body = (
-      <div className="grid gap-6 md:grid-cols-[320px_minmax(0,1fr)]">
-        <div className="flex flex-col items-center rounded-2xl border border-line bg-surface p-5 text-center">
+      <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-[minmax(260px,320px)_minmax(0,1fr)]">
+        <div className="flex flex-col items-center rounded-2xl border border-line bg-surface p-4 text-center sm:p-5">
           <div className="mb-3 flex items-center gap-2 font-utility text-xs font-bold uppercase tracking-wide text-ink-muted"><QrCode size={16} /> VietQR</div>
           <img src={payment.qrUrl} alt={`VietQR ${formatVnd(payment.amount)} ${payment.content}`} width={260} height={260} className="aspect-square w-full max-w-[260px] rounded-xl bg-white p-2" />
           <p className="mt-3 text-sm text-ink-muted">{c.scan}</p>
           <div className="mt-4 w-full rounded-xl bg-paper-2 px-3 py-2.5 text-left">
             <div className="font-display text-md font-bold">{booking.hotelName}</div>
             <div className="text-xs text-ink-muted">{booking.roomName}</div>
-            <div className="mt-1 font-utility text-2xs text-ink-faint">{booking.checkIn} → {booking.checkOut} · {c.stay(booking.nights, booking.guests)}</div>
+            <div className="mt-1 font-utility text-xs text-ink-muted">{booking.checkIn} → {booking.checkOut} · {c.stay(booking.nights, booking.guests)}</div>
           </div>
         </div>
 
@@ -205,7 +208,7 @@ function BookingPaymentForAccount() {
               <p className="text-sm text-ink-muted">{c.waitingHint}{lastChecked && <span className="text-ink-faint"> · {c.lastChecked(lastChecked.toLocaleTimeString(lang === 'vi' ? 'vi-VN' : 'en-GB'))}</span>}</p>
             </div>
           </div>
-          <div className="rounded-2xl border border-line bg-surface px-5 py-2">
+          <div className="rounded-2xl border border-line bg-surface px-4 py-1 sm:px-5">
             <div className="pt-3 font-utility text-xs font-bold uppercase tracking-wide text-ink-muted">{c.orManual}</div>
             <CopyRow c={c} label={c.bank} value={payment.bank} />
             <CopyRow c={c} label={c.account} value={payment.accountNumber} />
@@ -214,19 +217,19 @@ function BookingPaymentForAccount() {
             <CopyRow c={c} label={c.content} value={payment.content} note={c.contentNote} strong />
           </div>
           {cancelError && <p role="alert" className="text-sm text-chili">{c.cancelError}</p>}
-          <button type="button" disabled={cancelling} onClick={handleCancel} className="self-start font-utility text-xs font-semibold text-ink-muted underline-offset-4 hover:text-chili hover:underline disabled:opacity-50">{c.cancel}</button>
         </div>
       </div>
     )
   }
 
   return (
-    <div className="stagger-in mx-auto max-w-[920px] px-5 py-10 md:px-8 md:py-14">
+    <div className="stagger-in service-page max-w-[920px]">
       {backLink}
       <span className="eyebrow eyebrow-tick">{c.eyebrow}</span>
-      <h1 className="mb-6 mt-3 text-3xl font-bold leading-[1.15] md:text-4xl">{state.payment?.mock ? (lang === 'vi' ? 'Thử thanh toán SePay' : 'Test SePay payment') : c.title}</h1>
+      <h1 className="mb-6 mt-2 text-3xl font-bold">{state.payment?.mock ? (lang === 'vi' ? 'Thử thanh toán SePay' : 'Test SePay payment') : c.title}</h1>
       <SmallTransferNotice fare={state.payment?.catalogueAmount??state.booking?.catalogueAmount} amount={state.payment?.demoTransfer?state.payment.totalAmount:state.booking?.transferTotal} lang={lang}/>
-      {body}
+      {state.status==='waiting'?<PaymentItineraryGate signature={JSON.stringify([bookingId,state.payment?.totalAmount])} rows={[{title:state.payment?.booking?.hotelName??c.title,summary:[state.payment?.booking?.roomName,state.payment?.booking?.checkIn,state.payment?.booking?.checkOut].filter(Boolean).join(' · '),total:state.payment?.catalogueAmount??state.payment?.totalAmount??state.payment?.amount}]}>{body}</PaymentItineraryGate>:body}
+      {state.status==='waiting'&&<button type="button" disabled={cancelling} onClick={handleCancel} className="no-print mt-4 min-h-11 font-utility text-sm font-semibold text-ink-muted underline disabled:opacity-50">{c.cancel}</button>}
       {authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}
     </div>
   )

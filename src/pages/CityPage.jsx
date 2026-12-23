@@ -91,7 +91,7 @@ function CityContent({ city }) {
           <Link to="/#thanh-pho" className="inline-flex items-center gap-2 font-utility text-sm font-semibold text-white/85 hover:text-white"><ArrowLeft size={16} />{c.back}</Link>
           <div className="stagger-in mt-16 max-w-[640px] md:mt-24">
             <span className="eyebrow eyebrow-tick text-[#FF9E6D]">{c.eyebrow}</span>
-            <SplitHeadline text={name} className="mt-3 text-4xl font-bold leading-[1.08] text-white md:text-5xl" />
+            <SplitHeadline text={name} className="mt-3 text-4xl font-bold text-white md:text-5xl" />
             <p className="mt-3 text-lg text-white/90">{city.tagline[lang]}</p>
             <ul className="mt-4 flex flex-wrap gap-2 font-utility text-xs font-semibold text-white">
               {typeof count === 'number' && count > 0 && <li className="rounded-full bg-white/15 px-3 py-1.5 backdrop-blur">{c.kept(count)}</li>}

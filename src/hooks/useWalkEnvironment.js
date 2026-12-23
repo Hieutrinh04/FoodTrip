@@ -62,7 +62,7 @@ export function useWalkEnvironment({ id, input, dark }) {
     const tick = () => {
       if (!enabledRef.current || document.hidden || !engine.current || !current.current) return
       const telemetry = input.current.environment
-      engine.current.update({ ...current.current, volume: current.current.volume * (input.current.narrationActive ? 0.3 : 1), sheltered: Boolean(telemetry?.indoors) })
+      engine.current.update({ ...current.current, volume: input.current.life?.listening ? 0 : current.current.volume * (input.current.narrationActive || input.current.life?.speaking ? 0.3 : 1), sheltered: Boolean(telemetry?.indoors) })
       if (!telemetry) return
       const distance = telemetry.distance ?? 0, t = performance.now()
       if (telemetry.speed > 0.1 && distance - lastDistance >= (telemetry.speed > 5 ? 0.9 : 0.58) && t - lastStep > 160) {

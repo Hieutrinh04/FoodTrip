@@ -91,7 +91,7 @@ export default function DeleteAccount({ lang }) {
             <input type="email" autoComplete="off" value={confirm} onChange={(e) => { setConfirm(e.target.value); setStatus({ state: 'idle' }) }} className="mt-1.5 block w-full rounded-xl border border-line-strong bg-paper px-3.5 py-2.5 text-md text-ink outline-none focus:border-chili" />
           </label>
           {status.state === 'error' && <p role="alert" className="text-sm text-chili">{c.errors[status.error] ?? c.errors.fallback}</p>}
-          <button disabled={!matches || status.state === 'busy'} className="inline-flex min-h-11 items-center justify-center justify-self-start rounded-full border border-chili bg-chili px-5 py-2.5 font-utility text-sm font-semibold text-chili-ink disabled:opacity-50">
+          <button disabled={!matches || status.state === 'busy'} className="inline-flex min-h-11 items-center justify-center justify-self-start rounded-full border border-chili bg-chili px-5 py-2.5 font-display text-sm font-semibold text-chili-ink disabled:opacity-50">
             {status.state === 'busy' ? c.deleting : c.submit}
           </button>
         </>}

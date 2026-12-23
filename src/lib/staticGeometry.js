@@ -28,10 +28,13 @@ export function bakeStaticGeometry(mesh, toBatch) {
 
 /** Write directly into one final buffer instead of cloning every part and then
  * copying all those temporary buffers again during merge. */
-export function mergeStaticGeometry(parts, toBatch) {
+export function mergeStaticGeometry(parts, toBatch, { compactNormals = false } = {}) {
   const vertices = parts.reduce((sum, mesh) => sum + mesh.geometry.attributes.position.count, 0)
   const indexCount = parts.reduce((sum, mesh) => sum + (mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count), 0)
-  const positions = new Float32Array(vertices * 3), normals = new Float32Array(vertices * 3)
+  const positions = new Float32Array(vertices * 3)
+  // WebGL decodes normalized signed shorts before lighting. Keep positions,
+  // colours and UVs untouched; scenery normals retain ~15 bits of precision.
+  const normals = compactNormals ? new Int16Array(vertices * 3) : new Float32Array(vertices * 3)
   const uvs = new Float32Array(vertices * 2), colors = new Float32Array(vertices * 3)
   const indices = vertices > 65535 ? new Uint32Array(indexCount) : new Uint16Array(indexCount)
   const matrix = new THREE.Matrix4(), normalMatrix = new THREE.Matrix3(), point = new THREE.Vector3(), uv = new THREE.Vector2()
@@ -47,7 +50,12 @@ export function mergeStaticGeometry(parts, toBatch) {
     for (let i = 0; i < p.count; i++) {
       const out = vertexOffset + i
       point.fromBufferAttribute(p, i).applyMatrix4(matrix).toArray(positions, out * 3)
-      point.fromBufferAttribute(n, i).applyNormalMatrix(normalMatrix).toArray(normals, out * 3)
+      point.fromBufferAttribute(n, i).applyNormalMatrix(normalMatrix)
+      if (compactNormals) {
+        normals[out * 3] = Math.round(THREE.MathUtils.clamp(point.x, -1, 1) * 32767)
+        normals[out * 3 + 1] = Math.round(THREE.MathUtils.clamp(point.y, -1, 1) * 32767)
+        normals[out * 3 + 2] = Math.round(THREE.MathUtils.clamp(point.z, -1, 1) * 32767)
+      } else point.toArray(normals, out * 3)
       uv.set(tex?.getX(i) ?? 0, tex?.getY(i) ?? 0)
       if (map) uv.applyMatrix3(map.matrix)
       uv.toArray(uvs, out * 2)
@@ -60,7 +68,7 @@ export function mergeStaticGeometry(parts, toBatch) {
   }
   const merged = new THREE.BufferGeometry()
   merged.setAttribute('position', new THREE.BufferAttribute(positions, 3))
-  merged.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
+  merged.setAttribute('normal', new THREE.BufferAttribute(normals, 3, compactNormals))
   merged.setAttribute('uv', new THREE.BufferAttribute(uvs, 2))
   merged.setAttribute('color', new THREE.BufferAttribute(colors, 3))
   merged.setIndex(new THREE.BufferAttribute(indices, 1))

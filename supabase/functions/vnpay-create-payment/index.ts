@@ -66,6 +66,9 @@ Deno.serve(async (req) => {
     .maybeSingle()
   if (error || !booking) return jsonResponse({ error: 'booking-not-found' }, { status: 404 })
   if (booking.user_id !== user.id) return jsonResponse({ error: 'not-your-booking' }, { status: 403 })
+  const {data:tripOrderId,error:groupError}=await admin.rpc('trip_order_for_service',{p_kind:'hotel',p_ref:bookingId})
+  if(groupError)return jsonResponse({error:'payment-group-unavailable'},{status:503})
+  if(tripOrderId)return jsonResponse({status:'trip-order-only',tripOrderId})
   if (booking.payment_status !== 'pending') return jsonResponse({ error: 'not-pending', status: booking.payment_status }, { status: 409 })
 
   // Missing gateway credentials must never authorize a free payment. Test

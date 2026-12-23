@@ -1,0 +1,103 @@
+{
+  "measuredAt": "2026-12-12T15:15:45.882Z",
+  "width": 1280,
+  "cpuRate": 1,
+  "sceneId": "chua-cau",
+  "revisit": true,
+  "environment": "Headless Chromium software GPU; 2 CPU/2GB hints, mocked backend, no network throttle. DPR/ambient policy recorded in config. Single run; submitted FPS is renderer callback throughput, not displayed/GPU-complete FPS. Input timings include CDP protocol latency.",
+  "config": {
+    "legacy": false,
+    "coldCache": false,
+    "switchBaseline": false,
+    "fixedDpr": true,
+    "settlingProbe": true,
+    "rawEntry": false,
+    "lanternBaseline": false,
+    "roofBaseline": false,
+    "normalBaseline": false,
+    "cacheProbe": true,
+    "priorityBaseline": false,
+    "staticRenderBaseline": false,
+    "cpuProfile": false,
+    "entrySourceBaseline": true,
+    "waterBaseline": true,
+    "ambientTime": 12
+  },
+  "windowMs": 6000,
+  "firstFrameAtMs": 11310.69999999553,
+  "entryToFirstFrameMs": 1889.5999999940395,
+  "rafTicks": 15,
+  "rafGapP95Ms": 506.6000000014901,
+  "longestRafGapMs": 506.6000000014901,
+  "submittedFrames": 14,
+  "submittedGapP95Ms": 508.70000000298023,
+  "longTaskOverlapMs": 5945.30000000447,
+  "inputHandlerLatencyMs": 400,
+  "inputSentOffsetMs": 99,
+  "inputSimulationLatencyMs": 404,
+  "inputSubmittedLatencyMs": 409,
+  "gpu": null,
+  "modelRequests": 3,
+  "renderTimes": [
+    {
+      "at": 11815.39999999851,
+      "duration": 4
+    },
+    {
+      "at": 12268.29999999702,
+      "duration": 4
+    },
+    {
+      "at": 12738.10000000149,
+      "duration": 3.399999998509884
+    },
+    {
+      "at": 13185,
+      "duration": 4.199999995529652
+    },
+    {
+      "at": 13632.5,
+      "duration": 4
+    },
+    {
+      "at": 14056.89999999851,
+      "duration": 4.5
+    },
+    {
+      "at": 14494.29999999702,
+      "duration": 3.600000001490116
+    },
+    {
+      "at": 14924.5,
+      "duration": 4.799999997019768
+    },
+    {
+      "at": 15360.10000000149,
+      "duration": 4.199999995529652
+    },
+    {
+      "at": 15788.79999999702,
+      "duration": 6.5
+    },
+    {
+      "at": 16209.60000000149,
+      "duration": 4.299999997019768
+    },
+    {
+      "at": 16645.89999999851,
+      "duration": 4.100000001490116
+    },
+    {
+      "at": 17065.10000000149,
+      "duration": 3.899999998509884
+    }
+  ],
+  "canvasDpr": 0.85,
+  "steady": {
+    "windowMs": 6253.5,
+    "submittedFrames": 13,
+    "submittedFps": 2.078835851922923
+  },
+  "activeJSHeapBytes": 30124452,
+  "errors": []
+}

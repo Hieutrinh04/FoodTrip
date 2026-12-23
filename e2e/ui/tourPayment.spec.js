@@ -1,3 +1,4 @@
+import {approveItinerary, withCompletedItinerary} from '../fixtures/itineraryReview.js'
 import { test, expect } from '@playwright/test'
 import { mockBackend } from '../fixtures/backend.js'
 
@@ -27,6 +28,12 @@ test('trả tiền tour đã xác nhận: nút thanh toán, mã QR, tự chuyể
   await card.getByRole('link', { name: /Thanh toán/ }).click()
   await expect(page).toHaveURL(/\/pay\/tour\/40000000-0000-4000-8000-000000000001$/)
   await expect(page.getByRole('heading', { name: 'Quét mã để thanh toán tour' })).toBeVisible()
+  await expect(page.getByRole('img',{name:/VietQR/})).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Hoàn tất lịch trình' })).toBeVisible()
+  // Model the return from the planner after completing the missing itinerary.
+  await withCompletedItinerary(page)
+  await page.reload()
+  await approveItinerary(page)
   await expect(page.getByText('FT0123456789').first()).toBeVisible()
   await expect(page.getByText('1.000.000đ').first()).toBeVisible()
   paid = true

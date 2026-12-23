@@ -15,7 +15,7 @@ begin
   for a in select iata from private.flight_demo_airports loop
     for b in select iata from private.flight_demo_airports where iata<>a.iata loop
       found:=public.flight_demo_search(a.iata,b.iata,day);
-      perform pg_temp.check_flight(jsonb_array_length(found)=4,'four departures: '||a.iata||' → '||b.iata);
+      perform pg_temp.check_flight(jsonb_array_length(found)>=7,'seven departures: '||a.iata||' → '||b.iata);
       covered:=covered+1;
     end loop;
   end loop;
@@ -23,7 +23,7 @@ begin
   found:=public.flight_demo_search('SGN','HPH',day);
   again:=public.flight_demo_search(' sgn ','hph',day);
   perform pg_temp.check_flight(found=again,'repeat search preserves flights and normalizes IATA');
-  perform pg_temp.check_flight(jsonb_array_length(public.flight_demo_search('CAH','DIN',(now() at time zone 'Asia/Ho_Chi_Minh')::date+365))=4,'far-future flights exist through day 365');
+  perform pg_temp.check_flight(jsonb_array_length(public.flight_demo_search('CAH','DIN',(now() at time zone 'Asia/Ho_Chi_Minh')::date+365))>=7,'far-future flights exist through day 365');
   outbound:=found->0;
   inbound:=public.flight_demo_search('HPH','SGN',day+2)->0;
   select id into strict customer from auth.users where email='bus-demo-02@foodtrip.example.test';

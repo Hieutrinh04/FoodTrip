@@ -1,7 +1,7 @@
 // Track-Asia map platform client — replaces the previous Google Maps
 // integration. Track-Asia is a Vietnamese map service built on OpenStreetMap
-// data, with a generous free quota (50k geocode requests/day) and no billing
-// risk, which is why this project migrated to it.
+// data. Quotas and billing depend on the account's active plan; check the
+// Track-Asia dashboard for the remaining balance and limits.
 //
 // What Track-Asia provides vs what Google Places provided:
 //   ✓ place search by text, real names, addresses, coordinates, place_id
@@ -15,7 +15,11 @@
 // over for the rest of the session once the main one is rejected or out of
 // quota. Track-Asia answers 401 for a bad key; 403/429 cover a revoked or
 // exhausted one.
-const apiKeys = [import.meta.env?.VITE_TRACK_ASIA_API_KEY, import.meta.env?.VITE_TRACK_ASIA_API_KEY_BACKUP].filter(Boolean)
+const apiKeys = [...new Set([
+  import.meta.env?.VITE_TRACK_ASIA_API_KEY,
+  import.meta.env?.VITE_TRACK_ASIA_API_KEY_BACKUP,
+  import.meta.env?.VITE_TRACK_ASIA_API_KEY_BACKUP_2,
+].map(key => key?.trim()).filter(Boolean))]
 let keyIndex = 0
 const currentKey = () => apiKeys[keyIndex] ?? ''
 const KEY_REJECTED = new Set([401, 402, 403, 429])

@@ -4,11 +4,11 @@ export function SimulationBadge({ lang = 'vi' }) {
 
 export default function BusSimulationNotice({ lang = 'vi' }) {
   return (
-    <div className="mt-4 rounded-2xl border border-lantern/40 bg-lantern/10 p-4 text-sm">
+    <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-lantern/40 bg-lantern/10 p-3 text-sm">
       <SimulationBadge lang={lang} />
-      <p className="mt-2 text-ink-muted">{lang === 'vi'
-        ? 'Trải nghiệm đặt vé với nhà xe giả lập do FoodTrip tạo. Ghế và vé được lưu trong tài khoản, nhưng không có xe đón khách và không thu tiền thật. Các chuyến này luôn có nhãn “Giả lập”.'
-        : 'Try booking with FoodTrip’s simulated operators. Seats and tickets are saved to your account, but there is no passenger transport or real payment. These departures are always labelled “Simulation”.'}</p>
+      <p className="min-w-0 flex-[1_1_28rem] text-ink-muted">{lang === 'vi'
+        ? 'Chuyến mô phỏng không có xe đón. Nếu thanh toán qua QR, bạn sẽ chuyển tiền thật. Hãy kiểm tra số tiền trước khi chuyển.'
+        : 'Simulated trips have no pickup. QR payments transfer real money. Check the amount before paying.'}</p>
     </div>
   )
 }

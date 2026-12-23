@@ -12,8 +12,8 @@ begin
   perform pg_temp.verify_coverage((select count(*)=67 from private.bus_demo_stops),'all 67 selector stops are present');
   for stop in select slug from private.bus_demo_stops where slug<>'ho-chi-minh-city' loop
     outbound:=public.bus_search('ho-chi-minh-city',stop.slug,d);
-    perform pg_temp.verify_coverage(jsonb_array_length(outbound)>=4,'outbound coverage: '||stop.slug);
-    perform pg_temp.verify_coverage(jsonb_array_length(public.bus_search(stop.slug,'ho-chi-minh-city',d))>=4,'return coverage: '||stop.slug);
+    perform pg_temp.verify_coverage(jsonb_array_length(outbound)>=7,'outbound coverage: '||stop.slug);
+    perform pg_temp.verify_coverage(jsonb_array_length(public.bus_search(stop.slug,'ho-chi-minh-city',d))>=7,'return coverage: '||stop.slug);
   end loop;
   outbound:=public.bus_search('ho-chi-minh-city','hai-phong',d);
   repeated:=public.bus_search('ho-chi-minh-city','hai-phong',d);

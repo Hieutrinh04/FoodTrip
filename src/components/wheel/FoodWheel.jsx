@@ -89,7 +89,7 @@ export default function FoodWheel({ items, onResult, spinLabel, spinningLabel, d
 
   return (
     <div className="flex flex-col items-center gap-8">
-      <div data-spinning={spinning || undefined} className="relative w-[280px] h-[280px] sm:w-[360px] sm:h-[360px] md:w-[420px] md:h-[420px] lg:w-[380px] lg:h-[380px]">
+      <div data-spinning={spinning || undefined} className="relative aspect-square w-[min(280px,calc(100vw-5rem))] sm:w-[360px] sm:h-[360px] md:w-[420px] md:h-[420px] lg:w-[380px] lg:h-[380px]">
         {/* A dark rim with lights around it, like a fairground wheel. */}
         <div aria-hidden="true" className="absolute -inset-4 rounded-full bg-[#241a12] shadow-lifted ring-1 ring-white/10" />
         <div aria-hidden="true" className="absolute -inset-4">
@@ -143,7 +143,7 @@ export default function FoodWheel({ items, onResult, spinLabel, spinningLabel, d
         type="button"
         onClick={spin}
         disabled={spinning || disabled || n < 2}
-        className="magnetic press shine inline-flex items-center gap-2.5 font-utility font-semibold text-md px-8 py-4 rounded-full bg-chili text-chili-ink shadow-soft hover:shadow-lifted disabled:opacity-60"
+        className="magnetic press shine inline-flex items-center gap-2.5 font-display font-bold text-sm min-h-11 px-8 py-3 rounded-full bg-chili text-chili-ink shadow-soft hover:shadow-lifted disabled:opacity-60"
       >
         {spinning ? spinningLabel : spinLabel}
       </button>

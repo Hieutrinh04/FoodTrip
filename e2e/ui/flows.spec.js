@@ -5,10 +5,10 @@ import { tripId } from '../fixtures/data.js'
 
 async function wizard(page) {
   await page.goto('/', { waitUntil: 'domcontentloaded' })
-  await page.getByRole('link', { name: 'Bắt đầu miễn phí', exact: true }).first().click()
+  await page.getByRole('main').getByRole('link', { name: 'Tạo lịch trình', exact: true }).first().click()
   await page.getByRole('button', { name: 'Hà Nội Hà Nội', exact: true }).click()
   await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Khi nào, đi bao lâu và với ngân sách nào?' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Thời gian và ngân sách' })).toBeVisible()
   await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Bạn muốn đi tự túc hay có tour dẫn đường?' })).toBeVisible()
   await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click()
@@ -50,7 +50,7 @@ test('Khám phá tìm theo thành phố và mở chi tiết quán giả lập', 
   await page.locator('main select').first().selectOption('hanoi')
   await page.locator('main input').first().fill('phở')
   await expect.poll(() => mock.requests.some((r) => r.path.endsWith('/functions/v1/map-place-search'))).toBe(true)
-  await page.getByRole('button', { name: 'Xem chi tiết', exact: true }).first().click()
+  await page.getByRole('button', { name: 'Xem nhanh', exact: true }).first().click()
   await expect(page.getByRole('button', { name: /Đóng/ }).first()).toBeVisible()
   mock.assertNoErrors()
 })

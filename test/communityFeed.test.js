@@ -39,23 +39,33 @@ test('both sources receive owner/search/cursor/abort filters; guest feed respect
   await assert.rejects(listCommunityFeed({}, { posts: async () => [], videos: async () => { throw new Error('offline') } }), /offline/)
 })
 
-test('published tours join the feed by publication time, but never "My posts", and a failing tour source is ignored', async () => {
-  const posts = async () => [{ id: id(1), created_at: at(1) }, { id: id(3), created_at: at(3) }]
-  const videos = async () => []
-  let tourArgs = null
-  const tours = async (args) => { tourArgs = args; return [{ id: id(2), created_at: at(2), title: 'Miền Tây 2 ngày 1 đêm' }] }
-  const rows = await listCommunityFeed({ search: 'miền tây' }, { posts, videos, tours })
-  assert.deepEqual(rows.map(feedKey), [`post:${id(3)}`, `tour:${id(2)}`, `post:${id(1)}`])
-  assert.equal(rows[1].tour.title, 'Miền Tây 2 ngày 1 đêm')
-  assert.equal(tourArgs.search, 'miền tây')
-  tourArgs = null
-  const mine = await listCommunityFeed({ mine: id(9) }, { posts, videos, tours })
-  assert.equal(tourArgs, null, 'tours are not read for "My posts"')
-  assert.ok(mine.every((row) => row.kind !== 'tour'))
+test('partner tours are never fetched for latest, search, or personal pages', async () => {
+  const readers = {
+    posts: async () => [{id: id(1), created_at: at(1)}],
+    videos: async () => [],
+    tours: () => assert.fail('partner tour request'),
+  }
+  for (const filters of [{}, { search: 'Huế' }, { mine: id(9) }]) {
+    const rows = await listCommunityFeed(filters, readers)
+    assert.deepEqual(rows.map(feedKey), [`post:${id(1)}`])
+  }
 })
 
-test('signed-out visitors see three member posts but every tour on the page', async () => {
+test('photo filter reaches the database before pagination and skips video requests', async () => {
+  const cursor = {id: id(7), created_at: at(7)}
+  await listCommunityFeed({photosOnly: true, cursor, search: 'Huế'}, {
+    posts: async args => {
+      assert.equal(args.photosOnly, true)
+      assert.equal(args.cursor, cursor)
+      assert.equal(args.search, 'Huế')
+      return []
+    },
+    videos: () => assert.fail('video request'),
+  })
+})
+
+test('guest preview counts three member posts without partner listings', async () => {
   const { guestPreview } = await import('../src/lib/communityFeed.js')
   const rows = [{ id: '1' }, { kind: 'tour', id: 't1' }, { kind: 'video', id: '2' }, { id: '3' }, { kind: 'tour', id: 't2' }, { id: '4' }, { kind: 'tour', id: 't3' }]
-  assert.deepEqual(guestPreview(rows).map(feedKey), ['post:1', 'tour:t1', 'video:2', 'post:3', 'tour:t2', 'tour:t3'])
+  assert.deepEqual(guestPreview(rows).map(feedKey), ['post:1', 'video:2', 'post:3'])
 })

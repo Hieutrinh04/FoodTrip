@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ArrowSquareOut, CalendarBlank, CloudRain, Info, ShieldWarning, Sun, Warning, Wind } from '@phosphor-icons/react'
+import { ArrowSquareOut, CalendarBlank, Cloud, CloudRain, CloudSun, CloudLightning, Drop, Info, ShieldWarning, Sun, Warning, Wind } from '@phosphor-icons/react'
 import { fetchTripWeather, seasonalTravelRisk, summarizeTripWeather, weatherKind } from '../../lib/tripWeather.js'
 
 const C = {
@@ -54,10 +54,45 @@ const C = {
   },
 }
 
-const WEATHER_EMOJI = { sunny: '☀️', partlyCloudy: '🌤️', cloudy: '☁️', rain: '🌧️', storm: '⛈️' }
+const weatherIcons = {
+  sunny: Sun, partlyCloudy: CloudSun, cloudy: Cloud, rain: CloudRain, storm: CloudLightning,
+}
+
+function ForecastDay({ day, lang }) {
+  const c = C[lang]
+  const kind = day.weatherCode == null ? null : weatherKind(day.weatherCode)
+  const Icon = weatherIcons[kind] ?? CalendarBlank
+  const tone = kind === 'storm' ? 'text-chili' : kind === 'sunny' ? 'text-lantern'
+    : kind === 'rain' ? 'text-sky-700 dark:text-sky-300' : 'text-herb'
+  const date = new Date(day.date + 'T12:00:00')
+  const temperatures = [day.temperatureMin, day.temperatureMax].filter(Number.isFinite).map(Math.round)
+  return (
+    <article className="min-w-0 rounded-xl border border-line bg-paper/50 p-3 sm:p-4">
+      <time dateTime={day.date} className="block text-sm font-bold">
+        {date.toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-GB', {weekday:'short', day:'2-digit', month:'2-digit'})}
+      </time>
+      <div className="my-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <Icon className={tone} weight="duotone" size={34} aria-hidden />
+        <div>
+          {temperatures.length > 0 && <p className="text-lg font-bold leading-tight tabular-nums sm:text-xl">{temperatures.join('–')}°C</p>}
+          {kind && <p className="text-sm font-semibold text-ink-muted">{c[kind]}</p>}
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm font-semibold tabular-nums">
+        {day.precipitationProbability != null && <span className="inline-flex items-center gap-1.5">
+          <Drop size={16} weight="duotone" className="shrink-0 text-herb" aria-hidden />{c.rainChance(day.precipitationProbability)}
+        </span>}
+        {day.windGustMax >= 35 && <span className="inline-flex items-center gap-1.5 text-chili">
+          <Wind size={16} className="shrink-0" aria-hidden />{c.gust(day.windGustMax)}
+        </span>}
+      </div>
+    </article>
+  )
+}
 
 export default function TripWeatherAdvice({ cityId, location, startDate, duration, lang = 'vi' }) {
   const c = C[lang]
+  const [expanded, setExpanded] = useState(false)
   const [status, setStatus] = useState('loading')
   const [forecast, setForecast] = useState({ kind: 'seasonal', days: [] })
   const seasonal = useMemo(
@@ -66,16 +101,19 @@ export default function TripWeatherAdvice({ cityId, location, startDate, duratio
   )
 
   useEffect(() => {
+    setExpanded(false)
+    setForecast({ kind: 'seasonal', days: [] })
     if (!location || !startDate) {
       setStatus('no-location')
       return
     }
-    setForecast({ kind: 'seasonal', days: [] })
     setStatus('loading')
     const controller = new AbortController()
     const timer = window.setTimeout(() => {
       fetchTripWeather({ location, startDate, duration, signal: controller.signal })
         .then((result) => {
+          if (controller.signal.aborted) return
+          if (result.kind === 'forecast' && !result.days.length) { setStatus('error'); return }
           setForecast(result)
           setStatus(result.kind === 'forecast' ? 'ready' : 'seasonal')
         })
@@ -89,7 +127,9 @@ export default function TripWeatherAdvice({ cityId, location, startDate, duratio
     }
   }, [duration, location, startDate])
 
-  const summary = summarizeTripWeather(forecast.days)
+  const days = forecast.days
+  const summary = summarizeTripWeather(days)
+  const visibleDays = expanded || days.length <= 5 ? days : days.slice(0, 4)
   const advice = []
   if (seasonal.inStormSeason) advice.push(c.stormAdvice)
   if (summary.severeDays) advice.push(c.severeAdvice)
@@ -98,62 +138,61 @@ export default function TripWeatherAdvice({ cityId, location, startDate, duratio
   if (status === 'seasonal' || (status === 'ready' && forecast.days.length < duration)) advice.push(c.refreshAdvice)
 
   const stormText = seasonal.inPeakStormSeason ? c.stormHigh : seasonal.inStormSeason ? c.stormMedium : c.noStormSeason
-  const stormClass = seasonal.inPeakStormSeason ? 'border-chili/40 bg-chili/5 text-chili' : seasonal.inStormSeason ? 'border-lantern/40 bg-lantern/5 text-lantern' : 'border-herb/30 bg-herb/5 text-herb'
+  const stormClass = seasonal.inPeakStormSeason ? 'border-chili/40 bg-chili/5 text-chili' : seasonal.inStormSeason ? 'border-lantern/40 bg-lantern/10 text-ink' : 'border-herb/30 bg-herb/5 text-herb'
 
   return (
-    <section className="rounded-2xl border border-line-strong bg-surface p-4 shadow-soft sm:p-5" aria-live="polite">
-      <div className="mb-4 flex items-center gap-2">
-        <CloudRain size={20} className="text-chili" />
-        <h3 className="font-bold">{c.title}</h3>
+    <section className="rounded-2xl border border-line bg-surface font-display" aria-label={c.title} aria-live="polite">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-t-2xl border-b border-line bg-herb/5 p-4 sm:px-6">
+        <h3 className="flex items-center gap-2 text-lg font-bold sm:text-xl">
+          <CloudSun size={26} weight="duotone" className="shrink-0 text-herb" aria-hidden />{c.title}
+        </h3>
+        {days.length > 0 && <span className="inline-flex items-center gap-1.5 rounded-full bg-herb/10 px-3 py-1.5 text-sm font-semibold text-herb">
+          <CalendarBlank size={16} aria-hidden />{lang === 'vi' ? 'Dự báo' : 'Forecast'} {days.length}/{duration} {lang === 'vi' ? 'ngày' : 'days'}
+        </span>}
       </div>
-
+      <div className="p-4 sm:px-6 sm:py-5">
       {status === 'loading' && <p className="flex items-center gap-2 text-sm text-ink-muted"><span className="h-4 w-4 animate-spin rounded-full border-2 border-line-strong border-t-chili" /> {c.loading}</p>}
-      {status === 'error' && <p className="flex items-start gap-2 text-sm text-lantern"><Warning size={16} className="mt-0.5 shrink-0" /> {c.unavailable}</p>}
+      {status === 'error' && <p className="flex items-start gap-2 text-sm text-ink-muted"><Warning size={16} className="mt-0.5 shrink-0" /> {c.unavailable}</p>}
       {status === 'seasonal' && <p className="flex items-start gap-2 text-sm text-ink-muted"><CalendarBlank size={16} className="mt-0.5 shrink-0" /> {c.tooFar}</p>}
       {status === 'no-location' && <p className="text-sm text-ink-muted">{c.noLocation}</p>}
 
       {forecast.days.length > 0 && (
         <>
-          <div className="no-scrollbar -mx-1 mt-4 flex gap-2 overflow-x-auto px-1 pb-2">
-            {forecast.days.map((day) => {
-              const kind = weatherKind(day.weatherCode)
-              return (
-                <article key={day.date} className="w-[142px] shrink-0 rounded-xl border border-line bg-paper-2 p-3">
-                  <div className="font-utility text-2xs font-bold uppercase tracking-wide text-ink-muted">{new Date(`${day.date}T12:00:00`).toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-US', { weekday: 'short', day: '2-digit', month: '2-digit' })}</div>
-                  <div className="mt-2 text-2xl" aria-hidden="true">{WEATHER_EMOJI[kind]}</div>
-                  <div className="mt-1 text-sm font-semibold">{c[kind]}</div>
-                  <div className="mt-1 font-utility text-xs tabular text-ink-muted">{Math.round(day.temperatureMin)}–{Math.round(day.temperatureMax)}°C</div>
-                  {day.precipitationProbability != null && <div className="mt-1 text-xs text-ink-faint">{c.rainChance(day.precipitationProbability)}</div>}
-                  {(day.windGustMax ?? 0) >= 35 && <div className="mt-1 flex items-center gap-1 text-2xs text-lantern"><Wind size={11} /> {c.gust(day.windGustMax)}</div>}
-                </article>
-              )
-            })}
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7.5rem),1fr))] gap-2 sm:grid-cols-[repeat(auto-fit,minmax(185px,1fr))] sm:gap-3">
+            {visibleDays.map(day => <ForecastDay key={day.date} day={day} lang={lang} />)}
           </div>
-          <div className="mt-3 flex items-start gap-2 text-sm text-ink-muted">
+          {days.length > 5 && <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
+            className="mt-2 min-h-11 rounded-full border border-line-strong px-4 text-sm font-semibold hover:text-chili">
+            {expanded ? (lang === 'vi' ? 'Thu gọn' : 'Show less') : (lang === 'vi' ? 'Xem thêm ' + (days.length - 4) + ' ngày' : 'Show ' + (days.length - 4) + ' more days')}
+          </button>}
+          <div className="mt-3 flex items-start gap-2 text-sm font-semibold">
             {summary.severeDays ? <ShieldWarning size={17} className="mt-0.5 shrink-0 text-chili" /> : summary.rainyDays ? <CloudRain size={17} className="mt-0.5 shrink-0 text-lantern" /> : <Sun size={17} className="mt-0.5 shrink-0 text-herb" />}
             <span>{summary.severeDays ? c.forecastSevere(summary.severeDays) : summary.rainyDays ? c.forecastRain(summary.rainyDays, summary.totalDays) : c.forecastGood}</span>
           </div>
-          {forecast.days.length < duration && <p className="mt-2 text-xs text-ink-faint">{c.partial(forecast.days.length, duration)}</p>}
+          {forecast.days.length < duration && <p className="mt-2 text-sm text-ink-muted">{c.partial(forecast.days.length, duration)}</p>}
         </>
       )}
 
-      <div className={`mt-4 rounded-xl border px-3.5 py-3 ${stormClass}`}>
+      <div className={'mt-4 grid gap-3 ' + (advice.length ? 'md:grid-cols-2' : '')}>
+      <div className={'rounded-xl border p-4 ' + stormClass}>
         <div className="flex items-start gap-2 text-sm font-semibold"><ShieldWarning size={17} className="mt-0.5 shrink-0" /> {stormText}</div>
-        <p className="mt-1 pl-6 text-xs opacity-80">{seasonal.inRainSeason ? c.rainSeason : c.drySeason} · {c.stormDisclaimer}</p>
+        <p className="mt-1 pl-6 text-sm leading-relaxed text-ink-muted">{seasonal.inRainSeason ? c.rainSeason : c.drySeason} · {c.stormDisclaimer}</p>
       </div>
 
       {advice.length > 0 && (
-        <div className="mt-4">
-          <div className="mb-2 flex items-center gap-1.5 font-utility text-xs font-bold uppercase tracking-wide text-ink-muted"><Info size={14} /> {c.adviceTitle}</div>
-          <ul className="space-y-1.5 pl-5 text-sm text-ink-muted">
+        <div className="rounded-xl border border-line bg-paper/40 p-4">
+          <div className="mb-1 flex items-center gap-2 text-sm font-bold"><Info className="text-herb" size={17} /> {c.adviceTitle}</div>
+          <ul className="space-y-1.5 pl-5 text-sm leading-relaxed text-ink-muted">
             {advice.map((item) => <li key={item} className="list-disc">{item}</li>)}
           </ul>
         </div>
       )}
 
-      <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 border-t border-line pt-3 font-utility text-2xs font-semibold">
-        <a href="https://open-meteo.com/en/docs" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-ink-muted hover:text-chili">{c.source} <ArrowSquareOut size={11} /></a>
-        <a href="https://nchmf.gov.vn/" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-ink-muted hover:text-chili">{c.official} <ArrowSquareOut size={11} /></a>
+      </div>
+      </div>
+      <div className="flex flex-wrap justify-between gap-x-4 border-t border-line px-4 py-1 text-sm font-semibold sm:px-6">
+        <a href="https://open-meteo.com/en/docs" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1.5 text-ink-muted hover:text-chili">{c.source} <ArrowSquareOut size={15} className="shrink-0" /></a>
+        <a href="https://nchmf.gov.vn/" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1.5 text-ink-muted hover:text-chili">{c.official} <ArrowSquareOut size={15} className="shrink-0" /></a>
       </div>
     </section>
   )

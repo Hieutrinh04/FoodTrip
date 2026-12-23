@@ -1,0 +1,46 @@
+/* Use the available panel width, including when the navigation is open. */
+.admin-records {
+  container-type: inline-size;
+  overflow-x: auto;
+  min-width: 0;
+  border-radius: 12px;
+}
+.admin-records td { overflow-wrap: anywhere; }
+.admin-records button { min-height: 44px; }
+@container (max-width: 760px) {
+  .admin-records :is(table, tbody, tr) { display: block; }
+  .admin-records thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .admin-records tr { padding: 8px 0; }
+  .admin-records tbody { display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; }
+  .admin-records tbody tr { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+  .admin-records tbody tr td:first-child { background: var(--paper); margin: -8px 0 6px; padding: 12px; border-radius: 14px 14px 0 0; font-weight: 700; }
+  .admin-records tbody tr td {
+    display: block;
+    white-space: normal;
+    font: 500 var(--text-sm)/1.5 var(--font-display);
+    padding: 5px 12px;
+  }
+  .admin-records td > span { white-space: normal; }
+  .admin-records tbody tr td:empty { display: none; }
+  .admin-records td:not([data-label=""])::before {
+    content: attr(data-label);
+    display: block;
+    font-size: var(--text-xs);
+    font-weight: var(--font-weight-semibold);
+    color: var(--ink-muted);
+  }
+  .admin-records td button { width: 100%; justify-content: center; }
+}
+
+@container (min-width: 761px) {
+  .admin-records > table { border: 1px solid var(--line); }
+  .admin-records td:last-child button { white-space: nowrap; }
+  .admin-records td:first-child { max-width: 235px; }
+  .admin-records td { vertical-align: middle; }
+}

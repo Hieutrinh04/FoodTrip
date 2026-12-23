@@ -27,6 +27,7 @@ Nguồn: `src/lib/supabaseClient.js`, `trackAsia.js`, `streetView.js`. Không c�
 | `VITE_SUPABASE_ANON_KEY` | Bắt buộc cùng URL | Public anon/publishable credential; quyền phải do RLS/RPC quyết định. Tuyệt đối không thay bằng service-role key. |
 | `VITE_TRACK_ASIA_API_KEY` | Cần cho bản đồ/định vị địa danh/routing; tùy chọn đối với build | Key trình duyệt có giới hạn domain/quota. Thiếu cả key chính và backup thì `hasMapsKey=false`; bản đồ/Track-Asia search không chạy, UI fallback hoặc dùng catalogue/nguồn khác nếu có. |
 | `VITE_TRACK_ASIA_API_KEY_BACKUP` | Tùy chọn | Key dự phòng, thử khi key trước bị từ chối/hết quota. Có thể là key duy nhất nhưng nên vận hành rõ key chính/dự phòng. |
+| `VITE_TRACK_ASIA_API_KEY_BACKUP_2` | Tùy chọn | Khóa dự phòng thứ hai, thử sau khóa chính và dự phòng đầu tiên khi bị từ chối/hết quota. Chỉ là cấu hình trình duyệt; cần build lại frontend sau khi thay đổi. |
 | `VITE_GOOGLE_MAPS_EMBED_KEY` | Tùy chọn | Maps Embed API cho Street View 360°, giới hạn HTTP referrer/API. Thiếu thì bỏ chức năng 360°, không thay thế basemap. |
 
 ## Biến/secret Edge Function — đầy đủ theo code
@@ -40,6 +41,7 @@ Nguồn: `src/lib/supabaseClient.js`, `trackAsia.js`, `streetView.js`. Không c�
 | `SUPABASE_ANON_KEY` | Runtime cấp; dùng `system-readiness` kiểm tra quyền ẩn danh | Chẩn đoán không đầy đủ nếu thiếu; không phải service key. |
 | `SERPER_API_KEY` | Cần cho tìm Google Maps/web/hotel/photo/review qua Serper | Nếu cả chính/dự phòng thiếu, web discovery không khả dụng hoặc trả fallback/không kết quả; catalogue cục bộ/đã lưu vẫn là nguồn riêng. |
 | `SERPER_API_KEY_BACKUP` | Tùy chọn | Chuyển key khi nguồn chính hết credit; thiếu không có dự phòng. Nguồn: `_shared/serper.ts` lấy tên động. |
+| `SERPER_API_KEY_BACKUP_2` | Tùy chọn | Dự phòng tiếp theo sau khóa chính và dự phòng đầu tiên; thử khi các khóa trước hết credit, bị từ chối hoặc rate limit. Không đưa giá trị khóa vào Git. |
 | `HOTELBEDS_API_KEY` | Tùy chọn, cần cùng secret cho dữ liệu nhà cung cấp | Thiếu một trong cặp thì không dùng Hotelbeds. Host vẫn `api.test.hotelbeds.com`; có key cũng không biến giá thành giá đặt được. |
 | `HOTELBEDS_SECRET` | Cùng key Hotelbeds | Dùng ký request, không đưa vào browser. |
 | `ANTHROPIC_API_KEY` | Tùy chọn | `parse-trip-request` trả missing-api-key, frontend có bộ đọc mẫu cục bộ; trợ lý giữ quy tắc/FAQ và tổng hợp dữ liệu nếu không có prose từ mô hình. Có key có thể phát sinh chi phí, chủ dự án phải duyệt. |

@@ -1,5 +1,5 @@
 /* oxlint-disable react/only-export-components -- a kit of small 3D parts and their textures, used together */
-import { useContext, useMemo } from 'react'
+import { useContext, useLayoutEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { roofGeometry } from '../../lib/landmarkGeometry.js'
 import { SceneryDetailContext, SurfaceDetailContext } from './SurfaceDetailContext.js'
@@ -8,6 +8,11 @@ import { sceneAssets } from '../../lib/sceneAssets.js'
 import { warmSceneImages } from '../../lib/warmSceneImages.js'
 import { WALK_BLOCK, WALK_COLUMN, WALK_COLUMN_BASE } from '../../lib/walkPrimitiveGeometry.js'
 import { paintSink } from '../../lib/paintSink.js'
+import { lanternAssets } from '../../lib/lanternAssets.js'
+import { createLanternGroup } from '../../lib/lanternGroup.js'
+import { paintWaterTexture } from '../../lib/waterTexturePixels.js'
+import { createRoofGroup } from '../../lib/roofGroup.js'
+import { roofMaterialSurfaces } from '../../lib/roofMaterialSurfaces.js'
 
 /*
  * The parts the landmark models are built from: textures painted in code
@@ -203,15 +208,7 @@ PAINTERS.weathered = (g, b, w, h, r) => {
   grime(b, w, h, r, 900, (v) => `rgba(${v > 0.5 ? 175 : 85},${v > 0.5 ? 175 : 85},${v > 0.5 ? 175 : 85},.22)`, 8)
 }
 
-PAINTERS.water = (g, b, w, h) => {
-  g.fillStyle = '#e1e8e1'; g.fillRect(0, 0, w, h)
-  for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) {
-    const wave = Math.sin(x / w * Math.PI * 12 + Math.sin(y / h * Math.PI * 4)) * 0.55 + Math.cos(y / h * Math.PI * 16 + x / w * Math.PI * 4) * 0.45
-    const shade = Math.round(128 + wave * 48)
-    b.fillStyle = `rgb(${shade},${shade},${shade})`; b.fillRect(x, y, 2, 2)
-    g.fillStyle = `rgba(255,255,245,${Math.max(0, wave) * 0.14})`; g.fillRect(x, y, 2, 2)
-  }
-}
+PAINTERS.water = paintWaterTexture
 
 PAINTERS.rice = (g, b, w, h, r) => {
   g.fillStyle = '#ddd8af'; g.fillRect(0, 0, w, h)
@@ -331,26 +328,34 @@ export function Block({ size, at = [0, 0, 0], color, tex, rx, ry, rotation }) {
  * towards the eaves and turns up at the corners. `gable` makes a ridge along x
  * (two slopes); otherwise four slopes (hipped).
  */
-export function CurvedRoof({ width, depth, height, lift = height * 0.35, gable = false, at = [0, 0, 0], tex = 'tiles', color = '#ffffff', ridge = true, ridgeColor = PAL.tileDark }) {
-  const geometry = useMemo(() => roofGeometry({ width, depth, height, lift, gable }), [width, depth, height, lift, gable])
-  const edging = useMemo(() => roofEdgingGeometry({ width, depth, height, lift, gable }), [width, depth, height, lift, gable])
-  return (
-    <group position={at}>
-      <mesh geometry={geometry} castShadow receiveShadow>
-        <Painted attach="material-0" kind={tex} rx={Math.max(0.5, width / 4)} ry={Math.max(0.5, depth / 4)} color={color} />
-        <meshStandardMaterial attach="material-1" color={ridgeColor} roughness={0.86} />
-      </mesh>
-      <mesh geometry={edging} castShadow receiveShadow><meshStandardMaterial color={tex === 'wood' ? '#514335' : ridgeColor} roughness={0.78} /></mesh>
-      {ridge && gable && <Block size={[width * 0.86, height * 0.1, height * 0.1]} at={[0, height * 0.98, 0]} color={ridgeColor} />}
-      {ridge && gable && [-1, 1].map((s) => (
-        <mesh key={s} position={[s * width * 0.43, height * 1.12, 0]} rotation={[0, 0, s * -0.6]} castShadow>
-          <torusGeometry args={[height * 0.13, height * 0.035, 6, 12, Math.PI * 1.2]} />
-          <meshStandardMaterial color={ridgeColor} />
-        </mesh>
-      ))}
-      {ridge && !gable && <mesh position={[0, height * 1.06, 0]} castShadow><sphereGeometry args={[height * 0.1, 12, 10]} /><meshStandardMaterial color={PAL.gold} metalness={0.4} roughness={0.35} /></mesh>}
-    </group>
-  )
+export function CurvedRoof({ width, depth, height, lift = height * 0.35, gable = false, at = [0, 0, 0], tex = 'tiles', color = '#ffffff', ridge = true, ridgeColor = PAL.tileDark, sceneryBudget = false }) {
+  const detail = useContext(SurfaceDetailContext)
+  const shape = useMemo(() => {
+    const grid = { nx: 12, nz: 8 }
+    const geometry = roofGeometry({ width, depth, height, lift, gable, ...(sceneryBudget ? { segmentsX: grid.nx, segmentsZ: grid.nz } : {}) })
+    if (!sceneryBudget) return { shell: geometry }
+    // One material per surface lets StaticBatch merge neighbouring shop roofs.
+    const surfaces = roofMaterialSurfaces(geometry, grid)
+    geometry.dispose()
+    return { surfaces }
+  }, [width, depth, height, lift, gable, sceneryBudget])
+  const edging = useMemo(() => roofEdgingGeometry({ width, depth, height, lift, gable, ...(sceneryBudget ? { edgeSegments: 8 } : {}) }), [width, depth, height, lift, gable, sceneryBudget])
+  const t = repeated(tex, Math.max(.5, width / 4), Math.max(.5, depth / 4), detail)
+  const materials = useMemo(() => ({
+    paint: new THREE.MeshStandardMaterial({ map: t?.map ?? null, bumpMap: detail ? t?.bump ?? null : null, bumpScale: detail ? BUMP[tex] ?? .015 : 0, color, roughness: ROUGHNESS[tex] ?? .8 }),
+    soffit: new THREE.MeshStandardMaterial({ color: ridgeColor, roughness: .86 }),
+    edge: new THREE.MeshStandardMaterial({ color: tex === 'wood' ? '#514335' : ridgeColor, roughness: .78 }),
+    ...(ridge && gable ? { ridge: new THREE.MeshStandardMaterial({ color: ridgeColor, roughness: .75 }), curl: new THREE.MeshStandardMaterial({ color: ridgeColor }) } : {}),
+    ...(ridge && !gable ? { finial: new THREE.MeshStandardMaterial({ color: PAL.gold, metalness: .4, roughness: .35 }) } : {}),
+  }), [t, tex, detail, color, ridgeColor, ridge, gable])
+  const object = useMemo(() => createRoofGroup({ shape, edging, materials, width, height, ridge, gable }), [shape, edging, materials, width, height, ridge, gable])
+  useLayoutEffect(() => () => {
+    shape.shell?.dispose(); shape.surfaces?.forEach(geometry => geometry.dispose()); edging.dispose()
+  }, [shape, edging])
+  useLayoutEffect(() => () => {
+    for (const material of Object.values(materials)) if (!material.userData.retiredForScene) material.dispose()
+  }, [materials])
+  return <primitive object={object} position={at} dispose={null} />
 }
 
 export function Column({ at, height, radius = 0.025, color = PAL.lacquer }) {
@@ -377,13 +382,9 @@ export function Railing({ from, to, y = 0, height = 0.08, color = PAL.woodRed, p
 /** A red hanging lantern with a gold cap and tassel. */
 export function Lantern({ at, size = 0.05, color = PAL.lantern, glow = 0.6 }) {
   const detail = useContext(SceneryDetailContext)
-  return (
-    <group position={at}>
-      <mesh><sphereGeometry args={[size, detail ? 14 : 8, detail ? 12 : 6]} /><meshStandardMaterial color={color} emissive={color} emissiveIntensity={glow} roughness={0.6} /></mesh>
-      {[-1, 1].map((s) => <mesh key={s} position={[0, s * size * 0.95, 0]}><cylinderGeometry args={[size * 0.45, size * 0.45, size * 0.18, 10]} /><meshStandardMaterial color={PAL.gold} /></mesh>)}
-      <mesh position={[0, -size * 1.45, 0]}><cylinderGeometry args={[size * 0.08, size * 0.02, size * 0.6, 6]} /><meshStandardMaterial color={PAL.gold} /></mesh>
-    </group>
-  )
+  const shapes = lanternAssets.geometry(size, detail), body = lanternAssets.body(color, glow), gold = lanternAssets.gold(PAL.gold)
+  const object = useMemo(() => createLanternGroup(shapes, body, gold, size), [shapes, body, gold, size])
+  return <primitive object={object} position={at} dispose={null} />
 }
 
 /** A tree: 'round' (crown of balls), 'pine', 'palm' or 'bamboo'. */

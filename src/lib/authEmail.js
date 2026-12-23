@@ -9,7 +9,7 @@ export function safeAuthReturn(value) {
   if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || /[\\\s]/.test(value) || [...value].some((char) => char.charCodeAt(0) < 32)) return '/account'
   try {
     const url = new URL(value, 'https://foodtrip.invalid')
-    if (url.origin !== 'https://foodtrip.invalid' || [CONFIRM_PATH, OAUTH_CALLBACK_PATH, '/forgot-password', '/reset-password'].includes(url.pathname)) return '/account'
+    if (url.origin !== 'https://foodtrip.invalid' || [CONFIRM_PATH, OAUTH_CALLBACK_PATH, '/auth/zalo', '/forgot-password', '/reset-password'].includes(url.pathname)) return '/account'
     // Hashes may contain auth tokens. Only keep the intended page and search.
     return url.pathname + url.search
   } catch { return '/account' }

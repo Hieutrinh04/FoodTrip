@@ -1,0 +1,97 @@
+@layer components {
+  .ft-header :is(a, button):focus-visible {
+    outline: 2px solid var(--chili);
+    outline-offset: 2px;
+  }
+
+  .ft-nav-link, .ft-control, .ft-setting {
+    display: flex;
+    align-items: center;
+    gap: .45rem;
+    min-height: 44px;
+    font-weight: var(--font-weight-semibold);
+    transition: background-color .16s, color .16s;
+  }
+
+  .ft-nav-link, .ft-setting {
+    padding: .5rem;
+    border-radius: .75rem;
+    text-align: left;
+  }
+
+  .ft-tile { background: color-mix(in srgb, var(--paper) 60%, transparent); }
+  .ft-nav-link svg, .ft-setting svg { flex-shrink: 0; }
+  .ft-nav-link:hover, .ft-control:hover, .ft-setting:hover { background: var(--paper); color: var(--chili); }
+  .ft-nav-link[aria-current="page"] {
+    background: color-mix(in srgb, var(--chili) 10%, var(--surface));
+    color: var(--chili);
+    font-weight: var(--font-weight-bold);
+  }
+
+  .ft-control {
+    min-width: 40px;
+    min-height: 40px;
+    justify-content: center;
+    font-size: var(--text-sm);
+  }
+
+  .ft-hint { position: relative; }
+
+  @media (hover: hover) {
+    .ft-hint[data-hint]:not([aria-expanded="true"]):is(:hover,:focus-visible)::after {
+      content: attr(data-hint);
+      position: absolute;
+      top: calc(100% + 10px);
+      right: 0;
+      width: max-content;
+      max-width: 235px;
+      pointer-events: none;
+      background: var(--ink);
+      color: var(--surface);
+      border-radius: .6rem;
+      padding: .5rem .75rem;
+      font-size: var(--text-sm);
+      font-weight: 500;
+    }
+  }
+
+  @media (80rem <= width < 91rem) {
+    .ft-nav-link:not([aria-current="page"]) svg { display: none; }
+    .ft-nav-link { padding-inline: .45rem; }
+  }
+
+  @media (min-width: 80rem) {
+    .ft-nav-link {
+
+      font-size: clamp(var(--text-sm), 1vw, var(--text-md));
+    }
+    .ft-nav-link[aria-current="page"] {
+      box-shadow: inset 0 -2px var(--chili);
+    }
+  }
+}
+
+@layer components {
+  .ft-popover {
+    z-index: 50;
+    max-height: calc(100dvh - 96px);
+    overscroll-behavior: contain;
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 12px 40px rgb(var(--shadow-color) / 16%);
+  }
+  .ft-popover :is(a, button):focus-visible { outline-offset: -2px; }
+  .ft-inbox {
+    position: fixed;
+    top: 72px;
+    inset-inline: .625rem;
+  }
+  @media (min-width: 40rem) {
+    .ft-inbox { top: 76px; left: auto; right: 1rem; width: 440px; }
+  }
+  @media (min-width: 64rem) {
+    .ft-inbox { position: absolute; top: calc(100% + 12px); right: 0; }
+  }
+}

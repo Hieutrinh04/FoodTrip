@@ -1,0 +1,151 @@
+{
+  "measuredAt": "2026-12-12T15:34:45.728Z",
+  "width": 1280,
+  "cpuRate": 1,
+  "sceneId": "chua-cau",
+  "revisit": true,
+  "viaHome": true,
+  "warmMs": 10000,
+  "environment": "Headless Chromium software GPU; 2 CPU/2GB hints, mocked backend, no network throttle. DPR/ambient policy recorded in config. Single run; submitted FPS is renderer callback throughput, not displayed/GPU-complete FPS. Input timings include CDP protocol latency.",
+  "config": {
+    "legacy": false,
+    "coldCache": false,
+    "switchBaseline": false,
+    "fixedDpr": false,
+    "settlingProbe": true,
+    "rawEntry": false,
+    "lanternBaseline": false,
+    "roofBaseline": false,
+    "normalBaseline": false,
+    "cacheProbe": false,
+    "priorityBaseline": false,
+    "staticRenderBaseline": false,
+    "cpuProfile": false,
+    "entrySourceBaseline": false,
+    "waterBaseline": false,
+    "renderHistoryBaseline": false,
+    "ambientTime": null
+  },
+  "windowMs": 6000,
+  "firstFrameAtMs": 23346.60000000149,
+  "entryToFirstFrameMs": 3449.2999999970198,
+  "rafTicks": 25,
+  "rafGapP95Ms": 306.6000000014901,
+  "longestRafGapMs": 308.6000000014901,
+  "submittedFrames": 25,
+  "submittedGapP95Ms": 307.80000000447035,
+  "longTaskOverlapMs": 5966,
+  "inputHandlerLatencyMs": 306,
+  "inputSentOffsetMs": 1,
+  "inputSimulationLatencyMs": 308,
+  "inputSubmittedLatencyMs": 312,
+  "gpu": null,
+  "modelRequests": 0,
+  "renderTimes": [
+    {
+      "at": 23656.60000000149,
+      "duration": 3.5
+    },
+    {
+      "at": 23962.5,
+      "duration": 5.4000000059604645
+    },
+    {
+      "at": 24218.20000000298,
+      "duration": 5.600000001490116
+    },
+    {
+      "at": 24470,
+      "duration": 8.600000001490116
+    },
+    {
+      "at": 24720.60000000149,
+      "duration": 6.899999998509884
+    },
+    {
+      "at": 24962,
+      "duration": 7.200000002980232
+    },
+    {
+      "at": 25230.90000000596,
+      "duration": 4.699999995529652
+    },
+    {
+      "at": 25469,
+      "duration": 4.300000004470348
+    },
+    {
+      "at": 25715.70000000298,
+      "duration": 9.600000001490116
+    },
+    {
+      "at": 25961.70000000298,
+      "duration": 8.200000002980232
+    },
+    {
+      "at": 26207.70000000298,
+      "duration": 4.799999997019768
+    },
+    {
+      "at": 26452.5,
+      "duration": 4.5
+    },
+    {
+      "at": 26688.30000000447,
+      "duration": 4.699999995529652
+    },
+    {
+      "at": 26936.10000000149,
+      "duration": 5.800000004470348
+    },
+    {
+      "at": 27177.40000000596,
+      "duration": 4.799999997019768
+    },
+    {
+      "at": 27415.10000000149,
+      "duration": 4.300000004470348
+    },
+    {
+      "at": 27649.90000000596,
+      "duration": 4.5
+    },
+    {
+      "at": 27888.80000000447,
+      "duration": 4.399999998509884
+    },
+    {
+      "at": 28125.90000000596,
+      "duration": 4.5
+    },
+    {
+      "at": 28369.60000000149,
+      "duration": 8.300000004470348
+    },
+    {
+      "at": 28612.70000000298,
+      "duration": 10.5
+    },
+    {
+      "at": 28854.80000000447,
+      "duration": 6.299999997019768
+    },
+    {
+      "at": 29100.10000000149,
+      "duration": 4.5
+    },
+    {
+      "at": 29339.20000000298,
+      "duration": 4.399999998509884
+    }
+  ],
+  "entryDpr": 0.55,
+  "canvasDpr": 0.55,
+  "steady": {
+    "windowMs": 6211.89999999851,
+    "submittedFrames": 25,
+    "submittedFps": 4.02453355656176
+  },
+  "activeJSHeapBytes": 29255928,
+  "errors": []
+}

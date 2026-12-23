@@ -5,7 +5,7 @@ import { useToast } from '../ui/Toast.jsx'
 import { BUTTON } from '../ui/buttonStyles.js'
 
 // The green "turn on / confirm" button: its own classes, since BUTTON's surface fill would win over a second fill.
-const PRIMARY = 'press inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full bg-herb px-4 py-2 font-utility text-sm font-semibold text-herb-ink shadow-soft hover:opacity-90 disabled:opacity-50'
+const PRIMARY = 'press inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full bg-herb px-4 py-2 font-display text-sm font-semibold text-herb-ink shadow-soft hover:opacity-90 disabled:opacity-50'
 
 const C = {
   vi: {
@@ -71,10 +71,10 @@ export default function SecuritySettings({ lang, isAdmin }) {
   const on = (factors?.length ?? 0) > 0
   return (
     <section className="rounded-2xl border border-line bg-surface p-5 md:p-6" aria-labelledby="security-title">
-      <h2 id="security-title" className="flex items-center gap-2 text-xl font-bold"><ShieldCheck size={22} weight="duotone" className="text-herb" />{c.title}</h2>
+      <h2 id="security-title" className="scroll-mt-36 flex items-center gap-2 text-xl font-bold"><ShieldCheck size={22} weight="duotone" className="text-herb" />{c.title}</h2>
       <div className="mt-4 grid gap-5 md:grid-cols-2">
         <div>
-          <div className="flex items-center gap-2 font-semibold">
+          <div className="flex flex-wrap items-center gap-2 font-semibold">
             <DeviceMobile size={18} />{c.mfa}
             <span className={`rounded-full px-2.5 py-0.5 font-utility text-2xs font-bold ${on ? 'bg-herb/15 text-herb' : 'bg-lantern/20 text-lantern'}`}>{factors == null ? '…' : on ? c.on : c.off}</span>
           </div>
@@ -88,17 +88,17 @@ export default function SecuritySettings({ lang, isAdmin }) {
               <p className="text-sm">{c.scan}</p>
               <div className="mt-3 flex flex-wrap items-start gap-4">
                 <img src={enrol.qr} alt="QR" className="h-40 w-40 rounded-lg bg-white p-2" />
-                <div className="min-w-0 flex-1 text-xs text-ink-muted">{c.secret}<code className="mt-1 block break-all rounded bg-surface px-2 py-1 font-utility text-sm text-ink">{enrol.secret}</code></div>
+                <div className="min-w-0 flex-1 text-xs text-ink-muted">{c.secret}<code className="mt-1 block break-all rounded bg-surface px-2 py-1 font-display text-sm text-ink">{enrol.secret}</code></div>
               </div>
               <label className="mt-3 block text-sm font-semibold">{c.code}
                 <input inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={code} onChange={(e) => { setCode(e.target.value); setError('') }} className="mt-1 block w-40 rounded-xl border border-line-strong bg-surface px-3 py-2 font-utility text-lg tracking-[0.3em]" />
               </label>
-              <div className="mt-3 flex gap-2"><button type="submit" disabled={busy} className={PRIMARY}>{c.confirm}</button><button type="button" onClick={() => { setEnrol(null); setError('') }} className={BUTTON}>{c.cancel}</button></div>
+              <div className="mt-3 flex flex-wrap gap-2"><button type="submit" disabled={busy} className={PRIMARY}>{c.confirm}</button><button type="button" onClick={() => { setEnrol(null); setError('') }} className={BUTTON}>{c.cancel}</button></div>
             </form>
           )}
         </div>
         <div>
-          <div className="flex items-center gap-2 font-semibold"><SignOut size={18} />{c.everywhere}</div>
+          <div className="flex flex-wrap items-center gap-2 font-semibold"><SignOut size={18} />{c.everywhere}</div>
           <p className="mt-2 text-sm text-ink-muted">{c.everywhereHint}</p>
           <button type="button" disabled={busy} onClick={everywhere} className={`${BUTTON} mt-3`}>{c.everywhere}</button>
         </div>

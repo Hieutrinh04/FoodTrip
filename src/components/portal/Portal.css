@@ -10,6 +10,11 @@
   .portal-workspace :where(input, select, textarea) { max-width: 100%; }
   .portal-workspace :where(input[type="checkbox"], input[type="radio"]) { accent-color: var(--chili); }
   .portal-workspace :where(button:disabled) { cursor: not-allowed; }
+  .portal-workspace :where(table) { font-variant-numeric: tabular-nums; }
+  .portal-workspace :where(thead) { background: var(--paper-2); color: var(--ink); }
+  .portal-workspace :where(tbody tr:hover, tbody tr:focus-within) {
+    background-color: color-mix(in srgb, var(--herb) 6%, var(--surface));
+  }
   .portal-workspace :where(th, td) { vertical-align: top; }
   .portal-workspace :where(details > summary) { min-height: 40px; }
   .portal-workspace :where(h1, h2, h3) { overflow-wrap: anywhere; }

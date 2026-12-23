@@ -9,3 +9,5 @@ export const SceneryDetailContext = createContext(true)
 
 // Opt-in namespace for immutable walk scenery; moving actors never use it.
 export const SceneCacheContext = createContext(null)
+// Optional NPC rig upgrades share one idle budget per scene in smooth mode.
+export const WalkDetailQueueContext = createContext(null)

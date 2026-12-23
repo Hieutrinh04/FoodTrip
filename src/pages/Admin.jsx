@@ -1,10 +1,14 @@
+import Table from '../components/portal/RecordsTable.jsx'
+import { Balance, BankLine, MoneyFields, financeButton, financeFooter, financeRow } from '../components/admin/Finance.jsx'
+import { ServiceList, serviceRow, serviceActions, serviceTitle } from '../components/admin/ServiceList.jsx'
 import { useBusResource } from '../hooks/useBusResource.js'
+import EcosystemOperations from '../components/portal/EcosystemOperations.jsx'
 import TourAutoSchedule from '../components/tours/TourAutoSchedule.jsx'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ArrowSquareOut, ArrowsClockwise, Bed, ChartBar, ChatCircleText, DownloadSimple, EnvelopeSimple,
-  Lock, LockKey, MagnifyingGlass, Trash, UserCircle, Users, VideoCamera, WarningCircle, Check, ArrowCounterClockwise, Receipt, CaretDown, ClockCounterClockwise, ShieldCheck, Buildings, Wallet, Compass, Star, Robot, CalendarBlank, Tag, Flag, Bus,
+  X, Lock, LockKey, MagnifyingGlass, Trash, UserCircle, Users, VideoCamera, WarningCircle, Check, ArrowCounterClockwise, Receipt, CaretDown, ClockCounterClockwise, ShieldCheck, Buildings, Wallet, Compass, Star, Robot, CalendarBlank, Tag, Flag, Bus,
 } from '@phosphor-icons/react'
 import * as admin from '../lib/admin.js'
 import { ChartCard, HBarList, SegmentedBar, TimeChart } from '../components/charts/Charts.jsx'
@@ -24,10 +28,11 @@ import AdminEvents from '../components/admin/AdminEvents.jsx'
 import AdminOffers from '../components/admin/AdminOffers.jsx'
 import AdminReports from '../components/admin/AdminReports.jsx'
 import AdminBus from '../components/admin/AdminBus.jsx'
-import PortalShell from '../components/portal/PortalShell.jsx'
+import AdminWorkspace from '../components/admin/AdminWorkspace.jsx'
 import { BUTTON } from '../components/ui/buttonStyles.js'
 
 const TABS = [
+  { id: 'operations', icon: ChartBar, vi: 'Vận hành & tài chính', en: 'Operations & finance' },
   { id: 'overview', icon: ChartBar, vi: 'Tổng quan', en: 'Overview' },
   { id: 'system', icon: ShieldCheck, vi: 'Trạng thái hệ thống', en: 'System readiness' },
   { id: 'security', icon: LockKey, vi: 'Bảo mật', en: 'Security' },
@@ -58,7 +63,7 @@ const BOOKING_STATUS = {
   refunded: { vi: 'Đã hoàn tiền', en: 'Refunded', style: 'bg-ink/10 text-ink-muted' },
 }
 
-const DANGER = 'inline-flex items-center gap-1.5 rounded-full border border-chili/40 px-3 py-1.5 font-utility text-2xs font-semibold text-chili transition-colors hover:bg-chili hover:text-chili-ink disabled:opacity-50'
+const DANGER = 'inline-flex items-center gap-1.5 rounded-full border border-chili/40 px-3 py-1.5 font-utility text-xs font-semibold text-chili transition-colors hover:bg-chili hover:text-chili-ink disabled:opacity-50'
 const PRIMARY = 'inline-flex items-center gap-2 font-utility font-semibold text-md px-6 py-[13px] rounded-full bg-chili text-chili-ink shadow-soft hover:shadow-lifted transition-shadow'
 
 const formatVnd = (n) => `${Number(n ?? 0).toLocaleString('vi-VN')}đ`
@@ -105,9 +110,8 @@ export default function Admin() {
   }, [user, accessRevision])
 
   const header = (
-    <div className="mb-8 max-w-[700px]">
-      <span className="eyebrow eyebrow-tick">{t('Quản trị', 'Administration')}</span>
-      <h1 className="mt-3 text-3xl font-bold leading-[1.15] md:text-4xl">{t('Trang quản trị FoodTrip', 'FoodTrip admin')}</h1>
+    <div className="mb-5 max-w-[700px]">
+      <h1 className="text-2xl font-bold leading-tight md:text-3xl">{t('Trang quản trị FoodTrip', 'FoodTrip admin')}</h1>
     </div>
   )
 
@@ -128,11 +132,10 @@ export default function Admin() {
       action={<button type="button" onClick={() => setAccessRevision((n) => n + 1)} className={BUTTON}><ArrowsClockwise size={14} />{t('Thử lại', 'Retry')}</button>} />
   } else {
     body = (
-      <PortalShell eyebrow={t('Quản trị', 'Administration')} title={t('Quản trị FoodTrip', 'FoodTrip administration')}
-        subtitle={t('Theo dõi hoạt động và xử lý công việc trên toàn hệ thống.', 'Monitor activity and manage work across the platform.')}
-        sections={TABS.map((item) => ({ ...item, label: item[lang] }))}>
+      <AdminWorkspace sections={TABS} lang={lang}>
         {(tab, setTab) => <div className="space-y-5">
           {tab === 'overview' && <Overview t={t} onOpen={setTab} />}
+          {tab === 'operations' && <EcosystemOperations lang={lang} />}
           {tab === 'system' && <SystemReadiness lang={lang} />}
           {tab === 'security' && <AdminSecurity t={t} />}
           {tab === 'bookings' && <BookingsTab t={t} lang={lang} />}
@@ -153,13 +156,13 @@ export default function Admin() {
           {tab === 'users' && <UsersTab t={t} currentUserId={user.id} />}
           {tab === 'audit' && <AuditTab t={t} />}
         </div>}
-      </PortalShell>
+      </AdminWorkspace>
     )
   }
 
   return (
     <>
-      {access === 'admin' ? body : <div className="mx-auto max-w-[1280px] px-5 py-10 md:px-8 md:py-12">{header}{body}</div>}
+      {access === 'admin' ? body : <div className="mx-auto max-w-[1280px] px-4 py-6 md:px-8 md:py-10">{header}{body}</div>}
       {authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}
     </>
   )
@@ -168,9 +171,9 @@ export default function Admin() {
 function Panel({ title, count, actions, children }) {
   return (
     <div className="rounded-2xl border border-line bg-surface p-4 md:p-5">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-bold">{title}{count != null && <span className="ml-2 font-utility text-sm font-semibold text-ink-faint">{count.toLocaleString('vi-VN')}</span>}</h2>
-        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
+        <h2 className="text-lg font-bold">{title}{count != null && <span className="ml-2 inline-flex rounded-full bg-herb/10 px-2.5 py-1 text-xs font-bold tabular-nums text-herb">{count.toLocaleString('vi-VN')}</span>}</h2>
+        {actions && <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{actions}</div>}
       </div>
       {children}
     </div>
@@ -178,7 +181,7 @@ function Panel({ title, count, actions, children }) {
 }
 
 /** Loading, error, empty and pager around a list. */
-function ListState({ list, t, empty, children }) {
+function ListState({ list, t, empty, children, paginated = true }) {
   if (list.status === 'loading' && !list.rows.length) return <Spinner label={t('Đang tải…', 'Loading…')} />
   if (list.status === 'error') {
     return <div role="alert" className="flex items-center justify-between gap-3 rounded-xl bg-chili/10 px-4 py-3 text-sm text-chili">
@@ -192,7 +195,7 @@ function ListState({ list, t, empty, children }) {
   return (
     <div className={list.status === 'loading' ? 'opacity-60 transition-opacity' : ''}>
       {children}
-      {(list.pageIndex > 0 || hasNext) && (
+      {paginated && (list.pageIndex > 0 || hasNext) && (
         <div className="mt-4 flex items-center justify-end gap-2 font-utility text-2xs text-ink-muted">
           <button type="button" className={BUTTON} disabled={list.status === 'loading' || list.pageIndex === 0} onClick={() => list.setPageIndex(list.pageIndex - 1)}>{t('Trước', 'Previous')}</button>
           <span>{t('Trang', 'Page')} {list.pageIndex + 1}{pages != null && ` / ${pages}`}</span>
@@ -244,16 +247,7 @@ function ActionError({ error }) {
   return error ? <p role="alert" className="mb-3 rounded-xl bg-chili/10 px-4 py-2.5 text-sm text-chili">{error}</p> : null
 }
 
-function Table({ head, children }) {
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[640px] border-collapse text-left text-sm">
-        <thead><tr className="border-b border-line font-utility text-micro uppercase tracking-wide text-ink-faint">{head.map((h) => <th key={h} className="px-2 py-2 font-semibold">{h}</th>)}</tr></thead>
-        <tbody className="divide-y divide-line">{children}</tbody>
-      </table>
-    </div>
-  )
-}
+
 
 function Overview({ t, onOpen }) {
   const [state, setState] = useState({ status: 'loading', data: null })
@@ -282,33 +276,33 @@ function Overview({ t, onOpen }) {
     { label: t('Người nhận bản tin', 'Subscribers'), value: d.subscribers ?? 0 },
   ].sort((a, b) => b.value - a.value)
   const cards = [
-    { label: t('Doanh thu 30 ngày', 'Revenue, 30 days'), value: formatVnd(d.revenue_30d), note: t(`Tổng: ${formatVnd(d.revenue_paid)}`, `All time: ${formatVnd(d.revenue_paid)}`), tab: 'bookings' },
-    { label: t('Đang chờ thanh toán', 'Awaiting payment'), value: formatVnd(d.pending_amount), note: t(`${bookings.pending ?? 0} đơn`, `${bookings.pending ?? 0} bookings`), tab: 'bookings' },
-    { label: t('Giao dịch cần xem', 'Transfers to review'), value: d.payments_attention, tab: 'payments', alert: d.payments_attention > 0 },
-    { label: t('Tin nhắn chưa xử lý', 'Open messages'), value: d.messages_open, tab: 'messages', alert: d.messages_open > 0 },
+    { label: t('Tiền phòng đã trả · 30 ngày', 'Hotel payments · 30 days'), value: formatVnd(d.revenue_30d), note: t(`Tổng: ${formatVnd(d.revenue_paid)}`, `All time: ${formatVnd(d.revenue_paid)}`), tab: 'bookings' },
+    { label: t('Tiền phòng chờ thanh toán', 'Hotel payments pending'), value: formatVnd(d.pending_amount), note: t(`${bookings.pending ?? 0} đơn`, `${bookings.pending ?? 0} bookings`), tab: 'bookings' },
+    { label: t('Giao dịch cần xem', 'Transfers to review'), value: d.payments_attention ?? '—', tab: 'payments', alert: d.payments_attention > 0 },
+    { label: t('Tin nhắn chưa xử lý', 'Open messages'), value: d.messages_open ?? '—', tab: 'messages', alert: d.messages_open > 0 },
     { label: t('Khách sạn từ chối — cần hoàn tiền', 'Hotel rejected — refund due'), value: d.hotel_rejected_paid ?? 0, tab: 'bookings', alert: d.hotel_rejected_paid > 0 },
     { label: t('Đơn đăng ký đối tác', 'Partner applications'), value: d.partner_applications ?? 0, tab: 'partners', alert: d.partner_applications > 0 },
     { label: t('Đặt phòng', 'Bookings'), value: totalBookings, note: t(`${bookings.paid ?? 0} đã trả · ${bookings.refunded ?? 0} hoàn tiền`, `${bookings.paid ?? 0} paid · ${bookings.refunded ?? 0} refunded`), tab: 'bookings' },
-    { label: t('Người dùng', 'Users'), value: d.users, note: t(`+${d.users_7d} trong 7 ngày`, `+${d.users_7d} in 7 days`), tab: 'users' },
-    { label: t('Bài cộng đồng', 'Community posts'), value: d.posts, note: t(`${d.comments} bình luận · ${d.video_reviews} video`, `${d.comments} comments · ${d.video_reviews} videos`), tab: 'community' },
-    { label: t('Lịch trình đã lưu', 'Saved itineraries'), value: d.itineraries, note: t(`${d.subscribers} người nhận bản tin`, `${d.subscribers} newsletter subscribers`), tab: 'subscribers' },
+    { label: t('Người dùng', 'Users'), value: d.users ?? '—', note: t(`${d.users_7d == null ? '—' : '+' + d.users_7d} trong 7 ngày`, `${d.users_7d == null ? '—' : '+' + d.users_7d} in 7 days`), tab: 'users' },
+    { label: t('Bài cộng đồng', 'Community posts'), value: d.posts ?? '—', note: t(`${d.comments ?? '—'} bình luận · ${d.video_reviews ?? '—'} video`, `${d.comments ?? '—'} comments · ${d.video_reviews ?? '—'} videos`), tab: 'community' },
+    { label: t('Lịch trình đã lưu', 'Saved itineraries'), value: d.itineraries ?? '—', note: t(`${d.subscribers ?? '—'} người nhận bản tin`, `${d.subscribers ?? '—'} newsletter subscribers`), tab: 'subscribers' },
   ]
 
   return (
     <div className="space-y-6">
       <PartnerOverview t={t} onOpen={onOpen} />
-      <h2 className="font-utility text-xs font-bold uppercase tracking-wide text-ink-faint">{t('Toàn hệ thống', 'Platform')}</h2>
+      <h2 className="text-lg font-bold">{t('Toàn hệ thống', 'Platform')}</h2>
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         {cards.map((card) => (
           <button key={card.label} type="button" onClick={() => onOpen(card.tab)}
-            className={`min-w-0 rounded-2xl border bg-surface p-4 text-left transition-colors hover:border-chili ${card.alert ? 'border-chili/50' : 'border-line'}`}>
-            <div className="font-utility text-micro uppercase tracking-wide text-ink-faint">{card.label}</div>
-            <div className={`mt-1.5 truncate font-utility text-xl font-bold sm:text-2xl ${card.alert ? 'text-chili' : ''}`}>{typeof card.value === 'number' ? card.value.toLocaleString('vi-VN') : card.value}</div>
-            {card.note && <div className="mt-1 truncate text-2xs text-ink-muted">{card.note}</div>}
+            className={`flex min-w-0 flex-col rounded-2xl border bg-surface p-3 text-left transition-colors hover:border-chili sm:p-4 ${card.tab === 'bookings' && typeof card.value === 'string' ? 'col-span-2 sm:col-span-1' : ''} ${card.alert ? 'border-chili/50' : 'border-line'}`}>
+            <div className="text-sm font-semibold text-ink-muted">{card.label}</div>
+            <div className={`mt-1.5 max-w-full text-lg font-bold tabular-nums sm:text-xl xl:text-2xl ${card.alert ? 'text-chili' : ''}`}>{typeof card.value === 'number' ? card.value.toLocaleString('vi-VN') : card.value}</div>
+            {card.note && <div className="mt-1 text-xs text-ink-muted">{card.note}</div>}
           </button>
         ))}
       </div>
-      <h2 className="font-utility text-xs font-bold uppercase tracking-wide text-ink-faint">{t('Biểu đồ — 14 ngày gần nhất', 'Charts — last 14 days')}</h2>
+      <h2 className="text-lg font-bold">{t('Biểu đồ — 14 ngày gần nhất', 'Charts — last 14 days')}</h2>
       <div className="grid gap-4 lg:grid-cols-3">
         <ChartCard t={t} className="lg:col-span-2" title={t('Doanh thu theo ngày', 'Revenue per day')} value={formatVnd(sumOf('revenue'))} note={t('Đơn đã thanh toán, 14 ngày', 'Paid bookings, 14 days')}
           columns={[t('Ngày', 'Day'), t('Doanh thu', 'Revenue'), t('Đơn mới', 'Bookings'), t('Người dùng mới', 'New users')]} rows={dayRows}>
@@ -335,7 +329,7 @@ function Overview({ t, onOpen }) {
 function DetailRow({ label, children }) {
   return (
     <div className="min-w-0">
-      <dt className="font-utility text-micro uppercase tracking-wide text-ink-faint">{label}</dt>
+      <dt className="text-xs font-semibold text-ink-muted">{label}</dt>
       <dd className="mt-0.5 break-words text-sm">{children || '—'}</dd>
     </div>
   )
@@ -348,14 +342,15 @@ function BookingDetail({ booking: b, t, lang }) {
     admin.getBookingTransactions(b.id).then(setTransactions).catch(() => setTransactions([]))
   }, [b.id])
   return (
-    <div className="grid gap-4 rounded-xl bg-paper-2 p-4 md:grid-cols-2">
-      <dl className="grid grid-cols-2 gap-3">
+    <div className="grid gap-4 rounded-xl border border-line bg-surface p-3 sm:p-4 xl:grid-cols-2">
+      <dl className="grid min-w-0 gap-3 sm:grid-cols-2">
         <DetailRow label={t('Mã đơn', 'Booking id')}><span className="font-utility text-2xs">{b.id}</span></DetailRow>
         <DetailRow label={t('Mã thanh toán', 'Payment code')}><span className="font-utility">{b.payment_code}</span></DetailRow>
         <DetailRow label={t('Khách', 'Guest')}>{b.guest_name}</DetailRow>
         <DetailRow label={t('Liên hệ', 'Contact')}>{[b.guest_email, b.guest_phone].filter(Boolean).join(' · ')}</DetailRow>
         <DetailRow label={t('Giá / đêm', 'Per night')}>{formatVnd(b.price_per_night)}</DetailRow>
-        <DetailRow label={t('Tổng', 'Total')}>{formatVnd(b.total_price)}</DetailRow>
+        <DetailRow label={t('Tổng giá phòng', 'Room total')}>{formatVnd(b.total_price)}</DetailRow>
+        {b.transfer_total != null && <DetailRow label={t('Số tiền chuyển khoản', 'Transfer amount')}>{formatVnd(b.transfer_total)}</DetailRow>}
         <DetailRow label={t('Cổng thanh toán', 'Provider')}>{b.payment_provider}</DetailRow>
         <DetailRow label={t('Mã giao dịch', 'Reference')}>{b.payment_txn_ref}</DetailRow>
         <DetailRow label={t('Đặt lúc', 'Booked')}>{formatDate(b.created_at)}</DetailRow>
@@ -384,7 +379,7 @@ function BookingDetail({ booking: b, t, lang }) {
   )
 }
 
-const BOOKING_CSV_COLUMNS = ['id', 'payment_code', 'payment_status', 'payment_provider', 'payment_txn_ref', 'total_price', 'price_per_night', 'nights', 'guests', 'check_in', 'check_out', 'hotel_name', 'room_name', 'guest_name', 'guest_email', 'guest_phone', 'created_at', 'paid_at']
+const BOOKING_CSV_COLUMNS = ['id', 'payment_code', 'payment_status', 'payment_provider', 'payment_txn_ref', 'total_price', 'transfer_total', 'price_per_night', 'nights', 'guests', 'check_in', 'check_out', 'hotel_name', 'room_name', 'guest_name', 'guest_email', 'guest_phone', 'created_at', 'paid_at']
 
 function BookingsTab({ t, lang }) {
   const [status, setStatus] = useState('all')
@@ -400,7 +395,7 @@ function BookingsTab({ t, lang }) {
   async function markPaid(b) {
     const note = await ask({
       title: t('Xác nhận đã thu tiền', 'Confirm payment received'),
-      body: t(`Đơn ${b.payment_code} · ${formatVnd(b.total_price)}. Dùng khi tiền đến ngoài webhook — khách ghi sai nội dung, trả tiền mặt…`, `Booking ${b.payment_code} · ${formatVnd(b.total_price)}. For money that arrived outside the webhook — a mistyped note, cash…`),
+      body: t(`Đơn ${b.payment_code} · ${formatVnd(b.transfer_total ?? b.total_price)}. Dùng khi tiền đến ngoài webhook — khách ghi sai nội dung, trả tiền mặt…`, `Booking ${b.payment_code} · ${formatVnd(b.transfer_total ?? b.total_price)}. For money that arrived outside the webhook — a mistyped note, cash…`),
       label: t('Ghi chú (bắt buộc)', 'Note (required)'), placeholder: t('VD: khách chuyển khoản ghi sai nội dung, đã đối chiếu sao kê', 'e.g. transfer with a wrong note, checked on the statement'),
       confirmLabel: t('Xác nhận đã thu', 'Confirm received'), minLength: 3,
     })
@@ -409,7 +404,7 @@ function BookingsTab({ t, lang }) {
   async function markRefunded(b) {
     const note = await ask({
       title: t('Đánh dấu đã hoàn tiền', 'Mark as refunded'),
-      body: t(`Chỉ đánh dấu sau khi đã thực sự chuyển trả ${formatVnd(b.total_price)} cho khách.`, `Only after ${formatVnd(b.total_price)} has actually been sent back.`),
+      body: t(`Chỉ đánh dấu sau khi đã thực sự chuyển trả ${formatVnd(b.refund_amount > 0 ? b.refund_amount : b.transfer_total ?? b.total_price)} cho khách.`, `Only after ${formatVnd(b.refund_amount > 0 ? b.refund_amount : b.transfer_total ?? b.total_price)} has actually been sent back.`),
       label: t('Ghi chú (bắt buộc)', 'Note (required)'), placeholder: t('VD: đã hoàn qua chuyển khoản ngày 26/9', 'e.g. refunded by transfer on 26/9'),
       confirmLabel: t('Đã hoàn tiền', 'Refunded'), minLength: 3, danger: true,
     })
@@ -426,11 +421,13 @@ function BookingsTab({ t, lang }) {
   return (
     <Panel title={t('Đặt phòng', 'Bookings')} count={list.count}
       actions={<>
-        <form onSubmit={(e) => { e.preventDefault(); setQuery(search) }} className="flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5">
-          <MagnifyingGlass size={14} className="text-ink-faint" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('Khách sạn, tên, email, SĐT', 'Hotel, name, email, phone')} className="w-40 bg-transparent text-sm outline-none" />
+        <form onSubmit={e => { e.preventDefault(); setQuery(search.trim()) }} className="flex min-w-0 max-w-full flex-auto items-center gap-2">
+          <input type="search" value={search} onChange={e => setSearch(e.target.value)}
+            aria-label={t('Tìm đơn đặt phòng', 'Search bookings')} placeholder={t('Khách sạn, tên, email, SĐT', 'Hotel, name, email, phone')}
+            className="min-h-11 w-56 min-w-0 flex-auto rounded-xl border border-line bg-paper px-3 text-base sm:text-sm" />
+          <button type="submit" className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-herb px-4 text-sm font-semibold text-herb-ink"><MagnifyingGlass />{t('Tìm', 'Search')}</button>
         </form>
-        <select value={status} onChange={(e) => setStatus(e.target.value)} className="rounded-full border border-line bg-surface px-3 py-1.5 font-utility text-2xs font-semibold">
+        <select aria-label={t('Trạng thái đơn', 'Booking status')} value={status} onChange={(e) => setStatus(e.target.value)} className="min-h-11 rounded-xl border border-line bg-surface px-3 text-sm font-semibold">
           <option value="all">{t('Mọi trạng thái', 'All statuses')}</option>
           {Object.entries(BOOKING_STATUS).map(([id, s]) => <option key={id} value={id}>{s[lang]}</option>)}
         </select>
@@ -438,34 +435,40 @@ function BookingsTab({ t, lang }) {
       </>}>
       <ActionError error={error} />
       <ListState list={list} t={t} empty={t('Không có đặt phòng nào.', 'No bookings.')}>
-        <ul className="divide-y divide-line">
+        <ul className="grid gap-3">
           {list.rows.map((b) => {
             const s = BOOKING_STATUS[b.payment_status] ?? BOOKING_STATUS.pending
             const open = openId === b.id
             return (
-              <li key={b.id} className="py-3">
-                <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
-                  <button type="button" onClick={() => setOpenId(open ? null : b.id)} aria-expanded={open} className="flex min-w-0 flex-1 basis-64 items-start gap-2 text-left">
-                    <CaretDown size={14} className={`mt-1 shrink-0 text-ink-faint transition-transform ${open ? 'rotate-180' : ''}`} />
+              <li key={b.id} className={serviceRow}>
+                <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(180px,40%)]">
+                  <button type="button" onClick={() => setOpenId(open ? null : b.id)} aria-expanded={open} className="flex min-w-0 items-start gap-2 text-left hover:text-herb">
+                    <CaretDown size={19} className={`mt-1 shrink-0 text-herb transition-transform ${open ? 'rotate-180' : ''}`} />
                     <span className="min-w-0">
-                      <span className="block font-semibold">{b.hotel_name}</span>
-                      <span className="block text-2xs text-ink-muted">{b.room_name} · {b.guest_name} · {t(`${b.guests} khách`, `${b.guests} guests`)}</span>
-                      <span className="block font-utility text-micro text-ink-faint">{formatDate(b.check_in, false)} → {formatDate(b.check_out, false)} · {b.payment_code}</span>
+                      <span className="block text-base font-bold">{b.hotel_name}</span>
+                      <span className="mt-1 block text-sm text-ink-muted">{b.room_name} · {b.guest_name} · {t(`${b.guests} khách`, `${b.guests} guests`)}</span>
+                      <span className="mt-1 block text-sm tabular-nums text-ink-muted">{formatDate(b.check_in, false)} → {formatDate(b.check_out, false)} · {b.payment_code}</span>
                     </span>
                   </button>
-                  <div className="flex items-center gap-3">
-                    <span className="whitespace-nowrap font-utility font-semibold">{formatVnd(b.total_price)}</span>
-                    <span className={`whitespace-nowrap rounded-full px-2.5 py-1 font-utility text-micro font-semibold ${s.style}`}>{s[lang]}</span>
-                    {b.payment_txn_ref === 'DEMO' && <span className="rounded-full bg-lantern/15 px-2 py-1 text-xs">Mocktest · DEMO</span>}
-                    {b.payment_status === 'paid' && FULFILLMENT[b.fulfillment_status] && <span title={b.hotel_note ?? ''} className={`whitespace-nowrap rounded-full px-2.5 py-1 font-utility text-micro font-semibold ${FULFILLMENT[b.fulfillment_status].style}`}>{t('KS: ', 'Hotel: ')}{FULFILLMENT[b.fulfillment_status][lang]}</span>}
+                  <div className="flex min-w-0 flex-wrap content-start items-center gap-2 sm:justify-end">
+                    <div className="w-full tabular-nums sm:text-right">
+                      {b.transfer_total != null && <p className="text-xs text-ink-muted">{t('Giá phòng', 'Room total')} · {formatVnd(b.total_price)}</p>}
+                      <p className="text-lg font-bold text-herb">
+                        {b.transfer_total != null && <span className="text-sm">{t('Chuyển khoản', 'Transfer')} · </span>}
+                        {formatVnd(b.transfer_total ?? b.total_price)}
+                      </p>
+                    </div>
+                    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${s.style}`}>{s[lang]}</span>
+                    {b.payment_txn_ref === 'DEMO' && <span className="rounded-full bg-lantern/15 px-2 py-1 text-xs">Mocktest · SIMULATED</span>}
+                    {b.payment_status === 'paid' && FULFILLMENT[b.fulfillment_status] && <span title={b.hotel_note ?? ''} className={`rounded-full px-2.5 py-1 text-xs font-semibold ${FULFILLMENT[b.fulfillment_status].style}`}>{t('KS: ', 'Hotel: ')}{FULFILLMENT[b.fulfillment_status][lang]}</span>}
                   </div>
-                  <div className="flex flex-wrap gap-2">
+                  <div className={serviceActions + " sm:col-span-2 empty:hidden"}>
                     {b.payment_status === 'pending' && <>
-                      <button type="button" disabled={busyId === b.id} className={BUTTON} onClick={() => markPaid(b)}><Check size={13} />{t('Đã thu tiền', 'Mark paid')}</button>
+                      <button type="button" disabled={busyId === b.id} className={BUTTON} onClick={() => markPaid(b)}><Check size={16} />{t('Ghi nhận đã thu tiền', 'Mark paid')}</button>
                       <button type="button" disabled={busyId === b.id} className={DANGER}
                         onClick={() => run(b.id, t('Huỷ đặt phòng đang chờ thanh toán này?', 'Cancel this pending booking?'), () => admin.cancelPendingBooking(b.id))}>{t('Huỷ', 'Cancel')}</button>
                     </>}
-                    {b.payment_status === 'paid' && b.payment_txn_ref !== 'DEMO' && <button type="button" disabled={busyId === b.id} className={DANGER} onClick={() => markRefunded(b)}><ArrowCounterClockwise size={13} />{t('Đã hoàn tiền', 'Refunded')}</button>}
+                    {b.payment_status === 'paid' && b.payment_txn_ref !== 'DEMO' && <button type="button" disabled={busyId === b.id} className={DANGER} onClick={() => markRefunded(b)}><ArrowCounterClockwise size={16} />{t('Ghi nhận đã hoàn tiền', 'Record refund')}</button>}
                   </div>
                 </div>
                 {open && <div className="mt-3"><BookingDetail booking={b} t={t} lang={lang} /></div>}
@@ -502,7 +505,9 @@ const PAYMENT_OUTCOME = {
  */
 function PaymentsTab({ t }) {
   const [show, setShow] = useState('attention')
-  const load = useCallback((pageIndex) => admin.listPayments({ show, pageIndex }), [show])
+  const [search, setSearch] = useState('')
+  const [query, setQuery] = useState('')
+  const load = useCallback((pageIndex) => admin.listPayments({ show, search: query, pageIndex }), [show, query])
   const list = usePagedList(load)
   const { busyId, error, run } = useAction(list, t)
   const [dialog, ask] = useInputDialog(t)
@@ -519,24 +524,49 @@ function PaymentsTab({ t }) {
 
   return (
     <Panel title={t('Giao dịch chuyển khoản (SePay)', 'Bank transfers (SePay)')} count={list.count}
-      actions={<select value={show} onChange={(e) => setShow(e.target.value)} className="rounded-full border border-line bg-surface px-3 py-1.5 font-utility text-2xs font-semibold">
-        <option value="attention">{t('Cần xem', 'Needs attention')}</option>
-        <option value="all">{t('Tất cả', 'All')}</option>
-      </select>}>
+      actions={<button type="button" className={BUTTON} disabled={list.status === 'loading'} onClick={list.reload}><ArrowsClockwise size={16} />{t('Cập nhật', 'Refresh')}</button>}>
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <div className="inline-flex rounded-full border border-line bg-paper p-1">
+          {['attention', 'all'].map(key => <button key={key} type="button" aria-pressed={show === key} onClick={() => setShow(key)}
+            className="min-h-11 rounded-full px-4 text-sm font-semibold aria-pressed:bg-herb aria-pressed:text-herb-ink">
+            {key === 'attention' ? t('Cần xem', 'Needs attention') : t('Tất cả', 'All')}
+          </button>)}
+        </div>
+        <form className="flex min-w-0 flex-[1_1_320px] gap-2" onSubmit={e => { e.preventDefault(); setQuery(search.trim()) }}>
+          <input type="search" maxLength={100} value={search} onChange={e => { setSearch(e.target.value); if (!e.target.value) setQuery('') }}
+            aria-label={t('Tìm giao dịch', 'Search transfers')} placeholder={t('Mã thanh toán, tham chiếu, nội dung', 'Payment code, reference, note')}
+            className="min-h-11 min-w-0 flex-1 rounded-xl border border-line bg-paper px-3 text-base sm:text-sm" />
+          <button type="submit" className={financeButton}><MagnifyingGlass size={17} />{t('Tìm', 'Search')}</button>
+        </form>
+      </div>
       <ActionError error={error} />
-      <ListState list={list} t={t} empty={show === 'attention' ? t('Không có giao dịch nào cần xử lý.', 'Nothing needs attention.') : t('Chưa có giao dịch.', 'No transfers yet.')}>
-        <Table head={[t('Thời gian', 'Time'), t('Số tiền', 'Amount'), t('Nội dung', 'Note'), t('Kết quả', 'Outcome'), t('Đơn', 'Booking'), '']}>
+      <ListState list={list} t={t} empty={query ? t('Không có giao dịch phù hợp.', 'No matching transfers.') : show === 'attention' ? t('Không có giao dịch nào cần xử lý.', 'Nothing needs attention.') : t('Chưa có giao dịch.', 'No transfers yet.')}>
+        <Table head={[t('Giao dịch', 'Transfer'), t('Nội dung chuyển khoản', 'Transfer note'), t('Kết quả', 'Outcome'), '']}>
           {list.rows.map((p) => {
             const o = PAYMENT_OUTCOME[p.outcome] ?? PAYMENT_OUTCOME.processing
             return (
               <tr key={p.id} className="align-top">
-                <td className="px-2 py-2.5 whitespace-nowrap text-ink-muted">{formatDate(p.transaction_date ?? p.created_at)}<div className="font-utility text-micro text-ink-faint">{p.gateway} · #{p.id}</div></td>
-                <td className="px-2 py-2.5 whitespace-nowrap font-utility font-semibold">{formatVnd(p.amount)}{p.provider==='sepay-mock' && <div className="text-micro text-ink-faint">Mocktest — DEMO</div>}</td>
-                <td className="px-2 py-2.5"><div className="line-clamp-2 text-sm">{p.content}</div>{p.reference_code && <div className="font-utility text-micro text-ink-faint">{p.reference_code}</div>}</td>
-                <td className="px-2 py-2.5"><span className={`whitespace-nowrap rounded-full px-2.5 py-1 font-utility text-micro font-semibold ${o.style}`}>{o[lang]}</span></td>
-                <td className="px-2 py-2.5 font-utility text-2xs text-ink-muted">{p.payment_code ?? '—'}{p.bus_roundtrip_id ? <div>{t('Vé xe khứ hồi', 'Bus round trip')} · {p.bus_roundtrip_id.slice(0, 8)}</div> : p.bus_ticket_id ? <div>{t('Vé xe', 'Bus ticket')} · {p.bus_ticket_id.slice(0, 8)}</div> : p.reservation_id ? <div>{t('Vé tour', 'Tour ticket')} · {p.reservation_id.slice(0, 8)}</div> : p.booking_id && <div className="text-ink-faint">{p.booking_id.slice(0, 8)}</div>}</td>
-                <td className="px-2 py-2.5 text-right">{p.provider === 'sepay' && !p.bus_ticket_id && !p.bus_roundtrip_id && !p.reservation_id && (p.outcome === 'no-booking' || p.outcome === 'underpaid') && (
-                  <button type="button" disabled={busyId === p.id} className={BUTTON} onClick={() => match(p)}>{t('Gán vào đơn', 'Attach')}</button>
+                <td className="px-3 py-4">
+                  <strong className="block text-lg tabular-nums text-herb">{formatVnd(p.amount)}</strong>
+                  <p className="text-xs text-ink-muted">{formatDate(p.transaction_date ?? p.created_at)}</p>
+                  <p className="text-xs text-ink-muted">{p.gateway} · #{p.id}</p>
+                  {p.provider === 'sepay-mock' && <span className="text-xs font-semibold text-chili">{t('Mô phỏng', 'Simulated')}</span>}
+                </td>
+                <td className="px-3 py-4">
+                  <p>{p.content || '—'}</p>
+                  {p.reference_code && <p className="mt-1 text-xs text-ink-muted">{t('Tham chiếu', 'Reference')} · {p.reference_code}</p>}
+                </td>
+                <td className="px-3 py-4">
+                  <span className={`inline-block rounded-xl px-2.5 py-1 text-xs font-semibold ${o.style}`}>{o[lang]}</span>
+                  <div className="mt-2 text-sm font-semibold">{p.payment_code}</div>
+                  <div className="text-xs text-ink-muted">
+                    {p.bus_roundtrip_id ? t('Vé xe khứ hồi', 'Bus round trip') : p.bus_ticket_id ? t('Vé xe', 'Bus ticket') : p.reservation_id ? t('Vé tour', 'Tour ticket') : p.flight_demo_booking_id ? t('Máy bay mô phỏng', 'Simulated flight') : p.booking_id ? t('Đặt phòng', 'Hotel booking') : ''}
+                    {' '}{(p.bus_roundtrip_id || p.bus_ticket_id || p.reservation_id || p.flight_demo_booking_id || p.booking_id)?.slice(0, 8)}
+                    {p.trip_order_item_id && <p className="mt-1 font-semibold text-herb">{t('Dịch vụ trong đơn chung', 'Combined order item')} · {p.trip_order_item_id.slice(0, 8)}</p>}
+                  </div>
+                </td>
+                <td className="px-2 py-2.5 text-right">{p.provider === 'sepay' && !p.bus_ticket_id && !p.bus_roundtrip_id && !p.reservation_id && !p.flight_demo_booking_id && !p.trip_order_item_id && (p.outcome === 'no-booking' || p.outcome === 'underpaid') && (
+                  <button type="button" disabled={busyId === p.id} className={financeButton} onClick={() => match(p)}>{t('Gán vào đơn', 'Attach')}</button>
                 )}</td>
               </tr>
             )
@@ -746,16 +776,20 @@ function UsersTab({ t, currentUserId }) {
 
   return (
     <Panel title={t('Người dùng', 'Users')}
-      actions={<form onSubmit={(e) => { e.preventDefault(); setQuery(search) }} className="flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5">
-        <MagnifyingGlass size={14} className="text-ink-faint" />
-        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('Tìm theo email', 'Search by email')} className="w-44 bg-transparent text-sm outline-none" />
+      actions={<form onSubmit={e => { e.preventDefault(); setQuery(search.trim()) }} className="flex max-w-full items-center gap-2">
+        <input type="search" value={search} onChange={e => setSearch(e.target.value)}
+          aria-label={t('Tìm theo email', 'Search by email')} placeholder={t('Tìm theo email', 'Search by email')}
+          className="min-h-11 w-52 min-w-0 rounded-xl border border-line bg-paper px-3 text-base" />
+        <button type="submit" className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-herb px-4 text-sm font-semibold text-herb-ink">
+          <MagnifyingGlass size={17} />{t('Tìm', 'Search')}
+        </button>
       </form>}>
       <ActionError error={error} />
       <ListState list={list} t={t} empty={t('Không tìm thấy người dùng.', 'No users found.')}>
         <Table head={['Email', t('Ngày tạo', 'Joined'), t('Đăng nhập gần nhất', 'Last sign-in'), t('Đặt phòng', 'Bookings'), t('Bài đăng', 'Posts'), '']}>
           {list.rows.map((u) => (
             <tr key={u.id}>
-              <td className="px-2 py-2.5">{u.email}{u.is_admin && <span className="ml-2 rounded-full bg-ink px-2 py-0.5 font-utility text-micro font-semibold text-paper">admin</span>}{u.id === currentUserId && <span className="ml-1 text-2xs text-ink-faint">({t('bạn', 'you')})</span>}</td>
+              <td className="px-2 py-2.5 font-semibold">{u.email}{u.is_admin && <span className="ml-2 rounded-full bg-ink px-2 py-0.5 font-utility text-xs font-semibold text-paper">Admin</span>}{u.id === currentUserId && <span className="ml-1 text-2xs text-ink-faint">({t('bạn', 'you')})</span>}</td>
               <td className="px-2 py-2.5 text-ink-muted">{formatDate(u.created_at)}</td>
               <td className="px-2 py-2.5 text-ink-muted">{formatDate(u.last_sign_in_at)}</td>
               <td className="px-2 py-2.5 font-utility">{u.bookings}</td>
@@ -945,14 +979,14 @@ function PartnersTab({ t }) {
         </select>}>
         <ActionError error={appAction.error} />
         <ListState list={applications} t={t} empty={show === 'pending' ? t('Không có đơn nào chờ duyệt.', 'No applications waiting.') : t('Chưa có đơn đăng ký.', 'No applications yet.')}>
-          <ul className="divide-y divide-line">
+          <ul className="grid gap-3">
             {applications.rows.map((a) => (
-              <li key={a.id} className="flex flex-col gap-2 py-3 md:flex-row md:items-start md:justify-between">
+              <li key={a.id} className={serviceRow}>
                 <div className="min-w-0 text-sm">
-                  <div className="font-semibold">{a.hotel_name} <span className="font-normal text-ink-muted">· {a.email}</span></div>
-                  <div className="text-2xs text-ink-muted">{a.address} · {a.phone}</div>
+                  <div className={serviceTitle}>{a.hotel_name} <span className="font-normal text-ink-muted">· {a.email}</span></div>
+                  <div className="text-sm text-ink-muted">{a.address} · {a.phone}</div>
                   {(a.contact_name || a.room_count) && (
-                    <div className="text-2xs text-ink-muted">
+                    <div className="text-sm text-ink-muted">
                       {[a.contact_name && `${a.contact_name} (${a.contact_role === 'manager' ? t('quản lý', 'manager') : t('chủ', 'owner')})`,
                         a.room_count && t(`${a.room_count} phòng`, `${a.room_count} rooms`),
                         a.star_rating ? `${a.star_rating}★` : null,
@@ -968,11 +1002,11 @@ function PartnersTab({ t }) {
                     </div>
                   )}
                   {a.hotel_link && <a href={a.hotel_link} target="_blank" rel="noopener noreferrer" className="break-all text-2xs text-chili hover:underline">{a.hotel_link}</a>}
-                  {a.message && <p className="mt-1 text-2xs text-ink-muted">"{a.message}"</p>}
-                  <div className="mt-1 font-utility text-micro text-ink-faint">{formatDate(a.created_at)}{a.status !== 'pending' && ` · ${a.status === 'approved' ? t('đã duyệt', 'approved') : t('đã từ chối', 'rejected')}${a.review_note ? ` — ${a.review_note}` : ''}`}</div>
+                  {a.message && <p className="mt-1 text-sm text-ink-muted">"{a.message}"</p>}
+                  <div className="mt-1 mt-1 text-sm text-ink-muted">{formatDate(a.created_at)}{a.status !== 'pending' && ` · ${a.status === 'approved' ? t('đã duyệt', 'approved') : t('đã từ chối', 'rejected')}${a.review_note ? ` — ${a.review_note}` : ''}`}</div>
                 </div>
                 {a.status === 'pending' && (
-                  <div className="flex shrink-0 gap-2">
+                  <div className={serviceActions}>
                     <QuickApprove a={a} t={t} busy={appAction.busyId === a.id} properties={properties.rows} onApprove={async (hotelId) => {
                       const ok = await appAction.run(a.id, null, () => admin.reviewApplication(a.id, true, hotelId))
                       if (ok) properties.reload()
@@ -990,13 +1024,19 @@ function PartnersTab({ t }) {
         actions={<button type="button" onClick={addProperty} className={BUTTON}>+ {t('Thêm khách sạn', 'Add hotel')}</button>}>
         <ActionError error={propAction.error} />
         <ListState list={properties} t={t} empty={t('Chưa có khách sạn đối tác nào.', 'No partner hotels yet.')}>
-          <ul className="divide-y divide-line">
-            {properties.rows.map((p) => (
-              <li key={p.id} className="flex flex-col gap-2 py-3 md:flex-row md:items-start md:justify-between">
+          <ServiceList items={properties.rows} t={t} placeholder={t('Tìm khách sạn, mã hoặc email', 'Find hotel, ID or email')}
+            fields={p => [p.name, p.hotel_place_id, ...p.managers.map(m => m.email)]}
+            statuses={[
+              { id: 'live', label: t('Đang bán', 'Live'), matches: p => p.active && p.inventory_enabled },
+              { id: 'setup', label: t('Đang hoàn thiện', 'Setting up'), matches: p => p.active && !p.inventory_enabled },
+              { id: 'locked', label: t('Bị khoá', 'Suspended'), matches: p => !p.active },
+            ]}>
+            {p => (
+              <li key={p.id} className={serviceRow}>
                 <div className="min-w-0 text-sm">
-                  <div className="font-semibold">{p.name}{p.awaiting > 0 && <span className="ml-2 rounded-full bg-lantern/20 px-2 py-0.5 font-utility text-micro font-semibold text-lantern">{t(`${p.awaiting} chờ xác nhận`, `${p.awaiting} to confirm`)}</span>}</div>
-                  <div className="font-utility text-micro text-ink-faint">{p.hotel_place_id} · {t(`${p.bookings} đơn`, `${p.bookings} bookings`)}</div>
-                  <div className="mt-1 flex flex-wrap gap-1.5 font-utility text-micro font-semibold">
+                  <div className={serviceTitle}>{p.name}{p.awaiting > 0 && <span className="ml-2 rounded-full bg-lantern/20 px-2 py-0.5 text-xs font-semibold text-lantern">{t(`${p.awaiting} chờ xác nhận`, `${p.awaiting} to confirm`)}</span>}</div>
+                  <div className="mt-1 text-sm text-ink-muted">{p.hotel_place_id} · {t(`${p.bookings} đơn`, `${p.bookings} bookings`)}</div>
+                  <div className="mt-1 flex flex-wrap gap-1.5 text-xs font-semibold">
                     {!p.active ? <span className="rounded-full bg-chili/15 px-2 py-0.5 text-chili">{t('Bị khoá', 'Suspended')}</span>
                       : p.inventory_enabled ? <span className="rounded-full bg-herb/15 px-2 py-0.5 text-herb">{t('Đang bán', 'Live')}</span>
                       : <span className="rounded-full bg-lantern/20 px-2 py-0.5 text-lantern">{t('Đang hoàn thiện', 'Setting up')} {p.readiness ? `${Object.values(p.readiness).filter(Boolean).length}/6` : ''}</span>}
@@ -1004,26 +1044,26 @@ function PartnersTab({ t }) {
                     {!p.has_payout && <span className="rounded-full bg-paper-2 px-2 py-0.5 text-ink-muted">{t('Chưa có TK nhận tiền', 'No payout account')}</span>}
                   </div>
                   {!p.active && p.suspension_note && <div className="text-2xs text-chili">{t('Lý do khoá', 'Reason')}: {p.suspension_note}</div>}
-                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  <div className="mt-3 grid gap-2 md:grid-cols-2">
                     {p.managers.length === 0 && <span className="text-2xs text-chili">{t('Chưa có người quản lý', 'No manager yet')}</span>}
                     {p.managers.map((m) => (
-                      <span key={m.user_id} className="inline-flex items-center gap-1 rounded-full border border-line px-2 py-0.5 text-2xs">
-                        {m.email} <span className="text-ink-faint">({m.role === 'owner' ? t('chủ', 'owner') : t('nhân viên', 'staff')})</span>
-                        <button type="button" aria-label={t('Gỡ', 'Remove')} className="text-ink-faint hover:text-chili" disabled={propAction.busyId === p.id}
-                          onClick={() => propAction.run(p.id, t(`Gỡ ${m.email} khỏi ${p.name}?`, `Remove ${m.email} from ${p.name}?`), () => admin.setPropertyManager(p.id, m.email, 'none'))}>×</button>
+                      <span key={m.user_id} className="flex min-h-14 items-center justify-between gap-2 rounded-xl border border-line bg-surface py-1.5 pl-3 pr-1">
+                        <span className="min-w-0 font-semibold [overflow-wrap:anywhere]"><span className="block">{m.email}</span><span className="mt-1 block w-fit rounded-full bg-herb/10 px-2 py-1 text-xs font-semibold text-herb">{m.role === 'owner' ? t('chủ', 'owner') : t('nhân viên', 'staff')}</span></span>
+                        <button type="button" aria-label={t(`Gỡ ${m.email}`, `Remove ${m.email}`)} className="grid size-11 shrink-0 place-items-center rounded-full text-ink-muted hover:bg-chili/10 hover:text-chili" disabled={propAction.busyId === p.id}
+                          onClick={() => propAction.run(p.id, t(`Gỡ ${m.email} khỏi ${p.name}?`, `Remove ${m.email} from ${p.name}?`), () => admin.setPropertyManager(p.id, m.email, 'none'))}><X size={18} /></button>
                       </span>
                     ))}
                   </div>
                 </div>
-                <div className="flex shrink-0 flex-wrap gap-2 self-start">
+                <div className={serviceActions}>
                   <button type="button" disabled={propAction.busyId === p.id} className={BUTTON} onClick={() => addManager(p)}>+ {t('Người quản lý', 'Manager')}</button>
                   {p.active
                     ? <button type="button" disabled={propAction.busyId === p.id} className={DANGER} onClick={() => suspend(p)}>{t('Khoá', 'Suspend')}</button>
                     : <button type="button" disabled={propAction.busyId === p.id} className={BUTTON} onClick={() => propAction.run(p.id, t(`Mở lại ${p.name}?`, `Restore ${p.name}?`), () => admin.setPropertyActive(p.id, true))}>{t('Mở lại', 'Restore')}</button>}
                 </div>
               </li>
-            ))}
-          </ul>
+            )}
+          </ServiceList>
         </ListState>
       </Panel>
       {dialog}
@@ -1036,14 +1076,14 @@ function PartnerOverview({ t, onOpen }) {
   const [d, setD] = useState(null)
   useEffect(() => { admin.getPartnerOverview().then(setD).catch(() => setD(false)) }, [])
   if (d === null) return <Spinner label={t('Đang tải số liệu đối tác…', 'Loading partner figures…')} />
-  if (d === false) return null
+  if (!d || Array.isArray(d)) return <p role="status" className="text-sm text-ink-muted">{t('Chưa tải được số liệu đối tác.', 'Partner figures unavailable.')}</p>
   const cards = [
-    { label: t('Cơ sở đang bán', 'Properties live'), value: d.properties_live, note: t(`${d.properties_setup} đang hoàn thiện · ${d.properties_suspended} bị khoá`, `${d.properties_setup} setting up · ${d.properties_suspended} suspended`), tab: 'partners' },
+    { label: t('Cơ sở đang bán', 'Properties live'), value: d.properties_live, note: t(`${d.properties_setup ?? '—'} đang hoàn thiện · ${d.properties_suspended ?? '—'} bị khoá`, `${d.properties_setup ?? '—'} setting up · ${d.properties_suspended ?? '—'} suspended`), tab: 'partners' },
     { label: t('Đơn đã trả chờ khách sạn xác nhận', 'Paid, awaiting hotel'), value: d.stays_to_confirm, tab: 'bookings', alert: d.stays_to_confirm > 0 },
-    { label: t('Phải trả đối tác (chưa đối soát)', 'Owed to partners (unsettled)'), value: formatVnd(d.payout_due), tab: 'settlements', alert: d.payout_due > 0 },
-    { label: t('Hoa hồng tour chưa thu', 'Tour commission due'), value: formatVnd(d.commission_due), note: t(`${d.settlements_pending} kỳ đối soát đang chờ`, `${d.settlements_pending} settlements pending`), tab: 'settlements' },
-    { label: t('Đơn vị tour', 'Tour operators'), value: d.operators, note: t(`${d.operators_pending} chờ duyệt`, `${d.operators_pending} pending`), tab: 'tour-partners', alert: d.operators_pending > 0 },
-    { label: t('Tour đang mở bán', 'Tours published'), value: d.tours_published, note: t(`${d.tour_requests} yêu cầu giữ chỗ chờ xác nhận`, `${d.tour_requests} seat requests waiting`), tab: 'tour-partners' },
+    { label: t('Phải trả đối tác (chưa đối soát)', 'Owed to partners (unsettled)'), value: d.payout_due == null ? '—' : formatVnd(d.payout_due), tab: 'settlements', alert: d.payout_due > 0 },
+    { label: t('Hoa hồng tour chưa thu', 'Tour commission due'), value: d.commission_due == null ? '—' : formatVnd(d.commission_due), note: t(`${d.settlements_pending ?? '—'} kỳ đối soát đang chờ`, `${d.settlements_pending ?? '—'} settlements pending`), tab: 'settlements' },
+    { label: t('Đơn vị tour', 'Tour operators'), value: d.operators, note: t(`${d.operators_pending ?? '—'} chờ duyệt`, `${d.operators_pending ?? '—'} pending`), tab: 'tour-partners', alert: d.operators_pending > 0 },
+    { label: t('Tour đang mở bán', 'Tours published'), value: d.tours_published, note: t(`${d.tour_requests ?? '—'} yêu cầu giữ chỗ chờ xác nhận`, `${d.tour_requests ?? '—'} seat requests waiting`), tab: 'tour-partners' },
   ]
   return (
     <div>
@@ -1051,10 +1091,10 @@ function PartnerOverview({ t, onOpen }) {
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
         {cards.map((card) => (
           <button key={card.label} type="button" onClick={() => onOpen(card.tab)}
-            className={`min-w-0 rounded-2xl border bg-surface p-4 text-left transition-colors hover:border-chili ${card.alert ? 'border-chili/50' : 'border-line'}`}>
-            <div className="font-utility text-micro uppercase tracking-wide text-ink-faint">{card.label}</div>
-            <div className={`mt-1.5 truncate font-utility text-xl font-bold sm:text-2xl ${card.alert ? 'text-chili' : ''}`}>{typeof card.value === 'number' ? card.value.toLocaleString('vi-VN') : card.value}</div>
-            {card.note && <div className="mt-1 truncate text-2xs text-ink-muted">{card.note}</div>}
+            className={`flex min-w-0 flex-col rounded-2xl border bg-surface p-3 text-left transition-colors hover:border-chili sm:p-4 ${card.tab === 'settlements' ? 'col-span-2 sm:col-span-1' : ''} ${card.alert ? 'border-chili/50' : 'border-line'}`}>
+            <div className="text-sm font-semibold text-ink-muted">{card.label}</div>
+            <div className={`mt-1.5 max-w-full text-lg font-bold tabular-nums sm:text-xl xl:text-2xl ${card.alert ? 'text-chili' : ''}`}>{typeof card.value === 'number' ? card.value.toLocaleString('vi-VN') : card.value ?? '—'}</div>
+            {card.note && <div className="mt-1 text-xs text-ink-muted">{card.note}</div>}
           </button>
         ))}
       </div>
@@ -1084,8 +1124,8 @@ function SettlementsTab({ t }) {
   }
   async function markPaid(s) {
     const reference = await ask({
-      title: s.kind === 'stay' ? t('Đã chuyển tiền cho đối tác', 'Paid the partner') : t('Đã nhận hoa hồng', 'Commission received'),
-      body: t('Nhập mã giao dịch ngân hàng để đối chiếu sau này.', 'Enter the bank transaction reference for later reconciliation.'),
+      title: Number(s.net) >= 0 ? t('Xác nhận đã chuyển cho đối tác', 'Record payment to partner') : t('Xác nhận đã thu từ đối tác', 'Record receipt from partner'),
+      body: `${s.property?.name ?? s.operator?.name ?? ''} · ${formatVnd(Math.abs(Number(s.net)))}. ${t('Chỉ nhập mã giao dịch sau khi đã kiểm tra tiền chuyển thành công.', 'Enter the transfer reference only after verifying the payment.')}`,
       label: t('Mã giao dịch', 'Reference'), placeholder: 'VCB FT2610…', confirmLabel: t('Xác nhận', 'Confirm'), minLength: 3,
     })
     if (reference != null) action.run(s.id, null, () => admin.markSettlementPaid(s.id, reference))
@@ -1096,60 +1136,82 @@ function SettlementsTab({ t }) {
 
   return (
     <div className="space-y-4">
-      <RefundsPanel t={t} />
-      <Panel title={t('Chờ đối soát — trả cho cơ sở lưu trú', 'To settle — owed to properties')}>
-        <ActionError error={action.error} />
-        {candidates === null ? <Spinner label="…" /> : !candidates?.stays?.length ? <p className="text-sm text-ink-muted">{t('Không có đơn nào đã trả phòng mà chưa đối soát.', 'No finished stays waiting to be settled.')}</p> : (
-          <ul className="divide-y divide-line">
-            {candidates.stays.map((c) => (
-              <li key={c.property_id} className="flex flex-col gap-2 py-3 md:flex-row md:items-center md:justify-between">
-                <div className="min-w-0 text-sm">
-                  <div className="font-semibold">{c.name}</div>
-                  <div className="text-2xs text-ink-muted">{t(`${c.count} đơn · tiền phòng ${formatVnd(c.gross)} · khách trả online ${formatVnd(c.paid ?? c.gross)} · hoa hồng ${Number(c.pct)}% = ${formatVnd(c.commission)}`, `${c.count} stays · ${formatVnd(c.gross)} · ${formatVnd(c.paid ?? c.gross)} paid online · ${Number(c.pct)}% = ${formatVnd(c.commission)}`)}</div>
-                  {Number(c.net) > 0 && <div className={`text-2xs ${c.bank ? 'text-ink-muted' : 'text-chili'}`}>{c.bank ? `${c.bank.bank_name} · ${c.bank.account_number} · ${c.bank.account_holder}` : t('Chưa có tài khoản nhận tiền — nhắc đối tác khai trong hồ sơ.', 'No payout account — ask the partner to add one.')}</div>}
-                </div>
-                <div className="flex shrink-0 items-center gap-3"><span className="text-right"><span className="block font-utility text-md font-bold">{formatVnd(Math.abs(Number(c.net)))}</span><span className="block text-2xs text-ink-faint">{Number(c.net) >= 0 ? t('trả cơ sở', 'to property') : t('cơ sở trả', 'from property')}</span></span>
-                  <button type="button" disabled={action.busyId === c.property_id} onClick={() => settle('stay', c.property_id, c.name)} className={BUTTON}>{t('Lập đối soát', 'Settle')}</button></div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Panel>
-      <Panel title={t('Chờ đối soát — đơn vị tour', 'To settle — tour operators')}>
-        {candidates === null ? <Spinner label="…" /> : !candidates?.tours?.length ? <p className="text-sm text-ink-muted">{t('Không có đơn tour hoàn thành nào chưa đối soát.', 'No finished tour bookings waiting to be settled.')}</p> : (
-          <ul className="divide-y divide-line">
-            {candidates.tours.map((c) => (
-              <li key={c.operator_id} className="flex flex-col gap-2 py-3 md:flex-row md:items-center md:justify-between">
-                <div className="min-w-0 text-sm"><div className="font-semibold">{c.name}</div><div className="text-2xs text-ink-muted">{t(`${c.count} đơn · doanh thu ${formatVnd(c.gross)} · khách trả qua FoodTrip ${formatVnd(c.paid ?? 0)} · hoa hồng ${Number(c.pct)}%`, `${c.count} bookings · ${formatVnd(c.gross)} · ${formatVnd(c.paid ?? 0)} paid via FoodTrip · ${Number(c.pct)}%`)}</div>{Number(c.net) > 0 && <div className={`text-2xs ${c.bank ? 'text-ink-muted' : 'text-chili'}`}>{c.bank ? `${c.bank.bank_name} · ${c.bank.account_number} · ${c.bank.account_holder}` : t('Đơn vị chưa khai báo tài khoản nhận tiền', 'No payout account yet')}</div>}</div>
-                <div className="flex shrink-0 items-center gap-3"><span className="text-right"><span className="block font-utility text-md font-bold">{formatVnd(Math.abs(Number(c.net ?? -c.commission)))}</span><span className="block text-2xs text-ink-faint">{Number(c.net ?? -c.commission) >= 0 ? t('trả đơn vị', 'to operator') : t('đơn vị trả', 'from operator')}</span></span>
-                  <button type="button" disabled={action.busyId === c.operator_id} onClick={() => settle('tour', c.operator_id, c.name)} className={BUTTON}>{t('Lập đối soát', 'Settle')}</button></div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Panel>
-      <Panel title={t('Các kỳ đối soát', 'Settlements')} count={settlements.count}
-        actions={settlements.rows.length > 0 && <button type="button" onClick={exportCsv} className={BUTTON}><DownloadSimple size={13} />CSV</button>}>
-        <ListState list={settlements} t={t} empty={t('Chưa có kỳ đối soát nào.', 'No settlements yet.')}>
-          <ul className="divide-y divide-line">
-            {settlements.rows.map((s) => (
-              <li key={s.id} className="flex flex-col gap-2 py-3 md:flex-row md:items-center md:justify-between">
-                <div className="min-w-0 text-sm">
-                  <div className="font-semibold">{s.property?.name ?? s.operator?.name} <span className="font-normal text-ink-faint">· {s.kind === 'stay' ? t('lưu trú', 'stay') : 'tour'}</span></div>
-                  <div className="text-2xs text-ink-muted">{t(`Đến ${formatDate(s.period_end, false)} · ${s.item_count} đơn · ${formatVnd(s.gross)} · ${Number(s.commission_pct)}%`, `Up to ${formatDate(s.period_end, false)} · ${s.item_count} items · ${formatVnd(s.gross)} · ${Number(s.commission_pct)}%`)}</div>
-                  {s.reference && <div className="font-utility text-2xs text-ink-faint">{s.reference} · {formatDate(s.paid_at)}</div>}
-                </div>
-                <div className="flex shrink-0 items-center gap-3">
-                  <span className="text-right"><span className="block font-utility text-md font-bold">{formatVnd(Math.abs(Number(s.net)))}</span><span className="block text-2xs text-ink-faint">{Number(s.net) >= 0 ? t('trả đối tác', 'to partner') : t('đối tác trả', 'from partner')}</span></span>
+      <nav aria-label={t('Quản lý dòng tiền', 'Settlement navigation')} className="flex flex-wrap gap-2">
+        {[
+          ['refunds', t('Hoàn tiền', 'Refunds')],
+          ['stay', t('Khách sạn', 'Hotels')],
+          ['tour', t('Tour', 'Tours')],
+          ['history', t('Các kỳ đối soát', 'Settlement history')],
+        ].map(([id, label]) => <a key={id} href={`#finance-${id}`} className="inline-flex min-h-11 items-center rounded-full border border-line bg-surface px-4 text-sm font-semibold text-herb hover:border-herb">{label}</a>)}
+        <Link to="/admin?tab=bus#bus-finance" className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line bg-surface px-4 text-sm font-semibold text-herb"><Bus />{t('Vé xe', 'Bus tickets')}</Link>
+      </nav>
+      <div id="finance-refunds" className="scroll-mt-20"><RefundsPanel t={t} /></div>
+      <ActionError error={action.error} />
+      {candidates === false && <div role="alert" className="rounded-xl bg-surface p-4 text-chili">
+        {t('Không tải được danh sách chờ đối soát.', 'Could not load pending settlements.')}
+        <button type="button" className={BUTTON} onClick={loadCandidates}>{t('Thử lại', 'Retry')}</button>
+      </div>}
+      {candidates === null && <Spinner label={t('Đang tải đối soát…', 'Loading settlements…')} />}
+      {candidates && ['stay', 'tour'].map(kind => {
+        const stay = kind === 'stay'
+        const rows = (stay ? candidates.stays : candidates.tours) ?? []
+        return <div id={`finance-${kind}`} key={kind} className="scroll-mt-20">
+          <Panel title={stay ? t('Chờ đối soát · Khách sạn', 'Pending · Hotels') : t('Chờ đối soát · Tour', 'Pending · Tours')} count={rows.length}>
+            {!rows.length && <p className="text-sm text-ink-muted">{t('Không có đơn chờ đối soát.', 'No bookings awaiting settlement.')}</p>}
+            <ul className="grid gap-3">
+              {rows.map(c => {
+                const id = stay ? c.property_id : c.operator_id
+                const net = c.net ?? -c.commission
+                return <li key={id} className={financeRow}>
+                  <h3 className="text-base font-bold">{c.name} <span className="text-sm font-normal text-ink-muted">· {c.count} {t('đơn', 'bookings')}</span></h3>
+                  <MoneyFields items={[
+                    [t('Giá trị đơn', 'Gross'), formatVnd(c.gross)],
+                    [t('Thu qua FoodTrip', 'Collected online'), formatVnd(c.paid ?? (stay ? c.gross : 0))],
+                    [`${t('Hoa hồng', 'Commission')} (${Number(c.pct)}%)`, formatVnd(c.commission)],
+                  ]} />
+                  {Number(net) > 0 && <BankLine account={c.bank?.account_number && [c.bank.bank_name, c.bank.account_number, c.bank.account_holder].join(' · ')}
+                    missing={t('Đối tác chưa khai báo tài khoản nhận tiền.', 'The partner has no payout account.')} />}
+                  <div className={financeFooter}>
+                    <Balance net={net} money={formatVnd} t={t} />
+                    <button type="button" disabled={action.busyId === id} onClick={() => settle(kind, id, c.name)} className={financeButton}>{t('Lập đối soát', 'Settle')}</button>
+                  </div>
+                </li>
+              })}
+            </ul>
+          </Panel>
+        </div>
+      })}
+      <div id="finance-history" className="scroll-mt-20">
+        <Panel title={t('Các kỳ đối soát', 'Settlements')} count={settlements.count}
+          actions={settlements.rows.length > 0 && <button type="button" onClick={exportCsv} className={BUTTON}><DownloadSimple size={16} />{t('Xuất danh sách CSV', 'Export list as CSV')}</button>}>
+          <ListState list={settlements} paginated={false} t={t} empty={t('Chưa có kỳ đối soát nào.', 'No settlements yet.')}>
+            <p className="mb-3 text-xs text-ink-muted">{t('Tìm trong tối đa 200 kỳ gần nhất. CSV gồm toàn bộ kỳ đã tải.', 'Search the latest 200 periods. CSV includes all loaded periods.')}</p>
+            <ServiceList items={settlements.rows} t={t} placeholder={t('Tìm đối tác, mã giao dịch', 'Find partner or reference')}
+              fields={s => [s.property?.name, s.operator?.name, s.reference]}
+              statuses={[
+                { id: 'pending', label: t('Chờ thanh toán', 'Pending'), matches: s => s.status === 'pending' },
+                { id: 'paid', label: t('Hoàn tất', 'Completed'), matches: s => s.status === 'paid' },
+              ]}>
+              {s => <li key={s.id} className={financeRow}>
+                <h3 className="text-base font-bold">{s.property?.name ?? s.operator?.name}</h3>
+                <p className="text-ink-muted">{s.kind === 'stay' ? t('Khách sạn', 'Hotel') : 'Tour'} · {t('Đến', 'Until')} {formatDate(s.period_end, false)}</p>
+                <MoneyFields items={[
+                  [t('Số đơn', 'Bookings'), s.item_count],
+                  [t('Giá trị đơn', 'Gross'), formatVnd(s.gross)],
+                  [`${t('Hoa hồng', 'Commission')} (${Number(s.commission_pct)}%)`, formatVnd(s.commission)],
+                ]} />
+                {s.reference && <p className="mt-3 text-ink-muted">{s.reference} · {formatDate(s.paid_at)}</p>}
+                <div className={financeFooter}>
+                  <Balance net={s.net} money={formatVnd} t={t} />
                   {s.status === 'pending'
-                    ? <button type="button" disabled={action.busyId === s.id} onClick={() => markPaid(s)} className={BUTTON}><Check size={13} />{Number(s.net) >= 0 ? t('Đã chuyển', 'Paid') : t('Đã nhận', 'Received')}</button>
-                    : <span className="rounded-full bg-herb/15 px-2.5 py-0.5 font-utility text-2xs font-semibold text-herb">{t('Hoàn tất', 'Done')}</span>}
+                    ? <button type="button" disabled={action.busyId === s.id} onClick={() => markPaid(s)} className={financeButton}><Check size={16} />{Number(s.net) >= 0 ? t('Xác nhận đã chuyển', 'Record payment') : t('Xác nhận đã thu', 'Record receipt')}</button>
+                    : <span className="rounded-full bg-herb/10 px-3 py-1 font-semibold text-herb">{t('Hoàn tất', 'Done')}</span>}
                 </div>
-              </li>
-            ))}
-          </ul>
-        </ListState>
-      </Panel>
+              </li>}
+            </ServiceList>
+          </ListState>
+        </Panel>
+      </div>
       {dialog}
     </div>
   )
@@ -1198,31 +1260,31 @@ function AdminTourOperators({ t }) {
     <Panel title={t('Đơn vị tour & nhân sự', 'Tour operators & teams')} count={operators.count}>
       <ActionError error={action.error} />
       <ListState list={operators} t={t} empty={t('Chưa có đơn vị tour nào được duyệt.', 'No approved tour operators yet.')}>
-        <ul className="divide-y divide-line">
+        <ul className="space-y-3">
           {operators.rows.map((o) => {
             const approved = o.status === 'approved'
             const suspended = Boolean(o.suspended_at)
             const owners = o.members.filter((m) => m.role === 'owner').length
             const busy = action.busyId === o.id
             return (
-              <li key={o.id} className="flex flex-col gap-2 py-3 md:flex-row md:items-start md:justify-between">
+              <li key={o.id} className="rounded-xl border border-line bg-paper/50 p-3 sm:p-4">
                 <div className="min-w-0 text-sm">
-                  <div className="font-semibold">{o.name}{o.requests > 0 && <span className="ml-2 rounded-full bg-lantern/20 px-2 py-0.5 font-utility text-micro font-semibold text-lantern">{t(`${o.requests} yêu cầu chờ`, `${o.requests} waiting`)}</span>}</div>
-                  <div className="font-utility text-micro text-ink-faint">{o.contact} · {t(`${o.tours} tour · ${o.published} đang bán`, `${o.tours} tours · ${o.published} live`)}</div>
-                  <div className="mt-1 flex flex-wrap gap-1.5 font-utility text-micro font-semibold">
+                  <div className="flex flex-wrap items-center gap-2 text-base font-bold">{o.name}{o.requests > 0 && <span className="rounded-full bg-lantern/20 px-2 py-0.5 text-xs font-semibold text-lantern">{t(`${o.requests} yêu cầu chờ`, `${o.requests} waiting`)}</span>}</div>
+                  <div className="mt-1 text-sm text-ink-muted">{o.contact} · {t(`${o.tours} tour · ${o.published} đang bán`, `${o.tours} tours · ${o.published} live`)}</div>
+                  <div className="mt-2 flex flex-wrap gap-1.5 text-xs font-semibold">
                     {!approved ? <span className="rounded-full bg-paper-2 px-2 py-0.5 text-ink-muted">{t('Đã từ chối', 'Rejected')}</span>
                       : suspended ? <span className="rounded-full bg-chili/15 px-2 py-0.5 text-chili">{t('Bị khoá', 'Suspended')} · {formatDate(o.suspended_at)}</span>
                       : <span className="rounded-full bg-herb/15 px-2 py-0.5 text-herb">{t('Đang hoạt động', 'Active')}</span>}
                   </div>
                   {suspended && o.suspension_note && <div className="text-2xs text-chili">{t('Lý do khoá', 'Reason')}: {o.suspension_note}</div>}
                   {approved && (
-                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    <div className="mt-3 grid gap-2 md:grid-cols-2">
                       {owners === 0 && <span className="text-2xs text-chili">{t('Chưa có chủ đơn vị', 'No owner yet')}</span>}
                       {o.members.map((m) => (
-                        <span key={m.user_id} className="inline-flex items-center gap-1 rounded-full border border-line px-2 py-0.5 text-2xs">
-                          {m.email} <span className="text-ink-faint">({roleName(m.role)})</span>
+                        <span key={m.user_id} className="flex min-h-14 items-center justify-between gap-2 rounded-xl border border-line bg-surface py-1.5 pl-3 pr-1">
+                          <span className="min-w-0 font-semibold [overflow-wrap:anywhere]"><span className="block">{m.email}</span><span className="mt-1 block w-fit rounded-full bg-herb/10 px-2 py-1 text-xs font-semibold text-herb">{roleName(m.role)}</span></span>
                           {!(m.role === 'owner' && owners <= 1) && (
-                            <button type="button" aria-label={t(`Gỡ ${m.email}`, `Remove ${m.email}`)} className="text-ink-faint hover:text-chili" disabled={busy} onClick={() => remove(o, m)}>×</button>
+                            <button type="button" aria-label={t(`Gỡ ${m.email}`, `Remove ${m.email}`)} className="grid size-11 shrink-0 place-items-center rounded-full text-ink-muted hover:bg-chili/10 hover:text-chili" disabled={busy} onClick={() => remove(o, m)}><X size={18} /></button>
                           )}
                         </span>
                       ))}
@@ -1230,7 +1292,7 @@ function AdminTourOperators({ t }) {
                   )}
                 </div>
                 {approved && (
-                  <div className="flex shrink-0 flex-wrap gap-2 self-start">
+                  <div className="mt-3 flex flex-wrap justify-end gap-2 [&_button]:min-h-11">
                     <button type="button" disabled={busy} className={BUTTON} onClick={() => addMember(o)}>+ {t('Thành viên', 'Member')}</button>
                     {suspended
                       ? <button type="button" disabled={busy} className={BUTTON} onClick={() => restore(o)}>{t('Mở lại', 'Restore')}</button>
@@ -1261,24 +1323,30 @@ function AdminTours({ t }) {
     <Panel title={t('Tất cả tour', 'All tours')} count={tours.count}>
       <ActionError error={action.error} />
       <ListState list={tours} t={t} empty={t('Chưa có tour nào.', 'No tours yet.')}>
-        <ul className="divide-y divide-line">
-          {tours.rows.map((tour) => (
-            <li key={tour.id} className="flex flex-col gap-2 py-3 md:flex-row md:flex-wrap md:items-center md:justify-between">
+        <ServiceList items={tours.rows} t={t} placeholder={t('Tìm tour, điểm đến, đơn vị', 'Find tour, destination or operator')}
+          fields={tour => [tour.title, tour.operator, tour.destination]}
+          statuses={[
+            { id: 'live', label: t('Đang bán', 'Live'), matches: tour => tour.published },
+            { id: 'hidden', label: t('Chưa mở bán', 'Not live'), matches: tour => !tour.published },
+            { id: 'waiting', label: t('Có yêu cầu chờ', 'Waiting requests'), matches: tour => tour.requests > 0 },
+          ]}>
+          {tour => (
+            <li key={tour.id} className={serviceRow}>
               <div className="flex min-w-0 items-center gap-3 text-sm">
-                {tour.cover_url ? <img src={tour.cover_url} alt="" referrerPolicy="no-referrer" className="h-12 w-16 shrink-0 rounded-lg object-cover" /> : <span className="h-12 w-16 shrink-0 rounded-lg bg-paper-2" />}
+                {tour.cover_url ? <img src={tour.cover_url} alt="" referrerPolicy="no-referrer" className="h-16 w-16 shrink-0 rounded-xl sm:w-24 object-cover" /> : <span className="grid size-16 shrink-0 place-items-center rounded-xl bg-herb/10 text-herb sm:w-24"><Compass size={28} weight="duotone" /></span>}
                 <div className="min-w-0">
-                  <div className="truncate font-semibold">{tour.title}</div>
-                  <div className="text-2xs text-ink-muted">{tour.operator} · {tour.destination} · {t(`${tour.departures} chuyến sắp tới · ${tour.seats} khách · ${tour.requests} yêu cầu chờ`, `${tour.departures} upcoming · ${tour.seats} guests · ${tour.requests} waiting`)}</div>
+                  <div className="text-base font-bold">{tour.title}</div>
+                  <div className="mt-1 text-sm text-ink-muted">{tour.operator} · {tour.destination} · {t(`${tour.departures} chuyến sắp tới · ${tour.seats} khách · ${tour.requests} yêu cầu chờ`, `${tour.departures} upcoming · ${tour.seats} guests · ${tour.requests} waiting`)}</div>
                 </div>
               </div>
-              <div className="flex shrink-0 items-center gap-2">
-                <span className={`rounded-full px-2.5 py-0.5 font-utility text-2xs font-semibold ${tour.published ? 'bg-herb/15 text-herb' : 'bg-paper-2 text-ink-muted'}`}>{tour.published ? t('Đang bán', 'Published') : t('Nháp / đã ẩn', 'Draft / hidden')}</span>
+              <div className={serviceActions}>
+                <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${tour.published ? 'bg-herb/15 text-herb' : 'bg-paper-2 text-ink-muted'}`}>{tour.published ? t('Đang bán', 'Published') : t('Nháp / đã ẩn', 'Draft / hidden')}</span>
                 {tour.published && <button type="button" disabled={action.busyId === tour.id} onClick={() => hide(tour)} className={DANGER}>{t('Ẩn tour', 'Hide')}</button>}
               </div>
               <div className="w-full"><TourAutoSchedule tourId={tour.id} lang={lang} /></div>
             </li>
-          ))}
-        </ul>
+          )}
+        </ServiceList>
       </ListState>
       {dialog}
     </Panel>
@@ -1309,22 +1377,32 @@ function RefundsPanel({ t }) {
     <Panel title={t('Cần hoàn tiền cho khách', 'Refunds owed to guests')} count={refunds.count}>
       <ActionError error={action.error} />
       {readError && data && <p role="alert" className="mb-3 text-chili">{t('Chưa cập nhật được danh sách hoàn tiền.','Could not refresh refunds.')} <button onClick={refresh} className="underline">{t('Thử lại','Retry')}</button></p>}
-      <ListState list={refunds} t={t} empty={t('Không có khoản hoàn tiền nào đang chờ.', 'No refunds waiting.')}>
-        <ul className="divide-y divide-line">
-          {refunds.rows.map((b) => (
-            <li key={b.id} className="flex flex-col gap-2 py-3 md:flex-row md:items-center md:justify-between">
-              <div className="min-w-0 text-sm">
-                <div className="font-semibold">{b.guest_name} <span className="font-normal text-ink-faint">· {b.hotel_name} · {b.payment_code}</span></div>
-                <div className="text-2xs text-ink-muted">{b.kind === 'flight' ? t('Hoàn vé máy bay Demo','Demo flight refund') : b.kind === 'tour' ? t('Tour huỷ', 'Tour cancelled') + (b.cancel_reason ? `: ${b.cancel_reason}` : '') : b.fulfillment_status === 'rejected' ? t('Khách sạn từ chối', 'Hotel rejected') + (b.hotel_note ? `: ${b.hotel_note}` : '') : t('Khách huỷ', 'Guest cancelled') + (b.cancel_reason ? `: ${b.cancel_reason}` : '')}{b.kind !== 'tour' && ` · ${formatDate(b.cancelled_at)}`}</div>
-                <div className={`text-2xs ${b.refund_account ? 'text-ink-muted' : 'text-chili'}`}>{b.refund_account ? `${b.refund_bank} · ${b.refund_account} · ${b.refund_holder}` : t(`Khách chưa nhập tài khoản — liên hệ ${b.guest_phone ?? b.guest_email ?? 'khách'}`, `No account yet — contact ${b.guest_phone ?? b.guest_email ?? 'the guest'}`)}</div>
+      <ListState list={refunds} paginated={false} t={t} empty={t('Không có khoản hoàn tiền nào đang chờ.', 'No refunds waiting.')}>
+        <p className="mb-3 text-sm text-ink-muted">{t('Chỉ ghi nhận sau khi đã chuyển tiền cho khách. Nút xác nhận không thực hiện chuyển khoản.', 'Record a refund only after sending the money. Confirmation does not transfer funds.')}</p>
+        <ServiceList items={refunds.rows} t={t} placeholder={t('Tìm khách, dịch vụ, mã thanh toán', 'Find guest, service or payment code')}
+          fields={b => [b.guest_name, b.hotel_name, b.payment_code, b.guest_phone]}
+          statuses={[
+            { id: 'ready', label: t('Có tài khoản', 'Account provided'), matches: b => !!b.refund_account },
+            { id: 'missing', label: t('Thiếu tài khoản', 'Account missing'), matches: b => !b.refund_account },
+          ]}>
+          {b => <li key={b.kind + b.id} className={financeRow}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-base font-bold">{b.guest_name}</h3>
+              <span className="rounded-full bg-herb/10 px-3 py-1 text-xs font-semibold text-herb">{b.kind === 'flight' ? t('Máy bay','Flight') : b.kind === 'tour' ? 'Tour' : t('Khách sạn', 'Hotel')}</span>
+            </div>
+            <p className="mt-1">{[b.hotel_name, b.payment_code, b.cancelled_at && formatDate(b.cancelled_at)].filter(Boolean).join(' · ')}</p>
+            <p className="mt-1 text-ink-muted">{b.fulfillment_status === 'rejected' ? t('Khách sạn từ chối', 'Hotel rejected') : b.kind === 'stay' ? t('Khách huỷ', 'Guest cancelled') : ''} {b.hotel_note || b.cancel_reason}</p>
+            <BankLine account={b.refund_account && [b.refund_bank, b.refund_account, b.refund_holder].join(' · ')}
+              missing={t('Thiếu tài khoản nhận hoàn. Liên hệ khách', 'Missing refund account. Contact guest') + ' ' + (b.guest_phone || b.guest_email || '')} />
+            <div className={financeFooter}>
+              <div>
+                <p className="text-xs text-ink-muted">{b.kind === 'stay' ? t('Đã trả', 'Paid') : t('Giá trị đơn', 'Order total')} · {formatVnd(b.total_price)}</p>
+                <p className="font-semibold text-chili">{t('Cần hoàn', 'Refund due')} · <strong className="text-lg tabular-nums">{formatVnd(b.refund_amount)}</strong></p>
               </div>
-              <div className="flex shrink-0 items-center gap-3">
-                <span className="text-right"><span className="block font-utility text-md font-bold">{formatVnd(b.refund_amount)}</span><span className="block text-2xs text-ink-faint">{['tour','flight'].includes(b.kind)?t(`Giá minh hoạ ${formatVnd(b.total_price)}`,`Order total ${formatVnd(b.total_price)}`):t(`/ ${formatVnd(b.total_price)} đã trả`, `of ${formatVnd(b.total_price)} paid`)}</span></span>
-                <button type="button" disabled={Boolean(readError) || action.busyId === b.id || !b.refund_account} onClick={() => complete(b)} className={BUTTON}><Check size={13} />{t('Đã hoàn', 'Refunded')}</button>
-              </div>
-            </li>
-          ))}
-        </ul>
+              <button type="button" disabled={Boolean(readError) || action.busyId === b.id || !b.refund_account} onClick={() => complete(b)} className={financeButton}><Check size={16} />{t('Đã hoàn', 'Refunded')}</button>
+            </div>
+          </li>}
+        </ServiceList>
       </ListState>
       {dialog}
     </Panel>

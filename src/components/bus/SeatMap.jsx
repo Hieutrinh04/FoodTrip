@@ -21,18 +21,18 @@ export default function SeatMap({ layout, taken = [], selected = [], onSeat, onC
     <div>
       <div className="flex flex-wrap justify-center gap-4">
         {decks.map((deck) => (
-          <div key={deck} className="rounded-[22px] border-[1.5px] border-line-strong bg-paper-2 p-3" data-testid={`deck-${deck}`}>
-            <div className="mb-2 flex items-center justify-between gap-6 font-utility text-micro uppercase tracking-wide text-ink-faint">
+          <div key={deck} className={`min-w-0 max-w-full rounded-[22px] border-[1.5px] border-line-strong bg-paper-2 ${editing ? 'p-1.5 sm:p-3' : 'p-3'}`} data-testid={`deck-${deck}`}>
+            <div className="mb-2 flex items-center justify-between gap-6 font-utility text-xs font-semibold text-ink-muted">
               <span>{layout.decks > 1 ? (deck === 0 ? c.lower : c.upper) : c.front}</span>
               {deck === 0 && <SteeringWheel size={18} aria-label={c.front} />}
             </div>
-            <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${layout.cols}, 2.5rem)` }}>
+            <div className="grid gap-1 sm:gap-1.5" style={{ gridTemplateColumns: `repeat(${layout.cols}, minmax(0, 2.5rem))` }}>
               {deckRows(layout, deck).flatMap((cells, row) => cells.map((seat, col) => {
                 const key = `${deck}-${row}-${col}`
                 if (!seat) {
                   return editing
-                    ? <button key={key} type="button" onClick={() => onCell(deck, row, col)} aria-label={`+ ${row + 1}/${col + 1}`} className="h-10 w-10 rounded-lg border border-dashed border-line text-ink-faint hover:border-chili" />
-                    : <span key={key} className="h-10 w-10" aria-hidden="true" />
+                    ? <button key={key} type="button" onClick={() => onCell(deck, row, col)} aria-label={`+ ${row + 1}/${col + 1}`} className="h-10 w-full min-w-0 rounded-lg border border-dashed border-line text-ink-faint hover:border-chili" />
+                    : <span key={key} className="h-10 w-full min-w-0" aria-hidden="true" />
                 }
                 const isTaken = takenSet.has(seat.code), isMine = selectedSet.has(seat.code)
                 const tone = isMine ? 'border-chili bg-chili text-chili-ink' : isTaken ? 'border-line bg-line/60 text-ink-faint line-through' : 'border-herb/60 bg-surface text-ink hover:border-chili'
@@ -42,7 +42,7 @@ export default function SeatMap({ layout, taken = [], selected = [], onSeat, onC
                     aria-pressed={editing ? undefined : isMine}
                     aria-label={isTaken ? c.takenSeat(seat.code) : c.seat(seat.code)}
                     onClick={() => (editing ? onCell(deck, row, col) : onSeat?.(seat.code))}
-                    className={`grid h-10 w-10 place-items-center rounded-lg border-[1.5px] font-utility text-2xs font-bold transition-colors ${tone} disabled:cursor-not-allowed`}>
+                    className={`ft-seat grid h-10 w-full min-w-0 place-items-center rounded-lg border-[1.5px] font-utility text-2xs font-bold transition-colors ${tone} disabled:cursor-not-allowed`}>
                     {seat.code}
                   </button>
                 )

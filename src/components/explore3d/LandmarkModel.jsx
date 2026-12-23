@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
 import { Block, Column, CurvedRoof, Lantern, Lotus, PAL, Painted, Railing, Tree, Water } from './kit.jsx'
 import { Beam, ChamRelief, DragonHead, TimberScreen } from './ArchitecturalDetails.jsx'
-import { karstGeometry, terraceContour } from '../../lib/landmarkGeometry.js'
+import { distantTerrace, karstGeometry, terraceContour, terraceSurfaces } from '../../lib/landmarkGeometry.js'
 import StaticBatch from './StaticBatch.jsx'
 
 const ANIMATED = { dynamic: true }
@@ -31,7 +31,7 @@ export function Sign({ text, at, width = 0.3, height = 0.08, bg = '#1f3f8a', fg 
     g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height)
     g.strokeStyle = PAL.gold; g.lineWidth = 10; g.strokeRect(6, 6, c.width - 12, c.height - 12)
     g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle'
-    g.font = `bold ${Math.round(c.height * 0.56)}px "Bricolage Grotesque", Arial, sans-serif`
+    g.font = `bold ${Math.round(c.height * 0.56)}px "Inter Variable", system-ui, sans-serif`
     g.fillText(text, c.width / 2, c.height / 2 + 2)
     const t = new THREE.CanvasTexture(c)
     t.colorSpace = THREE.SRGBColorSpace
@@ -326,8 +326,8 @@ function BenThanh() {
 }
 
 // ── Tràng An, Ninh Bình ─────────────────────────────────────────────────────
-export function Karst({ at, height, radius, seed }) {
-  const geometry = useMemo(() => karstGeometry(height, radius, seed), [height, radius, seed])
+export function Karst({ at, height, radius, seed, distant = false }) {
+  const geometry = useMemo(() => karstGeometry(height, radius, seed, distant), [height, radius, seed, distant])
   return <mesh geometry={geometry} position={at} castShadow receiveShadow><meshStandardMaterial vertexColors roughness={0.96} /></mesh>
 }
 
@@ -355,19 +355,31 @@ function TrangAn() {
 }
 
 // ── Ruộng bậc thang Sa Pa ───────────────────────────────────────────────────
-export function TerraceHill({ at, radius, steps, seed }) {
+export function TerraceHill({ at, radius, steps, seed, batch = false, distant = false }) {
   const layers = useMemo(() => {
     return Array.from({ length: steps }, (_, i) => {
       const t = i / steps
+      if (batch && distant) {
+        const outer = radius * (1 - t * .85)
+        const inner = i+1 === steps ? 0 : radius * (1 - (i+1)/steps * .85)
+        return { surfaces:distantTerrace(outer,seed,inner/outer), y:i*.04, ripe:(i+seed)%3!==0 }
+      }
       const shape = new THREE.Shape(terraceContour(radius, seed, 1 - t * 0.85))
       const g = new THREE.ExtrudeGeometry(shape, { depth: 0.04, bevelEnabled: false, curveSegments: 1 })
       g.rotateX(-Math.PI / 2)
-      return { g, y: i * 0.04, ripe: (i + seed) % 3 !== 0 }
+      return { g, surfaces: batch ? terraceSurfaces(g) : null, y: i * 0.04, ripe: (i + seed) % 3 !== 0 }
     })
-  }, [radius, steps, seed])
+  }, [radius, steps, seed, batch, distant])
   return (
     <group position={at}>
-      {layers.map((l, i) => <mesh key={i} geometry={l.g} position={[0, l.y, 0]} castShadow receiveShadow>
+      {layers.map((l, i) => l.surfaces ? <group key={i} position={[0,l.y,0]}>
+        <mesh geometry={l.surfaces[0]} castShadow receiveShadow>
+          <Painted kind="rice" color={l.ripe ? '#e3ce7a' : '#88ad59'} rx={2} ry={2} />
+        </mesh>
+        <mesh geometry={l.surfaces[1]} castShadow receiveShadow>
+          <meshStandardMaterial color="#776548" roughness={1} />
+        </mesh>
+      </group> : <mesh key={i} geometry={l.g} position={[0, l.y, 0]} castShadow receiveShadow>
         <Painted attach="material-0" kind="rice" color={l.ripe ? '#e3ce7a' : '#88ad59'} rx={2} ry={2} />
         <meshStandardMaterial attach="material-1" color="#776548" roughness={1} />
       </mesh>)}

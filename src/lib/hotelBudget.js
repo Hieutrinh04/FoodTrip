@@ -25,7 +25,8 @@ export function nightlyRoomBudget({ budgetPerPerson, people = 1, duration = 1 })
 
 /** Where a price sits against the nightly budget. */
 export function budgetTier(price, nightlyBudget) {
-  if (price == null || !nightlyBudget) return 'unknown'
+  if (price == null) return 'unknown'
+  if (!nightlyBudget) return price > 0 ? 'premium' : 'match'
   if (price > nightlyBudget) return 'premium'
   return price < nightlyBudget * VALUE_BELOW ? 'value' : 'match'
 }

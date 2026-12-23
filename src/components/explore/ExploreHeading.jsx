@@ -1,4 +1,5 @@
-import { CubeFocus, ForkKnife } from '@phosphor-icons/react'
+import { PageTitle } from '../account/PersonalPage.jsx'
+import { Compass, CubeFocus, ForkKnife } from '@phosphor-icons/react'
 import { useSearchParams } from 'react-router-dom'
 import { useLanguage } from '../../i18n/LanguageContext.jsx'
 import { EXPLORE_3D_VIEW } from '../../lib/exploreUrl.js'
@@ -26,9 +27,9 @@ export function ExploreTabs() {
   })
   const tab = (id, Icon, label, badge) => (
     <button key={id} type="button" role="tab" aria-selected={view === id} onClick={() => view !== id && go(id)}
-      className={`press inline-flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-2 font-utility text-sm font-semibold transition-colors ${view === id ? 'bg-ink text-paper shadow-soft' : 'text-ink-muted hover:text-chili'}`}>
+      className={`press inline-flex items-center justify-center gap-1.5 rounded-full px-2 py-2 font-display text-sm sm:px-4 font-semibold transition-colors ${view === id ? 'bg-herb text-herb-ink' : 'text-ink-muted hover:text-chili'}`}>
       <Icon size={16} weight={view === id ? 'fill' : 'regular'} />{label}
-      {badge && <span className={`rounded-full px-1.5 py-0.5 text-micro font-bold ${view === id ? 'bg-chili text-chili-ink' : 'bg-chili/15 text-chili'}`}>{badge}</span>}
+      {badge && <span className={`hidden sm:inline rounded-full px-1.5 py-0.5 text-micro font-bold ${view === id ? 'bg-chili text-chili-ink' : 'bg-chili/15 text-chili'}`}>{badge}</span>}
     </button>
   )
   return (
@@ -41,12 +42,13 @@ export function ExploreTabs() {
 
 /** Explore's heading, the same on both views: title, a line about the view, the tabs, and the view's own controls. */
 export default function ExploreHeading({ title, sub, children }) {
+  const view = useExploreView()
   return (
     <header className="explore-heading">
       <div className="explore-heading-inner">
         <div className="min-w-0">
-          <h1 className="text-xl font-bold leading-tight md:text-2xl">{title}</h1>
-          <p className="mt-0.5 max-w-[70ch] text-sm text-ink-muted">{sub}</p>
+          <PageTitle icon={view === EXPLORE_3D_VIEW ? CubeFocus : Compass} title={title} />
+          <p className="ml-14 hidden sm:block max-w-[70ch] text-sm text-ink-muted">{sub}</p>
         </div>
         <div className="explore-heading-controls">
           <ExploreTabs />

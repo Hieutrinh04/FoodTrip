@@ -1,0 +1,83 @@
+{
+  "measuredAt": "2026-12-12T11:26:17.069Z",
+  "width": 1280,
+  "cpuRate": 1,
+  "environment": "Fresh headless Chromium software GPU; 2 CPU/2GB hints, mocked backend, no network throttle. DPR/ambient policy recorded in config. Single run; submitted FPS is renderer callback throughput, not displayed/GPU-complete FPS. Input timings include CDP protocol latency.",
+  "config": {
+    "legacy": false,
+    "coldCache": false,
+    "switchBaseline": false,
+    "fixedDpr": false,
+    "settlingProbe": true,
+    "rawEntry": false,
+    "ambientTime": null
+  },
+  "windowMs": 6000,
+  "firstFrameAtMs": 5097.5,
+  "rafTicks": 12,
+  "rafGapP95Ms": 612.6999999955297,
+  "longestRafGapMs": 612.6999999955297,
+  "submittedFrames": 12,
+  "submittedGapP95Ms": 621.8999999985099,
+  "longTaskOverlapMs": 5909.79999999702,
+  "inputHandlerLatencyMs": 556,
+  "inputSentOffsetMs": 4,
+  "inputSimulationLatencyMs": 562,
+  "inputSubmittedLatencyMs": 573,
+  "gpu": null,
+  "modelRequests": 20,
+  "renderTimes": [
+    {
+      "at": 5665.5,
+      "duration": 8.700000002980232
+    },
+    {
+      "at": 6275.79999999702,
+      "duration": 20.30000000447035
+    },
+    {
+      "at": 6836,
+      "duration": 5.299999997019768
+    },
+    {
+      "at": 7319.5,
+      "duration": 4.600000001490116
+    },
+    {
+      "at": 7825.60000000149,
+      "duration": 3.399999998509884
+    },
+    {
+      "at": 8327.39999999851,
+      "duration": 3.7000000029802322
+    },
+    {
+      "at": 8833.60000000149,
+      "duration": 4.699999995529652
+    },
+    {
+      "at": 9342.29999999702,
+      "duration": 4
+    },
+    {
+      "at": 9838.70000000298,
+      "duration": 4.0999999940395355
+    },
+    {
+      "at": 10389.79999999702,
+      "duration": 11.800000004470348
+    },
+    {
+      "at": 10859.5,
+      "duration": 3.7999999970197678
+    }
+  ],
+  "canvasDpr": 0.7,
+  "steady": {
+    "windowMs": 6040.29999999702,
+    "submittedFrames": 21,
+    "submittedFps": 3.47664851083727
+  },
+  "activeJSHeapBytes": 23995928,
+  "errors": []
+}

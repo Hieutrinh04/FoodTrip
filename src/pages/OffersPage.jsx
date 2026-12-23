@@ -43,28 +43,27 @@ export default function OffersPage() {
   // From the latest address, not this render's: two quick changes (type, then
   // city) would otherwise rebuild from the same old one and undo the first.
   const set = (key, value) => {
-    setParams((current) => {
-      const next = new URLSearchParams(current)
-      if (value) next.set(key, value); else next.delete(key)
-      return next
-    }, { replace: true })
+    const next = new URLSearchParams(window.location.search)
+    if (value) next.set(key, value)
+    else next.delete(key)
+    setParams(next, { replace: true })
   }
   const shown = state.offers.filter((o) => !type || o.offer_type === type)
 
   return (
-    <div className="stagger-in mx-auto max-w-[1180px] px-5 py-12 md:px-8 md:py-16">
+    <div className="stagger-in mx-auto max-w-[1180px] px-4 py-6 md:px-8 md:py-10">
       <span className="eyebrow eyebrow-tick">{c.eyebrow}</span>
-      <SplitHeadline text={c.title} className="mt-3 text-3xl font-bold leading-[1.15] md:text-4xl" />
-      <p className="mt-3 max-w-[70ch] text-ink-muted">{c.sub}</p>
-      <div className="mt-6 flex flex-wrap gap-3">
-        <select value={cityId} onChange={(e) => set('city', e.target.value)} aria-label={c.allCities} className="rounded-full border-[1.5px] border-line-strong bg-paper px-4 py-2 font-utility text-sm font-semibold">
+      <SplitHeadline text={c.title} className="mt-2 text-3xl font-bold md:text-4xl" />
+      <p className="mt-2 max-w-[65ch] text-ink-muted">{c.sub}</p>
+      <div className="mt-5 grid grid-cols-1 gap-2 rounded-2xl border border-line bg-surface p-3 sm:grid-cols-2 sm:[&>select]:w-full">
+        <select value={cityId} onChange={(e) => set('city', e.target.value)} aria-label={c.allCities} className="min-h-11 w-full min-w-0 rounded-xl border border-line-strong bg-paper/60 px-3 py-2 text-base font-medium sm:w-auto sm:text-sm">
           <option value="">{c.allCities}</option>{CITIES.map((city) => <option key={city.id} value={city.id}>{city.name[lang]}</option>)}
         </select>
-        <select value={type} onChange={(e) => set('type', e.target.value)} aria-label={c.allTypes} className="rounded-full border-[1.5px] border-line-strong bg-paper px-4 py-2 font-utility text-sm font-semibold">
+        <select value={type} onChange={(e) => set('type', e.target.value)} aria-label={c.allTypes} className="min-h-11 w-full min-w-0 rounded-xl border border-line-strong bg-paper/60 px-3 py-2 text-base font-medium sm:w-auto sm:text-sm">
           <option value="">{c.allTypes}</option>{Object.entries(OFFER_TYPES).map(([id, label]) => <option key={id} value={id}>{label[lang]}</option>)}
         </select>
       </div>
-      <section className="mt-8" aria-live="polite">
+      <section className="mt-5" aria-live="polite">
         {state.status === 'loading' && <Spinner label={c.loading} />}
         {state.status === 'error' && <p role="alert" className="text-sm text-chili">{c.error}</p>}
         {state.status === 'ready' && !shown.length && <p className="rounded-xl border border-dashed border-line-strong px-4 py-8 text-center text-sm text-ink-muted">{c.empty}<br />{c.partner} <Link to="/hop-tac" className="font-semibold text-chili hover:underline">{c.partnerLink} →</Link></p>}

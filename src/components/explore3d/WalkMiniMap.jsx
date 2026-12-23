@@ -30,12 +30,12 @@ function MapGround({ scene, label }) {
   </svg>
 }
 
-export default function WalkMiniMap({ landmark, scene, placeId, input, actions, lang, nearId, visited, obscured }) {
-  const c = TEXT[lang], guide = useWalkGuide(scene, input, placeId)
-  const { position, navigation, select, cancel: cancelGuide, travel, pause } = guide
+export default function WalkMiniMap({ landmark, scene, placeId, input, actions, lang, nearId, lastInteraction, visited, obscured }) {
   const [expanded, setExpanded] = useState(() => typeof window !== 'undefined' && window.innerWidth >= 1024)
   const [unvisitedOnly, setUnvisitedOnly] = useState(false)
   const [reader, setReader] = useState({ open: false, spot: null })
+  const c = TEXT[lang], guide = useWalkGuide(scene, input, placeId, expanded && !obscured && !reader.open)
+  const { position, navigation, select, cancel: cancelGuide, travel, pause } = guide
   const stops = tourStops(placeId, scene, visited, unvisitedOnly)
   const ground = useMemo(() => <MapGround scene={scene} label={c.diagram} />, [scene, c.diagram])
   const point = mapPoint(scene, position), selected = scene.spots.find((s) => s.id === navigation?.spotId)
@@ -73,6 +73,17 @@ export default function WalkMiniMap({ landmark, scene, placeId, input, actions, 
         <span className="flex items-center gap-1.5"><MapTrifold size={16} />{c.map}</span><span className="font-utility text-2xs">{visited.size}/{scene.spots.length}</span>
       </button>
       {expanded && !obscured && !reader.open && <div id="walk-mini-content" className="walk-mini-content border-t border-line p-2.5">
+        <div className="mb-3">
+        <p className="mb-2 text-2xs text-ink-muted">{c.hint}</p>
+        <div className="relative aspect-square overflow-hidden rounded-xl border border-line">
+          {ground}
+          {path.length > 1 && <svg viewBox={`${-scene.radius} ${-scene.radius} ${2 * scene.radius} ${2 * scene.radius}`} className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true"><polyline points={path.map((p) => `${p.x},${p.z}`).join(' ')} fill="none" stroke="#72562d" strokeWidth="1.1" /><polyline points={path.map((p) => `${p.x},${p.z}`).join(' ')} fill="none" stroke="#f3bd47" strokeWidth="0.6" /></svg>}
+          {scene.spots.map((spot) => { const p = mapPoint(scene, { x: spot.at[0], z: spot.at[1] }), otherLevel = Math.abs((spot.y ?? 0) - position.y) > 1.2; return <button key={spot.id} type="button" onClick={() => choose(spot.id)} aria-label={`${c.guide} ${guideTitle(placeId, spot, lang)}`} aria-pressed={selected?.id === spot.id} title={guideTitle(placeId, spot, lang)} style={{ left: `${p.x}%`, top: `${p.y}%`, opacity: otherLevel ? 0.6 : 1 }} className={`absolute grid h-7 w-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border text-sm shadow-soft ${selected?.id === spot.id ? 'z-10 border-chili bg-chili/20 ring-2 ring-chili' : 'border-line-strong bg-surface'}`}>{actions[spot.kind]?.icon}{visited.has(spot.id) && <span className="absolute -bottom-1 -right-1 rounded-full bg-herb px-0.5 text-[9px] text-white">✓</span>}</button> })}
+          <span className="pointer-events-none absolute z-20 grid h-5 w-5 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-white bg-ink text-white shadow-soft" title={c.here} aria-label={c.here} data-player-x={position.x.toFixed(2)} data-player-y={position.y.toFixed(2)} style={{ left: `${point.x}%`, top: `${point.y}%` }}><span style={{ transform: `rotate(${180 - position.heading * 180 / Math.PI}deg)` }} className="text-xs leading-none">▲</span></span>
+        </div>
+        <p className="mt-1.5 truncate text-2xs text-ink-muted">{c.here} · {guideLocation(position.room, position.y, lang)}</p>
+        <div className="mt-1.5 flex gap-3 text-2xs text-ink-muted"><span>▱ {c.path}</span><span className="text-[#957245]">▤ {c.stairs}</span></div>
+        </div>
         <button type="button" disabled={!narration.supported||narration.preparing} aria-pressed={narration.autoRead} onClick={()=>narration.setAutoRead(!narration.autoRead)} className={`mb-2 min-h-9 w-full rounded-xl border px-2 py-2 text-xs font-bold ${narration.autoRead?'border-herb bg-herb text-white':'border-line-strong'}`}>{narration.preparing?'Đang bật âm thanh…':narration.autoRead?'Tắt thuyết minh tự động':'Bật thuyết minh tự động'}</button>
         <p className="mb-3 text-2xs text-ink-muted">{narration.autoRead?'Tự kể khi bạn đến từng điểm, mỗi điểm một lần.':narration.status==='error'?'Chưa mở được âm thanh. Chạm nút để thử lại.':'Bật một lần để nghe tự động khi tới điểm tham quan.'}</p>
         {(!travel || travel.mode !== 'tour' || travel.status === 'complete') && <div className="mb-3 rounded-xl border border-line bg-paper-2 p-2">
@@ -89,15 +100,6 @@ export default function WalkMiniMap({ landmark, scene, placeId, input, actions, 
           <p className="mt-2 text-2xs text-ink-muted">{lang === 'vi' ? 'Tiến độ tour được lưu trên trình duyệt này.' : 'Tour progress is saved in this browser.'}</p>
         </div>}
         <button type="button" onClick={() => openReader(null)} className="mb-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-line-strong px-2 py-2 text-xs font-bold"><BookOpen size={14} />{lang === 'vi' ? 'Giới thiệu địa điểm' : 'Destination introduction'}</button>
-        <p className="mb-2 text-2xs text-ink-muted">{c.hint}</p>
-        <div className="relative aspect-square overflow-hidden rounded-xl border border-line">
-          {ground}
-          {path.length > 1 && <svg viewBox={`${-scene.radius} ${-scene.radius} ${2 * scene.radius} ${2 * scene.radius}`} className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true"><polyline points={path.map((p) => `${p.x},${p.z}`).join(' ')} fill="none" stroke="#72562d" strokeWidth="1.1" /><polyline points={path.map((p) => `${p.x},${p.z}`).join(' ')} fill="none" stroke="#f3bd47" strokeWidth="0.6" /></svg>}
-          {scene.spots.map((spot) => { const p = mapPoint(scene, { x: spot.at[0], z: spot.at[1] }), otherLevel = Math.abs((spot.y ?? 0) - position.y) > 1.2; return <button key={spot.id} type="button" onClick={() => choose(spot.id)} aria-label={`${c.guide} ${guideTitle(placeId, spot, lang)}`} aria-pressed={selected?.id === spot.id} title={guideTitle(placeId, spot, lang)} style={{ left: `${p.x}%`, top: `${p.y}%`, opacity: otherLevel ? 0.6 : 1 }} className={`absolute grid h-7 w-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border text-sm shadow-soft ${selected?.id === spot.id ? 'z-10 border-chili bg-chili/20 ring-2 ring-chili' : 'border-line-strong bg-surface'}`}>{actions[spot.kind]?.icon}{visited.has(spot.id) && <span className="absolute -bottom-1 -right-1 rounded-full bg-herb px-0.5 text-[9px] text-white">✓</span>}</button> })}
-          <span className="pointer-events-none absolute z-20 grid h-5 w-5 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-white bg-ink text-white shadow-soft" title={c.here} aria-label={c.here} data-player-x={position.x.toFixed(2)} data-player-y={position.y.toFixed(2)} style={{ left: `${point.x}%`, top: `${point.y}%` }}><span style={{ transform: `rotate(${180 - position.heading * 180 / Math.PI}deg)` }} className="text-xs leading-none">▲</span></span>
-        </div>
-        <p className="mt-1.5 truncate text-2xs text-ink-muted">{c.here} · {guideLocation(position.room, position.y, lang)}</p>
-        <div className="mt-1.5 flex gap-3 text-2xs text-ink-muted"><span>▱ {c.path}</span><span className="text-[#957245]">▤ {c.stairs}</span></div>
         <ul className="mt-2 space-y-1 border-t border-line pt-2" aria-label={c.choose}>
           {scene.spots.map((spot) => <li key={spot.id}><button type="button" onClick={() => choose(spot.id)} aria-label={`${c.choose}: ${guideTitle(placeId, spot, lang)}`} aria-pressed={selected?.id === spot.id} className="flex w-full items-start gap-2 rounded-xl px-1.5 py-2 text-left hover:bg-paper-2">
             <span className="text-base">{actions[spot.kind]?.icon}</span><span className="min-w-0 flex-1"><span className="block text-xs font-bold">{guideTitle(placeId, spot, lang)}</span><span className="block text-2xs text-ink-muted">{nearId === spot.id ? c.ready : (spot.y ?? 0) - position.y > 1.2 ? c.above : position.y - (spot.y ?? 0) > 1.2 ? c.below : actions[spot.kind]?.[lang]}{visited.has(spot.id) ? ` · ✓ ${c.visited}` : ''}</span></span>
@@ -108,7 +110,9 @@ export default function WalkMiniMap({ landmark, scene, placeId, input, actions, 
     {selected && !obscured && !reader.open && <aside className="walk-route-card absolute right-3 top-32 w-44 rounded-2xl border border-line bg-surface/95 p-3 shadow-lifted backdrop-blur md:right-5 md:top-20 md:w-60" aria-label={`${c.guide} ${guideTitle(placeId, selected, lang)}`}>
       <div className="flex items-start gap-2"><span className="text-lg">{actions[selected.kind]?.icon}</span><p className="flex-1 text-xs font-bold">{guideTitle(placeId, selected, lang)}</p><button type="button" onClick={cancel} aria-label={travel?.mode === 'tour' ? (lang === 'vi' ? 'Thoát tour' : 'Exit tour') : c.cancel} className="grid h-6 w-6 shrink-0 place-items-center rounded-full border border-line"><X size={12} /></button></div>
       <div role="status" className="mt-2 text-xs text-ink-muted">{navigation.status === 'following' ? <span className="flex items-center gap-2"><ArrowUp size={20} weight="bold" className="shrink-0 text-lantern" style={{ transform: `rotate(${next ? guideAngle(position, next, position.cameraYaw) : 0}deg)` }} /><span><span>{stepHint}</span><strong className="block font-utility text-ink">~{Math.max(1, Math.round(navigation.remaining * 1.25))} m</strong></span></span> : c[navigation.status]}</div>
-      {navigation.status === 'arrived' && <p className="mt-1 text-2xs text-ink-muted">{c.interact}</p>}
+      {navigation.status === 'arrived' && <p className="mt-1 text-2xs text-ink-muted">{lastInteraction === selected.id
+        ? (lang === 'vi' ? 'Đã tương tác · Chạm để thử lại' : 'Done · Tap again to repeat')
+        : c.interact}</p>}
       {navigation.status === 'unavailable' && !travel && <button type="button" onClick={() => select(selected.id)} className="mt-2 rounded-full border border-line-strong px-2.5 py-1 text-xs font-bold">{c.retry}</button>}
       <WalkTourControls guide={{ ...guide, nextStop: (skip) => { stopNarration(); guide.nextStop(skip) } }} lang={lang} scene={scene} placeId={placeId} />
       <div className="mt-2 border-t border-line pt-2"><button type="button" onClick={() => openReader(selected)} className="mb-2 flex w-full items-center justify-center gap-1.5 rounded-full border border-line-strong px-2 py-1.5 text-xs font-bold"><BookOpen size={13} />{lang === 'vi' ? 'Thuyết minh tại điểm' : 'Stop commentary'}</button><NarrationButtons narration={narration} lang={lang} title={audioTitle} /></div>

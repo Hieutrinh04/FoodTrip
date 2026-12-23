@@ -1,9 +1,11 @@
-import { useEffect, useMemo } from 'react'
+import { trangAnLayout } from '../../lib/walkLandscapeLayout.js'
+import { SurfaceDetailContext } from './SurfaceDetailContext.js'
+import { useContext, useEffect, useMemo } from 'react'
 import { BufferGeometry, Float32BufferAttribute } from 'three'
 import { CurvedRoof, Lantern, PAL, Tree } from './kit.jsx'
 import { HmongHouse, Karst, TerraceHill } from './LandmarkModel.jsx'
 import {
-  BigTree, Birds, Boat, Boats, Box, Buffalo, Clouds, Crowd, Cyl, Decor, Flag, HouseRing, HouseRow, Mountain, RiverLanterns, Road,
+  BigTree, Birds, Boat, Boats, Box, Buffalo, Crowd, Cyl, Decor, Flag, HouseRing, HouseRow, Mountain, RiverLanterns, Road,
   TAPER, Towers, Traffic, Water, around, facadeMat, mat, seeded,
 } from './parts.jsx'
 
@@ -35,7 +37,7 @@ const HANOI_PEOPLE = [
   { ring: 16.8, speed: 0.8, phase: 4.1 },
   { at: [-2.6, 10.6], face: Math.PI, look: 'visitor', color: '#7a5cd6' },
   { at: [-3.2, 11.2], face: Math.PI, look: 'child', color: '#f2b705' },
-  { at: [0.4, 1.9], y: 3.4, face: Math.PI, look: 'aodai', color: '#e889b0' },
+  { at: [1.8, 1.9], y: 3.4, face: Math.PI, look: 'aodai', color: '#e889b0' },
   { ring: 26.6, speed: 1.0, phase: 0.5, look: 'vendor', color: '#2b4f7a' },
   { ring: 26.8, speed: -1.1, phase: 2.5 }, { ring: 26.6, speed: 1.2, phase: 3.6 }, { ring: 26.9, speed: -0.9, phase: 5.2, look: 'vendor', color: '#7a5cd6' },
 ]
@@ -44,7 +46,7 @@ function HanoiPagoda({ dark, motion }) {
   return (
     <group>
       {/* The temple compound's low wall, open at the gate behind the arriving visitor. */}
-      {around(20.9, 60, { skip: [[-0.13, 0.13]] }).map((p, i) => <group key={i} position={[p.x, 0, p.z]} rotation={[0, p.rot + Math.PI / 2, 0]}><Box size={[2.25, 1.1, 0.4]} color="#e3d4b0" /><Box at={[0, 1.1, 0]} size={[2.3, 0.16, 0.6]} color={PAL.tileDark} /></group>)}
+      {around(20.9, 60, { skip: [[-0.13, 0.13]] }).map((p, i) => <group key={i} position={[p.x, 0, p.z]} rotation={[0, p.rot, 0]}><Box size={[2.25, 1.1, 0.4]} color="#e3d4b0" /><Box at={[0, 1.1, 0]} size={[2.3, 0.16, 0.6]} color={PAL.tileDark} /></group>)}
       {[-1, 1].map((x) => <group key={x} position={[x * 2.8, 0, 20.9]}><Box size={[0.8, 2.2, 0.8]} color="#e3d4b0" /><Lantern at={[0, 2.5, 0]} size={0.22} glow={dark ? 1.8 : 0.6} /></group>)}
       {/* Diên Hựu, the pagoda the One Pillar shrine belongs to, behind it. */}
       <group position={[0, 0, -30]}>
@@ -105,7 +107,7 @@ function HueCitadel({ dark, motion }) {
       {/* In front: flame trees, the road, the Flag Tower. */}
       {[-38, -31, -24, -17, -10, 10, 17, 24, 31, 38].map((x) => <BigTree key={x} at={[x, 0, 43]} size={0.95} crown="#d8432a" crown2="#e8642f" />)}
       <Road line={[[-150, 48], [150, 48]]} width={4} dark={dark} />
-      <Traffic dark={dark} motion={motion} lanes={[
+      <Traffic outerRoad dark={dark} motion={motion} lanes={[
         { line: [[-110, 47], [110, 47]], speed: 3.2, kinds: ['cyclo', 'moto', 'moto', 'cyclo', 'moto', 'car', 'moto', 'moto'] },
         { line: [[110, 49], [-110, 49]], speed: 3.4, kinds: ['moto', 'moto', 'cyclo', 'moto', 'moto', 'taxi', 'moto'] },
       ]} />
@@ -252,7 +254,7 @@ function Saigon({ dark, motion }) {
   return (
     <group>
       <Road ring={48.5} width={5.6} dark={dark} />
-      <Traffic dark={dark} motion={motion} lanes={[
+      <Traffic outerRoad dark={dark} motion={motion} lanes={[
         { ring: 46.9, speed: 4.5, kinds: ['moto', 'moto', 'moto', 'moto', 'taxi', 'moto', 'moto', 'moto', 'car', 'moto', 'moto', 'moto', 'bus', 'moto', 'moto', 'moto'] },
         { ring: 48.5, speed: 3.8, kinds: ['moto', 'moto', 'moto', 'moto', 'moto', 'moto', 'moto', 'moto', 'moto', 'moto', 'moto', 'moto', 'moto', 'moto'] },
         { ring: 50.1, speed: -4, kinds: ['moto', 'moto', 'car', 'moto', 'moto', 'taxi', 'moto', 'moto', 'moto', 'moto', 'moto', 'bus', 'moto', 'moto', 'moto'] },
@@ -282,12 +284,12 @@ const TRANGAN_PEOPLE = [
 ]
 
 function TrangAnBasin({ dark, motion }) {
-  const karsts = useMemo(() => around(62, 30, { seed: 31, jitter: 0.2 }).map((p, i) => ({ x: p.x * (0.6 + p.rand() * 0.8), z: p.z * (0.6 + p.rand() * 0.8), h: 18 + p.rand() * 28, r: 5 + p.rand() * 7, seed: i * 7 + 3 })).filter((k) => Math.hypot(k.x, k.z) - k.r > 38), [])
-  const paddies = useMemo(() => around(40, 12, { seed: 8, jitter: 0.3 }).map((p) => ({ ...p, w: 5 + p.rand() * 4, d: 3 + p.rand() * 3, ripe: p.rand() > 0.5 })), [])
+  const fullDetail = useContext(SurfaceDetailContext)
+  const { karsts, paddies } = useMemo(trangAnLayout, [])
   return (
     <group>
-      {paddies.map((p, i) => <Box key={i} at={[p.x, 0, p.z]} size={[p.w, 0.12, p.d]} rot={p.rot} color={p.ripe ? '#d8b23e' : '#7fb04e'} />)}
-      {karsts.map((k, i) => <Karst key={i} at={[k.x, 0, k.z]} height={k.h} radius={k.r} seed={k.seed} />)}
+      {paddies.map((p, i) => <Box key={i} at={[p.x, 0, p.z]} size={[p.w, 0.12, p.d]} rot={p.rot} color={p.ripe ? '#b1a44c' : '#7fb04e'} />)}
+      {karsts.map((k, i) => <Karst distant={!fullDetail} key={i} at={[k.x, 0, k.z]} height={k.h} radius={k.r} seed={k.seed} />)}
       {[[-4, 17.4, 0.1], [4.2, 17.2, -0.1], [6.6, 17.6, 0.2], [-6.8, 17.3, -0.2]].map(([x, z, r], i) => <group key={i} position={[x, 0, z]} rotation={[0, r + Math.PI / 2, 0]}><Boat kind="sampan" dark={dark} /></group>)}
       <Boats dark={dark} motion={motion} lanes={[{ ring: 44, speed: -1, count: 8, kind: 'sampan' }, { ring: 50, speed: 0.8, count: 6, kind: 'sampan' }]} />
       <Birds motion={motion} color="#f4f1ea" count={6} radius={30} height={16} />
@@ -306,16 +308,16 @@ const SAPA_PEOPLE = [
 ]
 
 function Sapa({ dark, motion }) {
+  const fullDetail = useContext(SurfaceDetailContext)
   const hills = useMemo(() => around(52, 14, { seed: 41, jitter: 0.25 }).map((p, i) => ({ x: p.x * (0.8 + p.rand() * 0.5), z: p.z * (0.8 + p.rand() * 0.5), r: 10 + p.rand() * 8, steps: 10 + Math.floor(p.rand() * 5), seed: i + 2 })).filter((h) => Math.hypot(h.x, h.z) - h.r > 33), [])
   const houses = useMemo(() => around(37, 10, { seed: 12, jitter: 0.3 }), [])
   return (
     <group>
-      {hills.map((h, i) => <group key={i} position={[h.x, 0, h.z]} scale={[1, 9, 1]}><TerraceHill at={[0, 0, 0]} radius={h.r} steps={h.steps} seed={h.seed} /></group>)}
+      {hills.map((h, i) => <group key={i} position={[h.x, 0, h.z]} scale={[1, 9, 1]}><TerraceHill batch distant={!fullDetail} at={[0, 0, 0]} radius={h.r} steps={h.steps} seed={h.seed} /></group>)}
       {houses.map((p, i) => <group key={i} position={[p.x, 0, p.z]} rotation={[0, p.rot, 0]} scale={18}><HmongHouse at={[0, 0, 0]} /></group>)}
       {around(34, 36, { seed: 19, jitter: 0.15 }).map((p, i) => <Tree key={i} at={[p.x * (1 + p.rand() * 0.3), 0, p.z * (1 + p.rand() * 0.3)]} kind="pine" size={8 + p.rand() * 4} rotation={i} />)}
       {[[-34, 20], [30, 26], [36, -14]].map(([x, z], i) => <group key={i} position={[x, 0, z]} rotation={[0, i * 2, 0]}><Buffalo motion={motion} /></group>)}
       {[[0, -120, 45, 70, true], [-60, -105, 36, 52, false], [60, -108, 40, 58, true], [-105, -60, 32, 42, false], [105, -60, 36, 46, false], [-90, 45, 30, 34, false], [90, 60, 32, 38, false]].map(([x, z, r, h, snow], i) => <Mountain key={i} at={[x, 0, z]} r={r} h={h} color={dark ? '#24312f' : '#5f7f74'} snow={snow} />)}
-      <Clouds dark={dark} motion={motion} low radius={70} />
       <Crowd people={SAPA_PEOPLE} motion={motion} />
     </group>
   )
@@ -345,7 +347,6 @@ export default function Surroundings({ id, scene, dark, motion }) {
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.01, 0]} receiveShadow material={groundMat}><circleGeometry args={[240, 64]} /></mesh>
       <Scene dark={dark} motion={motion} />
       {(scene?.decor ?? []).map(([kind, x, z, rot = 0, y = 0], i) => <group key={i} position={[x, y, z]} rotation={[0, rot, 0]}><Decor kind={kind} dark={dark} motion={motion} variant={i} /></group>)}
-      <Clouds dark={dark} motion={motion} radius={R + 50} />
       {id !== 'trang-an' && <Birds motion={motion} radius={R + 6} height={R * 0.5 + 10} />}
     </group>
   )

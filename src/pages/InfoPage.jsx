@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { ArrowRight, CheckCircle, EnvelopeSimple, MapTrifold, Question, ShieldCheck } from '@phosphor-icons/react'
+import { ArrowRight, ListBullets, CheckCircle, EnvelopeSimple, MapTrifold, Question, ShieldCheck } from '@phosphor-icons/react'
 import { hasSupabase, supabase } from '../lib/supabaseClient.js'
 import { useLanguage } from '../i18n/LanguageContext.jsx'
 import { fadeUp, staggerContainer } from '../motion/variants.js'
@@ -44,14 +44,14 @@ const PAGES = {
     ] },
   },
   terms: {
-    vi: { eyebrow: 'Điều khoản sử dụng', title: 'Dùng FoodTrip một cách minh bạch.', intro: 'Các nguyên tắc cơ bản áp dụng khi sử dụng website.', sections: [['Thông tin và gợi ý', 'Điểm số, lịch trình và nội dung tổng hợp chỉ nhằm hỗ trợ tham khảo. Hãy xác nhận giờ mở cửa, giá và điều kiện dịch vụ trực tiếp với đơn vị cung cấp trước khi đi.'], ['Tài khoản và nội dung', 'Bạn chịu trách nhiệm với thông tin tài khoản và nội dung mình chia sẻ. Không đăng nội dung vi phạm pháp luật, xâm phạm quyền riêng tư hoặc gây hiểu nhầm về địa điểm.'], ['Dữ liệu bên thứ ba', 'Bản đồ, đánh giá, video và thông tin khách sạn có thể đến từ dịch vụ bên thứ ba và chịu điều khoản riêng của họ.'], ['Thanh toán', 'Website có luồng thanh toán VNPay và chuyển khoản QR qua SePay theo cấu hình. Máy chủ kiểm tra chữ ký phản hồi VNPay hoặc thông tin webhook và số tiền/nội dung chuyển khoản SePay trước khi cập nhật đơn. VNPay sandbox và chế độ thanh toán demo/mock dùng để thử nghiệm; xác nhận thử không chứng minh đã có giao dịch tiền thật. Chỉ thanh toán khi giao diện nêu rõ phương thức, số tiền và chế độ áp dụng.']] },
-    en: { eyebrow: 'Terms of use', title: 'Use FoodTrip with clarity.', intro: 'The basic rules that apply when using the website.', sections: [['Information and recommendations', 'Scores, itineraries, and aggregated content are guidance only. Confirm opening hours, prices, and service conditions directly with the provider before travelling.'], ['Accounts and content', 'You are responsible for your account information and submitted content. Do not share unlawful, privacy-invasive, or misleading material.'], ['Third-party data', 'Maps, ratings, videos, and hotel information may come from third-party services and remain subject to their terms.'], ['Payments', 'The website supports VNPay and QR bank transfers through SePay according to configuration. The server checks the VNPay response signature or SePay webhook authentication, amount and transfer reference before updating a booking. VNPay sandbox and demo/mock payments are for testing; a test confirmation is not proof of a real money transfer. Pay only after checking the displayed method, amount and applicable mode.']] },
+    vi: { eyebrow: 'Điều khoản sử dụng', title: 'Dùng FoodTrip một cách minh bạch.', intro: 'Các nguyên tắc cơ bản áp dụng khi sử dụng website.', sections: [['Thông tin và gợi ý', 'Điểm số, lịch trình và nội dung tổng hợp chỉ nhằm hỗ trợ tham khảo. Hãy xác nhận giờ mở cửa, giá và điều kiện dịch vụ trực tiếp với đơn vị cung cấp trước khi đi.'], ['Tài khoản và nội dung', 'Bạn chịu trách nhiệm với thông tin tài khoản và nội dung mình chia sẻ. Không đăng nội dung vi phạm pháp luật, xâm phạm quyền riêng tư hoặc gây hiểu nhầm về địa điểm.'], ['Dữ liệu bên thứ ba', 'Bản đồ, đánh giá, video và thông tin khách sạn có thể đến từ dịch vụ bên thứ ba và chịu điều khoản riêng của họ.'], ['Thanh toán', "Website có luồng thanh toán VNPay và chuyển khoản QR qua SePay theo cấu hình. Máy chủ kiểm tra chữ ký phản hồi VNPay hoặc thông tin webhook và số tiền/nội dung chuyển khoản SePay trước khi cập nhật đơn. VNPay sandbox và chế độ thanh toán mô phỏng/mock dùng để thử nghiệm; xác nhận thử không chứng minh đã có giao dịch tiền thật. Chỉ thanh toán khi giao diện nêu rõ phương thức, số tiền và chế độ áp dụng."]] },
+    en: { eyebrow: 'Terms of use', title: 'Use FoodTrip with clarity.', intro: 'The basic rules that apply when using the website.', sections: [['Information and recommendations', 'Scores, itineraries, and aggregated content are guidance only. Confirm opening hours, prices, and service conditions directly with the provider before travelling.'], ['Accounts and content', 'You are responsible for your account information and submitted content. Do not share unlawful, privacy-invasive, or misleading material.'], ['Third-party data', 'Maps, ratings, videos, and hotel information may come from third-party services and remain subject to their terms.'], ['Payments', "The website supports VNPay and QR bank transfers through SePay according to configuration. The server checks the VNPay response signature or SePay webhook authentication, amount and transfer reference before updating a booking. VNPay sandbox and simulated/mock payments are for testing; a test confirmation is not proof of a real money transfer. Pay only after checking the displayed method, amount and applicable mode."]] },
   },
 }
 
 const CONTACT_COPY = {
-  vi: { eyebrow: 'Liên hệ', title: 'Gửi lời nhắn cho FoodTrip.', intro: 'Báo lỗi dữ liệu, góp ý tính năng hoặc đề xuất hợp tác. Thông tin bạn gửi chỉ được dùng để phản hồi yêu cầu này.', name: 'Tên của bạn', email: 'Email', message: 'Nội dung', send: 'Gửi lời nhắn', sending: 'Đang gửi…', success: 'FoodTrip đã nhận được lời nhắn của bạn.', error: 'Chưa gửi được lời nhắn. Hãy thử lại sau.' },
-  en: { eyebrow: 'Contact', title: 'Send FoodTrip a message.', intro: 'Report a data issue, suggest a feature, or propose a partnership. Your details are used only to respond to this request.', name: 'Your name', email: 'Email', message: 'Message', send: 'Send message', sending: 'Sending…', success: 'FoodTrip received your message.', error: 'Your message could not be sent. Please try again later.' },
+  vi: { eyebrow: 'Liên hệ', title: 'Gửi lời nhắn cho FoodTrip.', intro: 'Báo lỗi dữ liệu, góp ý tính năng hoặc đề xuất hợp tác.', privacy: 'Thông tin bạn gửi chỉ được dùng để phản hồi yêu cầu này.', name: 'Tên của bạn', email: 'Email', message: 'Nội dung', send: 'Gửi lời nhắn', sending: 'Đang gửi…', success: 'FoodTrip đã nhận được lời nhắn của bạn.', error: 'Chưa gửi được lời nhắn. Hãy thử lại sau.' },
+  en: { eyebrow: 'Contact', title: 'Send FoodTrip a message.', intro: 'Report a data issue, suggest a feature, or propose a partnership.', privacy: 'Your details are used only to respond to this request.', name: 'Your name', email: 'Email', message: 'Message', send: 'Send message', sending: 'Sending…', success: 'FoodTrip received your message.', error: 'Your message could not be sent. Please try again later.' },
 }
 
 export default function InfoPage({ page }) {
@@ -60,29 +60,49 @@ export default function InfoPage({ page }) {
   if (page === 'contact') return <ContactPage />
   if (!content) return null
 
+  const indexed = page === 'terms' || page === 'privacy' || page === 'help'
+  const contents = lang === 'vi' ? 'Mục lục' : 'Contents'
+  function jumpToSection(index) {
+    const section = document.getElementById('info-' + index)
+    section?.focus({ preventScroll: true })
+    section?.scrollIntoView({ block: 'start' })
+  }
+
   return (
-    <div className="mx-auto max-w-[900px] px-5 py-12 md:px-8 md:py-16">
-      <motion.header initial="hidden" animate="show" variants={staggerContainer(0.08)} className="mb-10">
+    <div className="mx-auto max-w-[1100px] px-4 py-6 md:px-8 md:py-10">
+      <motion.header initial="hidden" animate="show" variants={staggerContainer(0.08)} className="mb-6 max-w-[760px]">
         <motion.span variants={fadeUp} className="eyebrow eyebrow-tick">{content.eyebrow}</motion.span>
-        <motion.h1 variants={fadeUp} className="mt-3 text-3xl font-bold leading-tight md:text-4xl">{content.title}</motion.h1>
-        <motion.p variants={fadeUp} className="mt-3 max-w-[65ch] text-base text-ink-muted">{content.intro}</motion.p>
+        <motion.h1 variants={fadeUp} className="mt-2 text-3xl font-bold md:text-4xl">{content.title}</motion.h1>
+        <motion.p variants={fadeUp} className="mt-2 max-w-[65ch] text-base text-ink-muted">{content.intro}</motion.p>
       </motion.header>
-      <div className="grid gap-4">
-        {content.sections.map(([title, body, to, cta], index) => (
-          <motion.section key={title} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.05 }} className="rounded-xl border border-line bg-surface p-5">
-            <h2 className="text-lg font-bold">{title}</h2>
-            <p className="mt-2 leading-relaxed text-ink-muted">{body}</p>
-            {to && (
-              <Link to={to} className="mt-3 inline-flex items-center gap-1.5 font-utility text-sm font-semibold text-chili hover:underline">
-                {cta} <ArrowRight size={13} />
-              </Link>
-            )}
-          </motion.section>
-        ))}
+      <div className={indexed ? 'grid grid-cols-1 items-start gap-4 md:grid-cols-[minmax(12rem,1fr)_minmax(0,2.5fr)] md:gap-6' : ''}>
+        {indexed && <nav aria-label={contents} className="min-w-0 rounded-2xl border border-line bg-surface p-2 md:sticky md:top-24 md:max-h-[calc(100dvh-7rem)] md:overflow-auto">
+          <div className="hidden items-center gap-2 px-3 py-2 font-bold text-herb md:flex"><ListBullets size={20} />{contents}</div>
+          <select aria-label={contents} value="" onChange={e => jumpToSection(Number(e.target.value))}
+            className="min-h-11 w-full min-w-0 rounded-xl bg-paper px-3 text-base font-medium md:hidden">
+            <option value="" disabled>{lang === 'vi' ? 'Chuyển đến mục…' : 'Jump to section…'}</option>
+            {content.sections.map(([title], i) => <option key={title} value={i}>{title}</option>)}
+          </select>
+          {content.sections.map(([title], i) => <button key={title} type="button" onClick={() => jumpToSection(i)}
+            className="hidden min-h-11 w-full rounded-xl px-3 py-2 text-left text-sm font-medium hover:bg-paper hover:text-herb md:block">{title}</button>)}
+        </nav>}
+        <div className={indexed ? 'min-w-0 divide-y divide-line rounded-2xl border border-line bg-surface px-4 sm:px-6' : 'grid gap-4 sm:grid-cols-2'}>
+          {content.sections.map(([title, body, to, cta], index) => (
+            <motion.section key={title} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.05 }} id={'info-' + index} tabIndex={-1} className={indexed ? 'scroll-mt-28 py-5' : 'flex flex-col rounded-2xl border border-line bg-surface p-4 sm:p-5'}>
+              <h2 className="text-lg font-bold">{title}</h2>
+              <p className="mt-2 max-w-[68ch] flex-1 text-base leading-relaxed text-ink-muted">{body}</p>
+              {to && (
+                <Link to={to} className="mt-2 inline-flex min-h-11 items-center gap-1.5 self-start font-utility text-sm font-semibold text-chili hover:underline">
+                  {cta} <ArrowRight size={13} />
+                </Link>
+              )}
+            </motion.section>
+          ))}
+        </div>
       </div>
-      <div className="mt-8 flex flex-wrap gap-3">
-        <Link to="/explore" className="inline-flex items-center gap-2 rounded-full bg-chili px-5 py-3 font-utility text-sm font-semibold text-chili-ink">{lang === 'vi' ? 'Khám phá địa điểm' : 'Explore places'}<ArrowRight size={14} /></Link>
-        <Link to="/plan" className="inline-flex items-center gap-2 rounded-full border border-line-strong px-5 py-3 font-utility text-sm font-semibold hover:border-chili hover:text-chili"><MapTrifold size={14} />{lang === 'vi' ? 'Tạo lịch trình' : 'Plan a trip'}</Link>
+      <div className="mt-5 grid gap-2 sm:flex sm:flex-wrap">
+        <Link to="/explore" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-chili px-5 py-3 font-utility text-sm font-semibold text-chili-ink">{lang === 'vi' ? 'Khám phá địa điểm' : 'Explore places'}<ArrowRight size={14} /></Link>
+        <Link to="/plan" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-line-strong px-5 py-3 font-utility text-sm font-semibold hover:border-chili hover:text-chili"><MapTrifold size={14} />{lang === 'vi' ? 'Tạo lịch trình' : 'Plan a trip'}</Link>
       </div>
     </div>
   )
@@ -107,18 +127,18 @@ function ContactPage() {
   }
 
   return (
-    <div className="mx-auto max-w-[760px] px-5 py-12 md:px-8 md:py-16">
+    <div className="mx-auto max-w-[760px] px-4 py-6 md:px-8 md:py-10">
       <span className="eyebrow eyebrow-tick">{c.eyebrow}</span>
       <h1 className="mt-3 text-3xl font-bold md:text-4xl">{c.title}</h1>
       <p className="mt-3 text-base text-ink-muted">{c.intro}</p>
-      <form onSubmit={submit} className="mt-8 grid gap-4 rounded-2xl border border-line bg-surface p-5 sm:p-6">
-        <label className="grid gap-1.5 font-utility text-xs font-semibold text-ink-muted">{c.name}<input required maxLength={120} value={form.name} onChange={(e) => setForm((v) => ({ ...v, name: e.target.value }))} className="rounded-xl border border-line-strong px-4 py-3 font-display text-md text-ink outline-none focus:border-chili" /></label>
-        <label className="grid gap-1.5 font-utility text-xs font-semibold text-ink-muted">{c.email}<input required type="email" maxLength={200} value={form.email} onChange={(e) => setForm((v) => ({ ...v, email: e.target.value }))} className="rounded-xl border border-line-strong px-4 py-3 font-display text-md text-ink outline-none focus:border-chili" /></label>
-        <label className="grid gap-1.5 font-utility text-xs font-semibold text-ink-muted">{c.message}<textarea required minLength={10} maxLength={3000} rows={6} value={form.message} onChange={(e) => setForm((v) => ({ ...v, message: e.target.value }))} className="resize-y rounded-xl border border-line-strong px-4 py-3 font-display text-md text-ink outline-none focus:border-chili" /></label>
+      <form onSubmit={submit} className="mt-5 grid gap-4 rounded-2xl border border-line bg-surface p-4 sm:grid-cols-2 sm:p-6 sm:[&>*:nth-child(n+3)]:col-span-full">
+        <label className="grid min-w-0 gap-1.5 text-sm font-semibold">{c.name}<input required maxLength={120} value={form.name} onChange={(e) => setForm((v) => ({ ...v, name: e.target.value }))} className="min-h-11 w-full min-w-0 rounded-xl border border-line-strong bg-paper/50 px-3 py-2.5 text-base font-normal text-ink focus:border-herb" /></label>
+        <label className="grid min-w-0 gap-1.5 text-sm font-semibold">{c.email}<input required autoComplete="email" type="email" maxLength={200} value={form.email} onChange={(e) => setForm((v) => ({ ...v, email: e.target.value }))} className="min-h-11 w-full min-w-0 rounded-xl border border-line-strong bg-paper/50 px-3 py-2.5 text-base font-normal text-ink focus:border-herb" /></label>
+        <label className="grid min-w-0 gap-1.5 text-sm font-semibold">{c.message}<textarea required minLength={10} maxLength={3000} rows={6} value={form.message} onChange={(e) => setForm((v) => ({ ...v, message: e.target.value }))} className="resize-y min-h-11 w-full min-w-0 rounded-xl border border-line-strong bg-paper/50 px-3 py-2.5 text-base font-normal text-ink focus:border-herb" /></label>
         <button type="submit" disabled={status === 'sending'} className="inline-flex items-center justify-center gap-2 rounded-full bg-chili px-6 py-3 font-utility text-sm font-semibold text-chili-ink disabled:opacity-60 sm:justify-self-start"><EnvelopeSimple size={15} />{status === 'sending' ? c.sending : c.send}</button>
         {status === 'success' && <p role="status" className="flex items-center gap-2 text-sm text-herb"><CheckCircle size={16} />{c.success}</p>}
         {status === 'error' && <p role="alert" className="flex items-center gap-2 text-sm text-chili"><Question size={16} />{c.error}</p>}
-        <p className="flex items-start gap-2 text-xs leading-relaxed text-ink-faint"><ShieldCheck size={14} className="mt-0.5 shrink-0" />{c.intro}</p>
+        <p className="flex items-start gap-2 text-xs leading-relaxed text-ink-muted"><ShieldCheck size={14} className="mt-0.5 shrink-0" />{c.privacy}</p>
       </form>
     </div>
   )

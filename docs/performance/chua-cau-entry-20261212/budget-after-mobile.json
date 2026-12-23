@@ -1,0 +1,383 @@
+{
+  "measuredAt": "2026-12-12T15:37:03.529Z",
+  "width": 375,
+  "cpuRate": 1,
+  "sceneId": "chua-cau",
+  "revisit": true,
+  "viaHome": true,
+  "warmMs": 10000,
+  "environment": "Headless Chromium software GPU; 2 CPU/2GB hints, mocked backend, no network throttle. DPR/ambient policy recorded in config. Single run; submitted FPS is renderer callback throughput, not displayed/GPU-complete FPS. Input timings include CDP protocol latency.",
+  "config": {
+    "legacy": false,
+    "coldCache": false,
+    "switchBaseline": false,
+    "fixedDpr": false,
+    "settlingProbe": true,
+    "rawEntry": false,
+    "lanternBaseline": false,
+    "roofBaseline": false,
+    "normalBaseline": false,
+    "cacheProbe": false,
+    "priorityBaseline": false,
+    "staticRenderBaseline": false,
+    "cpuProfile": false,
+    "entrySourceBaseline": false,
+    "waterBaseline": false,
+    "renderHistoryBaseline": false,
+    "ambientTime": null
+  },
+  "windowMs": 6000,
+  "firstFrameAtMs": 20112.29999999702,
+  "entryToFirstFrameMs": 3485.60000000149,
+  "rafTicks": 83,
+  "rafGapP95Ms": 79.10000000149012,
+  "longestRafGapMs": 153.80000000447035,
+  "submittedFrames": 83,
+  "submittedGapP95Ms": 79.40000000596046,
+  "longTaskOverlapMs": 5935.69999999553,
+  "inputHandlerLatencyMs": 382,
+  "inputSentOffsetMs": 1,
+  "inputSimulationLatencyMs": 384,
+  "inputSubmittedLatencyMs": 389,
+  "gpu": null,
+  "modelRequests": 0,
+  "renderTimes": [
+    {
+      "at": 20266.5,
+      "duration": 4.100000001490116
+    },
+    {
+      "at": 20350.79999999702,
+      "duration": 2.899999998509884
+    },
+    {
+      "at": 20422.5,
+      "duration": 3.600000001490116
+    },
+    {
+      "at": 20497.89999999851,
+      "duration": 3.7000000029802322
+    },
+    {
+      "at": 20570.19999999553,
+      "duration": 3.5
+    },
+    {
+      "at": 20642.69999999553,
+      "duration": 3.7000000029802322
+    },
+    {
+      "at": 20715.5,
+      "duration": 3.5
+    },
+    {
+      "at": 20787.29999999702,
+      "duration": 3.3000000044703484
+    },
+    {
+      "at": 20860.39999999851,
+      "duration": 3.600000001490116
+    },
+    {
+      "at": 20933.29999999702,
+      "duration": 3.8000000044703484
+    },
+    {
+      "at": 21006.79999999702,
+      "duration": 3.8000000044703484
+    },
+    {
+      "at": 21082.79999999702,
+      "duration": 3.5
+    },
+    {
+      "at": 21154.5,
+      "duration": 4.899999998509884
+    },
+    {
+      "at": 21231,
+      "duration": 4
+    },
+    {
+      "at": 21301.79999999702,
+      "duration": 3.5
+    },
+    {
+      "at": 21372.5,
+      "duration": 5
+    },
+    {
+      "at": 21442.5,
+      "duration": 3.5
+    },
+    {
+      "at": 21512.5,
+      "duration": 5.100000001490116
+    },
+    {
+      "at": 21582.10000000149,
+      "duration": 5.899999998509884
+    },
+    {
+      "at": 21650.79999999702,
+      "duration": 4.200000002980232
+    },
+    {
+      "at": 21720.60000000149,
+      "duration": 5
+    },
+    {
+      "at": 21790.10000000149,
+      "duration": 3.399999998509884
+    },
+    {
+      "at": 21859.79999999702,
+      "duration": 3.5
+    },
+    {
+      "at": 21930.60000000149,
+      "duration": 3.899999998509884
+    },
+    {
+      "at": 21999.29999999702,
+      "duration": 3.600000001490116
+    },
+    {
+      "at": 22070.10000000149,
+      "duration": 3.399999998509884
+    },
+    {
+      "at": 22139.39999999851,
+      "duration": 3.399999998509884
+    },
+    {
+      "at": 22208.10000000149,
+      "duration": 3.5
+    },
+    {
+      "at": 22280.60000000149,
+      "duration": 5.399999998509884
+    },
+    {
+      "at": 22355.5,
+      "duration": 3.5
+    },
+    {
+      "at": 22423.39999999851,
+      "duration": 3.7000000029802322
+    },
+    {
+      "at": 22492.5,
+      "duration": 3.1999999955296516
+    },
+    {
+      "at": 22560.69999999553,
+      "duration": 3.4000000059604645
+    },
+    {
+      "at": 22629.39999999851,
+      "duration": 3.399999998509884
+    },
+    {
+      "at": 22698.60000000149,
+      "duration": 3.399999998509884
+    },
+    {
+      "at": 22768.60000000149,
+      "duration": 3.399999998509884
+    },
+    {
+      "at": 22840.89999999851,
+      "duration": 3.100000001490116
+    },
+    {
+      "at": 22910.5,
+      "duration": 5.100000001490116
+    },
+    {
+      "at": 22982.39999999851,
+      "duration": 3.7000000029802322
+    },
+    {
+      "at": 23052.19999999553,
+      "duration": 3.4000000059604645
+    },
+    {
+      "at": 23121.5,
+      "duration": 3.2999999970197678
+    },
+    {
+      "at": 23192.29999999702,
+      "duration": 3.5
+    },
+    {
+      "at": 23260.39999999851,
+      "duration": 3.2000000029802322
+    },
+    {
+      "at": 23330.19999999553,
+      "duration": 3.3000000044703484
+    },
+    {
+      "at": 23398.89999999851,
+      "duration": 3.2999999970197678
+    },
+    {
+      "at": 23468.19999999553,
+      "duration": 3.3000000044703484
+    },
+    {
+      "at": 23535.89999999851,
+      "duration": 3.2999999970197678
+    },
+    {
+      "at": 23606,
+      "duration": 3.399999998509884
+    },
+    {
+      "at": 23674,
+      "duration": 3.2999999970197678
+    },
+    {
+      "at": 23744.29999999702,
+      "duration": 3.399999998509884
+    },
+    {
+      "at": 23814.19999999553,
+      "duration": 2.9000000059604645
+    },
+    {
+      "at": 23893.60000000149,
+      "duration": 5
+    },
+    {
+      "at": 23970,
+      "duration": 4.799999997019768
+    },
+    {
+      "at": 24041.10000000149,
+      "duration": 4.5999999940395355
+    },
+    {
+      "at": 24113.89999999851,
+      "duration": 3.7000000029802322
+    },
+    {
+      "at": 24183.79999999702,
+      "duration": 3.3000000044703484
+    },
+    {
+      "at": 24253,
+      "duration": 3.1999999955296516
+    },
+    {
+      "at": 24321.89999999851,
+      "duration": 3.2000000029802322
+    },
+    {
+      "at": 24391,
+      "duration": 3.1999999955296516
+    },
+    {
+      "at": 24458.29999999702,
+      "duration": 3.5
+    },
+    {
+      "at": 24530.89999999851,
+      "duration": 4.299999997019768
+    },
+    {
+      "at": 24616.5,
+      "duration": 4.799999997019768
+    },
+    {
+      "at": 24692.79999999702,
+      "duration": 3.8000000044703484
+    },
+    {
+      "at": 24771,
+      "duration": 4.399999998509884
+    },
+    {
+      "at": 24846.89999999851,
+      "duration": 4.799999997019768
+    },
+    {
+      "at": 24926.29999999702,
+      "duration": 4.800000004470348
+    },
+    {
+      "at": 25004.10000000149,
+      "duration": 4.399999998509884
+    },
+    {
+      "at": 25079.39999999851,
+      "duration": 3.2999999970197678
+    },
+    {
+      "at": 25148.5,
+      "duration": 5
+    },
+    {
+      "at": 25221.10000000149,
+      "duration": 5
+    },
+    {
+      "at": 25292.5,
+      "duration": 5.100000001490116
+    },
+    {
+      "at": 25361.69999999553,
+      "duration": 3.3000000044703484
+    },
+    {
+      "at": 25429.5,
+      "duration": 3.399999998509884
+    },
+    {
+      "at": 25498.29999999702,
+      "duration": 3.3000000044703484
+    },
+    {
+      "at": 25567.60000000149,
+      "duration": 3.2999999970197678
+    },
+    {
+      "at": 25637.60000000149,
+      "duration": 4.699999995529652
+    },
+    {
+      "at": 25708.89999999851,
+      "duration": 3.100000001490116
+    },
+    {
+      "at": 25778.60000000149,
+      "duration": 4.299999997019768
+    },
+    {
+      "at": 25855.29999999702,
+      "duration": 3.8000000044703484
+    },
+    {
+      "at": 25925.39999999851,
+      "duration": 4.5
+    },
+    {
+      "at": 25995.19999999553,
+      "duration": 4.9000000059604645
+    },
+    {
+      "at": 26066.60000000149,
+      "duration": 3.399999998509884
+    }
+  ],
+  "entryDpr": 0.55,
+  "canvasDpr": 0.5493333333333333,
+  "steady": {
+    "windowMs": 6066.60000000149,
+    "submittedFrames": 74,
+    "submittedFps": 12.197936241054597
+  },
+  "activeJSHeapBytes": 28476764,
+  "errors": []
+}

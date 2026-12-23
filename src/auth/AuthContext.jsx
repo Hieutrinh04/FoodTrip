@@ -1,9 +1,11 @@
 /* oxlint-disable react/only-export-components -- provider and its hook intentionally share one private context */
-import { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, hasSupabase, supabaseConfig } from '../lib/supabaseClient.js'
 import { enabledProviders, registerWithEmail, resendConfirmation, signInWithProvider } from '../lib/authEmail.js'
 import { AVATAR_BUCKET, avatarOf, ownAvatarPath, squareAvatar } from '../lib/avatar.js'
 import { useToast } from '../components/ui/Toast.jsx'
+import { sessionDrafts } from '../lib/sessionDrafts.js'
+import { zaloAppId, zaloAuthorizeUrl } from '../lib/zaloLogin.js'
 
 const AuthContext = createContext(null)
 
@@ -20,11 +22,13 @@ export function AuthProvider({ children }) {
   const [authError, setAuthError] = useState(false)
   // Google / Facebook sign-in is offered only when the project has turned it on.
   const [providers, setProviders] = useState({ google: false, facebook: false, known: false })
+  const draftOwner = useRef(null)
   const toast = useToast()
   useEffect(() => {
     if (!hasSupabase) return undefined
     let active = true
-    enabledProviders(supabaseConfig.url, supabaseConfig.anonKey).then((result) => { if (active) setProviders(result) })
+    Promise.all([enabledProviders(supabaseConfig.url, supabaseConfig.anonKey), zaloAppId(supabaseConfig)])
+      .then(([result, zalo]) => { if (active) setProviders({ ...result, zalo }) })
     return () => { active = false }
   }, [])
 
@@ -36,6 +40,9 @@ export function AuthProvider({ children }) {
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return
       eventReceived = true
+      const nextOwner = session?.user?.id ?? null
+      if (event === 'SIGNED_OUT' || (draftOwner.current && draftOwner.current !== nextOwner)) sessionDrafts.clear()
+      draftOwner.current = nextOwner
       setUser(session?.user ?? null)
       setLoading(false)
       setAuthError(false)
@@ -44,6 +51,7 @@ export function AuthProvider({ children }) {
     })
     supabase.auth.getSession().then(({ data, error }) => {
       if (!active || eventReceived) return
+      draftOwner.current = data.session?.user?.id ?? null
       setUser(data.session?.user ?? null)
       setAuthError(Boolean(error))
       setLoading(false)
@@ -60,6 +68,14 @@ export function AuthProvider({ children }) {
       hasAuth: hasSupabase,
       providers,
       async signInWith(provider) {
+        if (provider === 'zalo') {
+          if (!providers.zalo) return { error: 'provider-not-enabled' }
+          try {
+            const { origin, returnTo, storage } = emailContext()
+            window.location.assign(await zaloAuthorizeUrl({ appId: providers.zalo, origin, returnTo, storage: window.sessionStorage, local: storage }))
+            return { error: null }
+          } catch { return { error: 'zalo-start-failed' } }
+        }
         return signInWithProvider(supabase?.auth, provider, emailContext())
       },
       async signUp(email, password, { displayName = '' } = {}) {

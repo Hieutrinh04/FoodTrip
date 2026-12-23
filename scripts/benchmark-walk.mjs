@@ -9,20 +9,33 @@ import { mockBackend } from '../e2e/fixtures/backend.js'
 
 const output = resolve(process.argv.find((arg) => arg.startsWith('--output='))?.slice(9) ?? 'test-results/walk-benchmark.json')
 const baseline = process.argv.includes('--baseline')
+const cpuRate = Number(process.argv.find(arg=>arg.startsWith('--cpu='))?.slice(6)??1)
+if(!Number.isFinite(cpuRate)||cpuRate<1||cpuRate>6)throw new Error('--cpu must be between 1 and 6')
 const server = await createServer({ envDir: false, mode: 'benchmark', server: { host: '127.0.0.1', port: 4181, strictPort: true, hmr: false }, define: {
   'import.meta.env.VITE_SUPABASE_URL': JSON.stringify('http://127.0.0.1:54329'),
   'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify('sb_publishable_e2e_mock_only'),
   'import.meta.env.VITE_TRACK_ASIA_API_KEY': JSON.stringify(''),
   'import.meta.env.VITE_TRACK_ASIA_API_KEY_BACKUP': JSON.stringify(''),
+  'import.meta.env.VITE_TRACK_ASIA_API_KEY_BACKUP_2': JSON.stringify(''),
   'import.meta.env.VITE_GOOGLE_MAPS_EMBED_KEY': JSON.stringify(''),
 } })
 await server.listen()
+console.log('Benchmark server ready')
 const browser = await chromium.launch({ headless: true })
-const report = { measuredAt: new Date().toISOString(), baseline, environment: 'Headless Chromium, development build, smooth profile; viewport emulation is not physical-device testing. Ambient scene time is fixed at 12 seconds for matched views.', cases: [] }
+console.log('Benchmark browser ready')
+const report = { measuredAt: new Date().toISOString(), baseline, cpuRate, environment: 'Headless Chromium, development build, smooth profile; CPU throttling and viewport emulation are not physical-device or GPU testing. Ambient scene time is fixed at 12 seconds for matched views.', cases: [] }
 try {
-  for (const [id, width, height] of [['chua-mot-cot', 375, 900], ['cho-ben-thanh', 375, 900], ['chua-mot-cot', 1280, 800]]) {
+  const cases=process.argv.includes('--laptop')?[['chua-mot-cot',1280,800]]:[['chua-mot-cot',375,900],['cho-ben-thanh',375,900],['chua-mot-cot',1280,800]]
+  for (const [id, width, height] of cases.slice(0,process.argv.includes('--quick')?1:3)) {
+    console.log(`Profiling ${id} ${width}px, CPU ${cpuRate}x`)
     const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', serviceWorkers: 'block' })
     const page = await context.newPage(), errors = []
+    const cdp=await context.newCDPSession(page)
+    await cdp.send('Emulation.setCPUThrottlingRate',{rate:cpuRate})
+    await page.addInitScript(()=>{
+      window.__profileLongTasks=[]
+      new PerformanceObserver(list=>{for(const entry of list.getEntries())window.__profileLongTasks.push({start:entry.startTime,duration:entry.duration})}).observe({type:'longtask',buffered:true})
+    })
     page.on('pageerror', (error) => errors.push(error.message))
     await mockBackend(page)
     await page.route('**/src/components/explore3d/PlaceScene.jsx*', async (route) => {
@@ -94,7 +107,11 @@ try {
         jsHeapBefore: heapBefore, jsHeapAfter: performance.memory?.usedJSHeapSize ?? null,
         renderer: extension ? context.getParameter(extension.UNMASKED_RENDERER_WEBGL) : 'unavailable', dpr: canvas.width / canvas.clientWidth, pixelWidth: canvas.width, pixelHeight: canvas.height }
     })
-    report.cases.push({ id, width, height, readyMs, ...measurement, errors })
+    const startup=await page.evaluate(()=>{
+      const tasks=window.__profileLongTasks??[]
+      return {longTasks:tasks.length,maxLongTaskMs:Math.max(0,...tasks.map(t=>t.duration)),blockingTimeMs:tasks.reduce((sum,t)=>sum+Math.max(0,t.duration-50),0)}
+    })
+    report.cases.push({ id, width, height, readyMs, ...measurement, ...startup, errors })
     await mkdir(dirname(output), { recursive: true }); await writeFile(output, JSON.stringify(report, null, 2))
     console.log(JSON.stringify(report.cases.at(-1)))
     await context.close()

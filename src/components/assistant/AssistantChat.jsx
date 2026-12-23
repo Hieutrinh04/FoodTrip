@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { ChatCircleDots, X, PaperPlaneRight, ThumbsUp, ThumbsDown, MapTrifold, SpinnerGap, Info, ArrowCounterClockwise, Headset, Star, ClockCounterClockwise, Trash, ArrowLeft } from '@phosphor-icons/react'
+import { ArrowUpRight, Sparkle, ChatCircleDots, X, PaperPlaneRight, ThumbsUp, ThumbsDown, MapTrifold, SpinnerGap, Info, ArrowCounterClockwise, Headset, Star, ClockCounterClockwise, Trash, ArrowLeft } from '@phosphor-icons/react'
 import { useLanguage } from '../../i18n/LanguageContext.jsx'
 import { useAuth } from '../../auth/AuthContext.jsx'
 import { useGuestBarVisible } from '../auth/GuestLoginBar.jsx'
@@ -20,14 +20,15 @@ import { comparePlaces, placeFollowUp, nextQuestions } from '../../lib/assistant
 import { assessPlace } from '../../lib/placeAssessment.js'
 import { foodPreferencePatch } from '../../lib/assistantFoodPreferences.js'
 import { deleteConversation, listConversations, loadConversation, saveConversation, worthSaving } from '../../lib/assistantHistory.js'
+import { contactEmail } from '../../lib/profile.js'
 
 const PlaceDetailsDrawer = lazy(() => import('../map/PlaceDetailsDrawer.jsx'))
 
 const C = {
   vi: {
     open: 'Trợ lý FoodTrip', title: 'Trợ lý FoodTrip', close: 'Đóng trợ lý', restart: 'Cuộc trò chuyện mới',
-    subtitle: 'Lên lịch và giải đáp về FoodTrip. Có thể hiểu sai — hãy kiểm tra trước khi dùng.',
-    hello: 'Chào bạn! Bạn đang tính đi đâu, hay cần tìm một quán ăn ngon? Kể mình nghe ý định của bạn nhé.',
+    subtitle: 'Trợ lý có thể nhầm. Hãy kiểm tra thông tin trước khi đặt.',
+    hello: 'Bạn đang tính đi đâu, hay cần tìm một quán ăn ngon? Kể mình nghe ý định của bạn nhé.',
     placeholder: 'Nhập câu hỏi hoặc yêu cầu lên lịch…', send: 'Gửi', thinking: 'Đang đọc câu của bạn…',
     privacy: 'Tin nhắn được lưu ẩn danh (bỏ số điện thoại, email) để cải thiện trợ lý.',
     helpful: 'Câu trả lời hữu ích', notHelpful: 'Câu trả lời chưa đúng', thanks: 'Cảm ơn góp ý của bạn!',
@@ -49,8 +50,8 @@ const C = {
   },
   en: {
     open: 'FoodTrip assistant', title: 'FoodTrip assistant', close: 'Close the assistant', restart: 'New conversation',
-    subtitle: 'Plans trips and answers questions about FoodTrip. It can misread — check before relying on it.',
-    hello: 'Hi! Where are you thinking of going, or what would you like to eat? Tell me what you have in mind.',
+    subtitle: 'The assistant can make mistakes. Check details before booking.',
+    hello: 'Where are you thinking of going, or what would you like to eat? Tell me what you have in mind.',
     placeholder: 'Ask a question or describe a trip…', send: 'Send', thinking: 'Reading your message…',
     privacy: 'Messages are kept anonymously (phone numbers and emails removed) to improve the assistant.',
     helpful: 'Helpful answer', notHelpful: 'Wrong answer', thanks: 'Thanks for the feedback!',
@@ -77,6 +78,8 @@ const KEEP = 40
 const vnd = (n) => `${Math.round(n).toLocaleString('vi-VN')}đ`
 
 /** The conversation kept for this tab, so a reload or another page does not lose it. */
+const headerButton = 'grid size-11 place-items-center rounded-full transition-colors hover:bg-current/15 disabled:opacity-40'
+
 function restore() {
   try {
     const saved = JSON.parse(sessionStorage.getItem(STORE) ?? 'null')
@@ -102,7 +105,7 @@ function PlanCard({ trip, lang, c, onPlan }) {
     <div className="eyebrow text-ink-faint">{c.planTitle}</div>
     {rows.length ? <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">{rows.map(([k, v]) => <div key={k} className="contents"><dt className="text-ink-faint">{k}</dt><dd className="font-semibold text-ink">{v}</dd></div>)}</dl>
       : <p className="mt-1 text-ink-muted">{c.nothingRead}</p>}
-    <button type="button" onClick={() => onPlan(f)} className="mt-3 inline-flex items-center gap-2 rounded-full bg-chili px-4 py-2 font-utility text-xs font-semibold text-chili-ink"><MapTrifold size={14} />{c.openPlanner}</button>
+    <button type="button" onClick={() => onPlan(f)} className="mt-3 inline-flex items-center gap-2 rounded-full bg-chili px-4 py-2 text-sm font-semibold text-chili-ink"><MapTrifold size={14} />{c.openPlanner}</button>
   </div>
 }
 
@@ -112,7 +115,7 @@ function AccountCard({ account, c, onLeave }) {
     <div className="eyebrow text-ink-faint">{c.yours}</div>
     <ul className="mt-2 space-y-1.5">{account.lines.map((l) => <li key={l} className="leading-snug">{l}</li>)}</ul>
     {account.more && <p className="mt-1 text-xs text-ink-faint">{account.more}</p>}
-    <div className="mt-2 flex flex-wrap gap-2">{account.links.map((l) => <Link key={l.to} to={l.to} onClick={onLeave} className="rounded-full border border-line-strong px-3 py-1 text-xs font-semibold text-chili hover:border-chili">{l.label} →</Link>)}</div>
+    <div className="mt-2 flex flex-wrap gap-2">{account.links.map((l) => <Link key={l.to} to={l.to} onClick={onLeave} className="inline-flex min-h-11 items-center rounded-full border border-line-strong px-3 py-1 text-xs font-semibold text-chili hover:border-chili">{l.label} →</Link>)}</div>
   </div>
 }
 
@@ -120,7 +123,7 @@ function AccountCard({ account, c, onLeave }) {
 function PlaceList({ places, c, onOpen }) {
   return <ul className="mt-2 space-y-1.5">{places.map((p) => <li key={p.id} className="flex items-center justify-between gap-2 rounded-lg border border-line bg-paper px-2.5 py-1.5">
     <div className="min-w-0"><div className="truncate text-xs font-semibold">{p.name.vi}</div>
-      <div className="flex items-center gap-1 text-2xs text-ink-faint"><Star size={11} weight="fill" className="text-lantern" />{p.googleRating} · {(p.googleRatingCount ?? 0).toLocaleString('vi-VN')}{p.address.vi ? ` · ${p.address.vi}` : ''}</div></div>
+      <div className="flex items-center gap-1 text-xs text-ink-muted"><Star size={11} weight="fill" className="text-lantern" />{p.googleRating} · {(p.googleRatingCount ?? 0).toLocaleString('vi-VN')}{p.address.vi ? ` · ${p.address.vi}` : ''}</div></div>
     <button type="button" onClick={() => onOpen(p)} className="shrink-0 rounded-full border border-line-strong px-2.5 py-1 text-2xs font-semibold hover:border-chili"><Info size={12} className="mr-1 inline" />{c.details}</button>
   </li>)}</ul>
 }
@@ -128,19 +131,19 @@ function PlaceList({ places, c, onOpen }) {
 /** The signed-in person's saved conversations, newest first. */
 function HistoryList({ history, current, lang, c, onOpen, onRemove, onNew }) {
   const when = (iso) => new Date(iso).toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
-  return <div className="flex-1 overflow-y-auto px-4 py-3">
+  return <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-paper/55 p-4">
     <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-bold">{c.history}</h3>
-      <button type="button" onClick={onNew} className="rounded-full border border-line-strong px-3 py-1 text-xs font-semibold text-chili hover:border-chili">+ {c.restart}</button></div>
-    <p className="mt-1 text-2xs text-ink-faint">{history.status === 'guest' ? c.guestHistory : c.historyHint}</p>
+      <button type="button" onClick={onNew} className="inline-flex min-h-11 items-center rounded-full border border-line-strong px-3 py-1 text-xs font-semibold text-chili hover:border-chili">+ {c.restart}</button></div>
+    <p className="mt-1 text-xs text-ink-muted">{history.status === 'guest' ? c.guestHistory : c.historyHint}</p>
     {history.status === 'loading' && <p role="status" className="mt-3 flex items-center gap-2 text-sm text-ink-muted"><SpinnerGap size={14} className="animate-spin" />…</p>}
     {history.status === 'error' && <p role="alert" className="mt-3 text-sm text-chili">{c.historyError}</p>}
     {history.status === 'ready' && !history.items.length && <p className="mt-3 text-sm text-ink-muted">{c.historyEmpty}</p>}
     {history.items.length > 0 && <ul className="mt-3 space-y-1.5">{history.items.map((h) => <li key={h.id} className={`flex items-center gap-2 rounded-xl border bg-surface px-3 py-2 ${h.id === current ? 'border-chili' : 'border-line'}`}>
       <button type="button" onClick={() => onOpen(h.id)} className="min-w-0 flex-1 text-left">
         <div className="truncate text-sm font-semibold hover:text-chili">{h.title}</div>
-        <div className="text-2xs text-ink-faint">{when(h.updated_at)}{h.id === current ? ` · ${c.current}` : ''}</div>
+        <div className="text-xs text-ink-muted">{when(h.updated_at)}{h.id === current ? ` · ${c.current}` : ''}</div>
       </button>
-      <button type="button" onClick={() => onRemove(h.id)} aria-label={`${c.remove}: ${h.title}`} title={c.remove} className="shrink-0 rounded-full p-1.5 text-ink-faint hover:text-chili"><Trash size={14} /></button>
+      <button type="button" onClick={() => onRemove(h.id)} aria-label={`${c.remove}: ${h.title}`} title={c.remove} className="grid size-11 shrink-0 place-items-center rounded-full text-ink-muted hover:bg-chili/10 hover:text-chili"><Trash size={18} /></button>
     </li>)}</ul>}
   </div>
 }
@@ -148,7 +151,7 @@ function HistoryList({ history, current, lang, c, onOpen, onRemove, onNew }) {
 /** The question, with the conversation, sent to a person at FoodTrip. */
 function HandOffForm({ c, user, messages, page, onSent, onCancel }) {
   const lastAsked = [...messages].reverse().find((m) => m.from === 'user')?.text ?? ''
-  const [form, setForm] = useState({ name: user?.user_metadata?.full_name ?? '', email: user?.email ?? '', note: lastAsked })
+  const [form, setForm] = useState({ name: user?.user_metadata?.full_name ?? '', email: contactEmail(user), note: lastAsked })
   const [state, setState] = useState({ busy: false, error: null })
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }))
   async function submit(e) {
@@ -163,7 +166,7 @@ function HandOffForm({ c, user, messages, page, onSent, onCancel }) {
       setState({ busy: false, error: c.sendError })
     }
   }
-  const field = 'w-full rounded-lg border border-line-strong bg-paper px-3 py-2 text-sm outline-none focus:border-chili'
+  const field = 'min-h-11 w-full rounded-xl border border-line-strong bg-paper/50 px-3 py-2 text-base focus:border-chili sm:text-sm'
   return <form onSubmit={submit} className="rounded-xl border border-chili/40 bg-surface p-3 text-sm">
     <div className="flex items-center gap-2 font-semibold"><Headset size={16} className="text-chili" />{c.handTitle}</div>
     <p className="mt-1 text-xs text-ink-muted">{c.handHint}</p>
@@ -174,8 +177,8 @@ function HandOffForm({ c, user, messages, page, onSent, onCancel }) {
     </div>
     {state.error && <p role="alert" className="mt-2 text-xs text-chili">{state.error} {state.error === c.sendError && <Link to="/contact" className="underline">{c.contactPage}</Link>}</p>}
     <div className="mt-2 flex justify-end gap-2">
-      <button type="button" onClick={onCancel} className="rounded-full border border-line px-3 py-1.5 text-xs font-semibold">{c.cancel}</button>
-      <button type="submit" disabled={state.busy} className="rounded-full bg-chili px-3 py-1.5 text-xs font-semibold text-chili-ink disabled:opacity-60">{state.busy ? c.sending : c.submit}</button>
+      <button type="button" onClick={onCancel} className="min-h-11 rounded-full border border-line px-4 text-sm font-semibold">{c.cancel}</button>
+      <button type="submit" disabled={state.busy} className="min-h-11 rounded-full bg-chili px-4 text-sm font-semibold text-chili-ink disabled:opacity-60">{state.busy ? c.sending : c.submit}</button>
     </div>
   </form>
 }
@@ -205,6 +208,7 @@ export default function AssistantChat({ initiallyOpen = false }) {
   const [conversationId, setConversationId] = useState(() => saved?.conversationId ?? crypto.randomUUID())
   const [history, setHistory] = useState(null) // null = closed; else { status, items }
   const closeDetail = useCallback(() => setDetail(null), [])
+  const panelRef = useRef(null)
   const listRef = useRef(null)
   const inputRef = useRef(null)
   const launcherRef = useRef(null)
@@ -224,10 +228,34 @@ export default function AssistantChat({ initiallyOpen = false }) {
   }, [user?.id, authLoading])
 
   useEffect(() => {
-    if (open) inputRef.current?.focus()
-    else launcherRef.current?.focus({ preventScroll: true })
+    if (!open) {
+      launcherRef.current?.focus({ preventScroll: true })
+      return
+    }
+    const target = window.matchMedia('(pointer: coarse)').matches ? panelRef : inputRef
+    target.current?.focus({ preventScroll: true })
+    // The on-screen keyboard can resize only the visual viewport.
+    const viewport = window.visualViewport
+    if (!viewport) return
+    const resize = () => {
+      const panel = panelRef.current
+      if (!panel) return
+      panel.style.setProperty('--chat-height', viewport.height + 'px')
+      panel.style.setProperty('--chat-offset', Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop) + 'px')
+    }
+    resize()
+    viewport.addEventListener('resize', resize)
+    viewport.addEventListener('scroll', resize)
+    return () => {
+      viewport.removeEventListener('resize', resize)
+      viewport.removeEventListener('scroll', resize)
+    }
   }, [open])
-  useEffect(() => { listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' }) }, [messages, busy, handing])
+  useEffect(() => {
+    const list = listRef.current
+    if (!list || history) return
+    list.scrollTop = messages.length || handing ? list.scrollHeight : 0
+  }, [open, history, messages, busy, handing])
   useEffect(() => {
     if (!open || authOpen || detail) return undefined
     const onKey = (e) => { if (e.key === 'Escape') setOpen(false) }
@@ -428,32 +456,48 @@ export default function AssistantChat({ initiallyOpen = false }) {
   const bottom = guestBar ? 'bottom-40 md:bottom-28' : 'bottom-5'
   return <div className="no-print">
     {!open && <button ref={launcherRef} type="button" onClick={() => setOpen(true)} aria-label={c.open}
-      className={`fixed right-4 ${bottom} z-[60] inline-flex items-center gap-2 rounded-full bg-chili px-4 py-3 font-utility text-sm font-semibold text-chili-ink shadow-lifted transition-transform hover:-translate-y-0.5`}>
+      className={`fixed right-4 ${bottom} z-[60] inline-flex items-center gap-2 rounded-full bg-chili min-h-12 px-4 py-3 font-display text-sm font-bold text-chili-ink shadow-lifted transition-transform hover:-translate-y-0.5`}>
       <ChatCircleDots size={20} weight="fill" /><span className="hidden sm:inline">{c.open}</span>
     </button>}
-    {open && <section role="dialog" aria-label={c.title}
-      className={`fixed right-2 sm:right-4 ${bottom} z-[60] flex h-[min(620px,78dvh)] w-[min(400px,calc(100vw-1rem))] flex-col overflow-hidden rounded-2xl border border-line bg-paper shadow-lifted`}>
-      <header className="flex items-start justify-between gap-3 border-b border-line bg-surface px-4 py-3">
-        <div><h2 className="font-bold">{c.title}</h2><p className="mt-0.5 text-xs text-ink-faint">{c.subtitle}</p></div>
-        <div className="flex shrink-0 gap-1.5">
-          <button type="button" onClick={() => (history ? setHistory(null) : openHistory())} disabled={busy} aria-label={history ? c.back : c.history} title={history ? c.back : c.history} className={`rounded-full border p-1.5 hover:border-chili hover:text-chili disabled:opacity-40 ${history ? 'border-chili text-chili' : 'border-line text-ink-muted'}`}>{history ? <ArrowLeft size={14} /> : <ClockCounterClockwise size={14} />}</button>
-          {messages.length > 0 && <button type="button" onClick={restart} disabled={busy} aria-label={c.restart} title={c.restart} className="rounded-full border border-line p-1.5 text-ink-muted hover:border-chili hover:text-chili disabled:opacity-40"><ArrowCounterClockwise size={14} /></button>}
-          <button type="button" onClick={() => setOpen(false)} aria-label={c.close} className="rounded-full border border-line p-1.5 text-ink-muted hover:border-chili hover:text-chili"><X size={14} /></button>
+    {open && <section ref={panelRef} tabIndex={-1} role="dialog" aria-label={c.title}
+      className="fixed right-2 bottom-[calc(var(--chat-offset,0px)+0.5rem)] z-[60] flex h-[min(660px,calc(var(--chat-height,100dvh)-1rem))] w-[min(420px,calc(100vw-1rem))] flex-col overflow-hidden rounded-3xl border border-line bg-surface font-display text-ink shadow-lifted outline-none! sm:right-5 sm:bottom-[calc(var(--chat-offset,0px)+1.25rem)] sm:h-[min(660px,calc(var(--chat-height,100dvh)-2.5rem))]">
+      <header className="flex shrink-0 items-center justify-between gap-1 bg-herb py-3 pl-4 pr-2 text-herb-ink">
+        <div className="flex items-center gap-2">
+          <span className="hidden size-10 shrink-0 place-items-center rounded-2xl bg-current/15 min-[370px]:grid"><ChatCircleDots size={24} weight="fill" aria-hidden /></span>
+          <h2 className="text-base font-bold leading-tight sm:text-lg">{c.title}</h2>
+        </div>
+        <div className="flex shrink-0">
+          <button type="button" onClick={() => history ? setHistory(null) : openHistory()} disabled={busy} aria-label={history ? c.back : c.history} title={history ? c.back : c.history} className={headerButton}>{history ? <ArrowLeft size={21} /> : <ClockCounterClockwise size={21} />}</button>
+          {messages.length > 0 && !history && <button type="button" onClick={restart} disabled={busy} aria-label={c.restart} title={c.restart} className={headerButton}><ArrowCounterClockwise size={20} /></button>}
+          <button type="button" onClick={() => setOpen(false)} aria-label={c.close} title={c.close} className={headerButton}><X size={20} /></button>
         </div>
       </header>
       {history && <HistoryList history={history} current={conversationId} lang={lang} c={c} onOpen={resume} onRemove={remove} onNew={restart} />}
-      <div ref={listRef} hidden={Boolean(history)} className="flex-1 space-y-3 overflow-y-auto px-4 py-3" aria-live="polite">
-        <div className="max-w-[90%] rounded-2xl rounded-tl-sm bg-surface px-3 py-2 text-sm">{c.hello}</div>
-        {!messages.length && <div className="flex flex-wrap gap-2">{suggestionsFor(pathname, lang).map((s) => <button key={s} type="button" onClick={() => send(s)} className="rounded-full border border-line-strong px-3 py-1.5 text-left text-xs font-semibold hover:border-chili">{s}</button>)}</div>}
+      <div ref={listRef} hidden={Boolean(history)} className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain bg-paper/55 p-4 [overflow-wrap:anywhere]" aria-live="polite">
+        {!messages.length && !handing && <>
+          <div>
+            <h3 className="mb-1 text-xl font-bold">{lang === 'vi' ? 'Chào bạn!' : 'Hi there!'}</h3>
+            <p className="text-sm leading-relaxed text-ink-muted">{c.hello}</p>
+          </div>
+          <div className="grid gap-2">
+            <h4 className="flex items-center gap-1.5 text-sm font-bold text-herb"><Sparkle size={17} weight="fill" aria-hidden />{lang === 'vi' ? 'Gợi ý cho bạn' : 'Try asking'}</h4>
+            {suggestionsFor(pathname, lang).map(s => (
+              <button key={s} type="button" onClick={() => send(s)} className="flex min-h-12 items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2.5 text-left text-sm font-semibold transition-colors hover:border-chili hover:text-chili">
+                {s}<ArrowUpRight size={18} className="shrink-0 text-chili" aria-hidden />
+              </button>
+            ))}
+          </div>
+          <p className="flex items-start gap-2 text-xs leading-relaxed text-ink-muted"><Info size={16} aria-hidden className="mt-0.5 shrink-0" />{c.subtitle}</p>
+        </>}
         {messages.map((m, i) => m.from === 'user'
-          ? <div key={i} className="ml-auto max-w-[85%] rounded-2xl rounded-tr-sm bg-chili px-3 py-2 text-sm text-chili-ink">{m.text}</div>
+          ? <div key={i} className="ml-auto w-fit max-w-[88%] whitespace-pre-wrap rounded-2xl rounded-tr-sm bg-herb px-4 py-3 text-sm leading-relaxed text-herb-ink">{m.text}</div>
           : <div key={i} className="max-w-[95%]">
-            <div className="rounded-2xl rounded-tl-sm bg-surface px-3 py-2 text-sm">
+            <div className="rounded-2xl rounded-tl-sm border border-line bg-surface px-4 py-3 text-sm leading-relaxed">
               <p className="whitespace-pre-line">{m.reply?.text}</p>
-              {m.error && i === messages.length - 1 && <button type="button" disabled={busy} onClick={() => send(m.retryText, true)} className="mt-2 rounded-full border border-line-strong px-3 py-1 text-xs font-semibold text-chili disabled:opacity-40">{c.retry}</button>}
+              {m.error && i === messages.length - 1 && <button type="button" disabled={busy} onClick={() => send(m.retryText, true)} className="mt-2 inline-flex min-h-11 items-center rounded-full border border-line-strong px-3 py-1 text-xs font-semibold text-chili disabled:opacity-40">{c.retry}</button>}
               {m.reply?.links?.length > 0 && <div className="mt-2 flex flex-wrap gap-2">{m.reply.links.map((l) => l.href
-                ? <a key={l.href} href={l.href} target="_blank" rel="noreferrer" className="rounded-full border border-line-strong px-3 py-1 text-xs font-semibold text-chili hover:border-chili">{l.label} ↗</a>
-                : <Link key={l.to} to={l.to} onClick={() => setOpen(false)} className="rounded-full border border-line-strong px-3 py-1 text-xs font-semibold text-chili hover:border-chili">{l.label} →</Link>)}</div>}
+                ? <a key={l.href} href={l.href} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center rounded-full border border-line-strong px-3 py-1 text-xs font-semibold text-chili hover:border-chili">{l.label} ↗</a>
+                : <Link key={l.to} to={l.to} onClick={() => setOpen(false)} className="inline-flex min-h-11 items-center rounded-full border border-line-strong px-3 py-1 text-xs font-semibold text-chili hover:border-chili">{l.label} →</Link>)}</div>}
               {m.account && <AccountCard account={m.account} c={c} onLeave={() => setOpen(false)} />}
               {m.signIn && !user && <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-paper p-2.5 text-xs">
                 <span className="text-ink-muted">{c.signIn}</span>
@@ -462,37 +506,46 @@ export default function AssistantChat({ initiallyOpen = false }) {
               {m.plan && <PlanCard trip={m.plan} lang={lang} c={c} onPlan={plan} />}
               {m.places?.length > 0 && <PlaceList places={m.places} c={c} onOpen={setDetail} />}
               {m.related?.length > 0 && <div className="mt-2 border-t border-line pt-2">
-                <div className="text-2xs text-ink-faint">{c.related}</div>
+                <div className="text-xs text-ink-muted">{c.related}</div>
                 <div className="mt-1 flex flex-col items-start gap-1">{m.related.map((r) => <button key={r.id} type="button" disabled={busy} onClick={() => openFaq(r)} className="text-left text-xs font-semibold text-chili hover:underline disabled:opacity-40">{r.question} →</button>)}</div>
               </div>}
-              {m.place?.location && <button type="button" onClick={() => setDetail(toMapPlace(m.place))} className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-line-strong px-3 py-1 text-xs font-semibold hover:border-chili"><Info size={13} />{c.placeDetails}</button>}
+              {m.place?.location && <button type="button" onClick={() => setDetail(toMapPlace(m.place))} className="mt-2 inline-flex items-center gap-1.5 inline-flex min-h-11 items-center rounded-full border border-line-strong px-3 py-1 text-xs font-semibold hover:border-chili"><Info size={13} />{c.placeDetails}</button>}
               {m.offerHuman && !handedOffAlready && !handing && i === messages.length - 1 && <div className="mt-2 border-t border-line pt-2 text-xs">
                 <span className="text-ink-muted">{c.humanOffer}</span>{' '}
                 <button type="button" onClick={() => setHanding(true)} className="font-semibold text-chili hover:underline">{c.human} →</button>
               </div>}
             </div>
-            <div className="mt-1 flex items-center gap-2 pl-1 text-2xs text-ink-faint">
+            <div className="mt-1 flex items-center gap-2 pl-1 text-xs text-ink-muted">
               <span>{m.answeredBy === 'offline' ? (lang === 'vi' ? 'FoodTrip · Chế độ dự phòng' : 'FoodTrip · Fallback mode') : 'FoodTrip'}</span>
               {m.id && (m.rated == null
-                ? <><button type="button" onClick={() => rate(i, true)} aria-label={c.helpful} className="hover:text-herb"><ThumbsUp size={13} /></button><button type="button" onClick={() => rate(i, false)} aria-label={c.notHelpful} className="hover:text-chili"><ThumbsDown size={13} /></button></>
+                ? <><button type="button" onClick={() => rate(i, true)} aria-label={c.helpful} className="grid size-9 place-items-center rounded-full hover:bg-herb/10 hover:text-herb"><ThumbsUp size={17} /></button><button type="button" onClick={() => rate(i, false)} aria-label={c.notHelpful} className="grid size-9 place-items-center rounded-full hover:bg-chili/10 hover:text-chili"><ThumbsDown size={17} /></button></>
                 : <span>{c.thanks}</span>)}
             </div>
           </div>)}
         {busy && <div className="flex items-center gap-2 text-sm text-ink-muted"><SpinnerGap size={14} className="animate-spin" />{c.thinking}</div>}
-        {!busy && followQuestions.length > 0 && <div className="flex flex-wrap gap-1.5">{followQuestions.map((q) => <button key={q} type="button" onClick={() => send(q)} className="rounded-full border border-line-strong px-3 py-1.5 text-left text-xs font-semibold text-chili hover:border-chili">{q}</button>)}</div>}
+        {!busy && followQuestions.length > 0 && <div className="flex flex-wrap gap-1.5">{followQuestions.map((q) => <button key={q} type="button" onClick={() => send(q)} className="min-h-11 rounded-xl border border-line bg-surface px-3 py-2 text-left text-sm font-semibold text-chili hover:border-chili">{q}</button>)}</div>}
         {handing && <HandOffForm c={c} user={user} messages={messages} page={pathname} onSent={handedOff} onCancel={() => setHanding(false)} />}
       </div>
-      <form onSubmit={(e) => { e.preventDefault(); send(draft) }} className="border-t border-line bg-surface p-3">
-        <div className="flex gap-2">
-          <input ref={inputRef} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={600} placeholder={c.placeholder} aria-label={c.placeholder}
-            className="min-w-0 flex-1 rounded-full border border-line-strong bg-paper px-4 py-2 text-sm outline-none focus:border-chili" />
-          <button type="submit" disabled={busy || !draft.trim()} aria-label={c.send} className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-chili text-chili-ink disabled:opacity-50"><PaperPlaneRight size={16} weight="fill" /></button>
+      {!history && !handing && <form onSubmit={e => { e.preventDefault(); send(draft) }} className="shrink-0 border-t border-line bg-surface px-3 pt-3 pb-2">
+        <div className="flex items-end gap-1 rounded-2xl border border-line-strong bg-paper/40 p-1 focus-within:border-chili focus-within:ring-2 focus-within:ring-chili/15">
+          <textarea ref={inputRef} value={draft} onChange={e => setDraft(e.target.value)} rows={1} maxLength={600}
+            aria-label={c.placeholder} placeholder={lang === 'vi' ? 'Hỏi Trợ lý FoodTrip…' : 'Ask FoodTrip…'}
+            onKeyDown={e => {
+              if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
+              e.preventDefault()
+              if (!busy && draft.trim()) send(draft)
+            }}
+            className="max-h-28 min-h-11 min-w-0 flex-1 resize-none bg-transparent px-2 py-2.5 text-base leading-6 [field-sizing:content] placeholder:text-ink-muted focus-visible:outline-none! sm:text-sm" />
+          <button type="submit" disabled={busy || !draft.trim()} aria-label={c.send} className="grid size-11 shrink-0 place-items-center rounded-xl bg-chili text-chili-ink transition-colors disabled:bg-paper-2 disabled:text-ink-muted"><PaperPlaneRight size={20} weight="fill" /></button>
         </div>
-        <div className="mt-2 flex items-center justify-between gap-2 text-2xs text-ink-faint">
-          <p>{c.privacy}</p>
-          {!handing && <button type="button" onClick={() => setHanding(true)} className="inline-flex shrink-0 items-center gap-1 font-semibold text-chili hover:underline"><Headset size={12} />{c.human}</button>}
+        <div className="flex flex-wrap items-center justify-between gap-x-1 text-xs text-ink-muted">
+          <details className="max-w-full open:w-full">
+            <summary className="cursor-pointer py-3 font-semibold hover:text-herb">{lang === 'vi' ? 'Lưu ý & riêng tư' : 'Notes & privacy'}</summary>
+            <p className="max-h-16 overflow-y-auto leading-relaxed">{messages.length > 0 && c.subtitle} {c.privacy}</p>
+          </details>
+          <button type="button" onClick={() => setHanding(true)} className="ml-auto inline-flex min-h-11 items-center gap-1.5 font-semibold text-chili hover:underline"><Headset size={17} />{c.human}</button>
         </div>
-      </form>
+      </form>}
     </section>}
     {detail && <Suspense fallback={<p role="status" className="fixed bottom-5 right-4 z-[70] rounded-xl bg-surface p-4">{lang === 'vi' ? 'Đang tải chi tiết…' : 'Loading details…'}</p>}><PlaceDetailsDrawer place={detail} onClose={closeDetail} /></Suspense>}
     {authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}

@@ -46,3 +46,6 @@ playwright-report/
 backups/
 ml/assistant-render/
 ml/assistant-render-models/
+
+# Hostinger upload bundle
+deploy-parts/

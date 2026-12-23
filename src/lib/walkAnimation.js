@@ -1,3 +1,16 @@
+// Seconds after the player starts lifting the mallet.
+export const DRUM_HITS = [.26, .68, 1.10]
+export const LANTERN_RELEASE = .8
+export const LANTERN_DROP = .56
+
+export function drumImpact(age) {
+  for (let i = DRUM_HITS.length - 1; i >= 0; i--) {
+    const elapsed = age - DRUM_HITS[i]
+    if (elapsed >= 0) return elapsed < .28 ? Math.cos(elapsed * 52) * Math.exp(-elapsed * 18) : 0
+  }
+  return 0
+}
+
 export const ACTIVITY_TIMING = {
   incense: { gesture: 2.4, life: 10000 }, lantern: { gesture: 2, life: 20000 },
   drum: { gesture: 1.6, life: 3000 }, fire: { gesture: 1.2, life: 3200 },
@@ -127,7 +140,9 @@ export function characterPose(gait, kind, age = Infinity, motion = true, time = 
   const duration = ACTIVITY_TIMING[kind]?.gesture
   if (!duration || age < 0 || age >= duration || gait.speed > 0.1) return pose
   const blend = motion ? smooth(Math.min(age / 0.22, (duration - age) / 0.3)) : 1
-  const beat = motion ? Math.sin(age * (kind === 'drum' ? 14 : 5)) : 0
+  const beat = motion ? (kind === 'drum'
+    ? Math.cos((Math.min(age, DRUM_HITS[2]+.21)-DRUM_HITS[0])*2*Math.PI/(DRUM_HITS[1]-DRUM_HITS[0]))
+    : Math.sin(age * 5)) : 0
   let left = -0.8, right = -0.8, elbow = -0.7, spread = 0.2
   if (kind === 'incense') { left = right = -0.9; elbow = -1.05; spread = 0.48; pose.head = 0.13 * blend }
   if (kind === 'drum') { left = -0.7; right = -0.9 + beat * 0.42; elbow = -0.4; spread = 0.08 }

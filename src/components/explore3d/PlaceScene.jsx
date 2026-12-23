@@ -1,3 +1,6 @@
+import WalkMeadow from './WalkMeadow.jsx'
+import { lifeFrame, pickFixture } from '../../lib/walkLife.js'
+import LivingProps from './LivingProps.jsx'
 import { memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
@@ -9,15 +12,19 @@ import Walkable from './Walkables.jsx'
 import { RoofContext } from './roofs.js'
 import StaticBatch from './StaticBatch.jsx'
 import WalkGarden from './WalkGarden.jsx'
-import { SceneCacheContext, SceneryDetailContext, SurfaceDetailContext } from './SurfaceDetailContext.js'
+import { SceneCacheContext, SceneryDetailContext, SurfaceDetailContext, WalkDetailQueueContext } from './SurfaceDetailContext.js'
+import {createWalkDetailQueue} from '../../lib/walkDetailQueue.js'
+import { createWalkRenderHistory } from '../../lib/walkRenderHistory.js'
 import CharacterRig from './CharacterRig.jsx'
 import WalkAtmosphere from './WalkAtmosphere.jsx'
 import WalkRouteTrail from './WalkRouteTrail.jsx'
 import { footSurface, resolvePeriod } from '../../lib/walkEnvironment.js'
-import { ACTIVITY_TIMING, advanceWalkHeading, peerWalkSpeed, turnTowards } from '../../lib/walkAnimation.js'
+import { ACTIVITY_TIMING, DRUM_HITS, drumImpact, LANTERN_RELEASE, LANTERN_DROP, advanceWalkHeading, peerWalkSpeed, turnTowards } from '../../lib/walkAnimation.js'
 import { nearestSpot, roomAt, spawnOf, spotPosition, walkSurfaceMotion, worldOf } from '../../lib/walk.js'
 import { resetWalkInput, sampleQuality, sampleRenderScale, simulateWalk, viewGestures } from '../../lib/walkControls.js'
-import { cameraBoom, pickWalkSurface, walkCameraFov, walkCameraProfile } from '../../lib/walkCamera.js'
+import { aerialMaterial, aerialSurfaces, walkingWater } from '../../lib/aerialSurfaces.js'
+import { aerialScenery } from '../../lib/aerialScenery.js'
+import { aerialFrame, cameraBoom, pickActivity, pickWalkSurface, walkCameraFov, walkCameraProfile } from '../../lib/walkCamera.js'
 import { constrainedWalkDevice } from '../../lib/walkDeviceBudget.js'
 import { useSceneAssets } from './useSceneAssets.js'
 import { sceneAssets } from '../../lib/sceneAssets.js'
@@ -118,7 +125,7 @@ function ActivityProp({ spot, effects, motion }) {
   useFrame(() => {
     if (!group.current) return
     const age = latest ? (performance.now() - latest.born) / 1000 : Infinity
-    const beat = motion && spot.kind === 'drum' && age < 1.6 ? Math.sin(age * 14) * Math.exp(-age) * 0.025 : 0
+    const beat = motion && spot.kind === 'drum' && age < 1.6 ? drumImpact(age) * .025 : 0
     group.current.scale.set(1 + beat, 1 - beat * 0.5, 1 + beat)
   })
   return <group ref={group}><SpotProp kind={spot.kind} /></group>
@@ -180,8 +187,26 @@ function Self({ scene, input, color, onMove, onNear, register, motion, selfPos, 
     if (!o) return
     const previous = pos.current
     const reset = Boolean(input.current.resetMotion)
-    if (gl.domElement.dataset.sceneReady === 'ready') pos.current = simulateWalk(simulation.current, input.current, world, rawDt)
-    const p = pos.current
+    const aerial = input.current.aerial
+    const c=input.current, job=c.life
+    if (job && (aerial || !c.travel || ['paused','blocked'].includes(c.travel.status))) c.finishLife(c.travel?.status==='blocked')
+    if (c.life && !job.active && c.travel.status==='arrived') {
+      job.active=true
+      // A three-quarter view separates the two silhouettes when chatting.
+      if (job.kind==='talk' && !c.lookActive) c.yaw=.85
+      c.guide.status='arrived'
+      c.lifeReady()
+    }
+    if (!aerial && !c.life?.active && gl.domElement.dataset.sceneReady === 'ready') pos.current = simulateWalk(simulation.current, input.current, world, rawDt)
+    let p=pos.current
+    if (c.life?.active) {
+      if (Object.values(c.keys).some(Boolean) || Math.hypot(c.stick?.x??0,c.stick?.y??0)>.1 || c.target) job.leaving=true
+      const display=lifeFrame(job,p,dt,motion)
+      if (job.offset>=13 && !job.limit) { job.limit=true; c.lifeLimit() }
+      if (display) p=display
+      else c.finishLife()
+    }
+    movement.current.life=c.life?.active?job:null
     const distanceMoved = Math.hypot(p.x - previous.x, p.z - previous.z)
     const moving = distanceMoved > 0.0001
     movement.current.distance = distanceMoved; movement.current.speed = moving ? distanceMoved / Math.max(dt, 0.001) : 0
@@ -191,7 +216,12 @@ function Self({ scene, input, color, onMove, onNear, register, motion, selfPos, 
     height.slope += (slope - height.slope) * (motion ? 1 - Math.exp(-dt * 12) : 1)
     movement.current.rise = height.slope
     let headingTarget = facing.current.target ?? o.rotation.y
-    if (moving) headingTarget = Math.atan2(p.x - previous.x, p.z - previous.z)
+    const direct = input.current.directAction
+    const atTarget = direct && direct.travel === input.current.travel &&
+      ['arrived', 'waiting'].includes(direct.travel.status) && nearestSpot(p,scene)?.id === direct.spot.id
+    if (movement.current.life) headingTarget=job.yaw
+    else if (moving) headingTarget = Math.atan2(p.x - previous.x, p.z - previous.z)
+    else if (atTarget) headingTarget = Math.atan2(direct.spot.at[0] - p.x, direct.spot.at[1] - p.z)
     else if (action && o.userData.interruptedAction !== action.id && performance.now() - action.born < (ACTIVITY_TIMING[action.kind]?.gesture ?? 0) * 1000) {
       const target = scene.spots.find((s) => s.id === action.spot)
       if (target) headingTarget = Math.atan2(target.at[0] - p.x, target.at[1] - p.z)
@@ -204,19 +234,36 @@ function Self({ scene, input, color, onMove, onNear, register, motion, selfPos, 
     selfPos.current = p
     input.current.position = p
     input.current.heading = o.rotation.y
+    if (atTarget && !moving && !aerial && !document.hidden && Math.abs(movement.current.facingError) < .16) {
+      // Consume before dispatch. A slow frame or another visitor's broadcast
+      // must never repeat a gesture, open a second dialog or save two photos.
+      input.current.directAction = null
+      input.current.performSpot?.(direct.spot)
+    }
     if (reset) { height.y = p.y; height.velocity = 0; height.falling = false }
     o.position.set(p.x, updateWalkHeight(height, p.y, dt, motion), p.z)
     movement.current.airborne = height.falling
     movement.current.world = world
     onMove(p.x, p.z, o.rotation.y, moving, p.y, movement.current.speed)
 
-    const spot = nearestSpot(p, scene)
+    const spot = c.life ? null : nearestSpot(p, scene)
     if ((spot?.id ?? null) !== nearRef.current) { nearRef.current = spot?.id ?? null; onNear(spot) }
     const room = roomAt(p, scene)
-    roof.current = room?.roof ?? null
+    roof.current = aerial ? null : room?.roof ?? null
     const environment = input.current.environment ?? (input.current.environment = { distance: 0 })
     environment.distance += distanceMoved; environment.speed = movement.current.speed
     environment.indoors = room?.roof ?? null; environment.surface = footSurface(scene, p, room?.roof)
+    o.userData.rise = height.slope; o.userData.airborne = height.falling; o.userData.turnRate = facing.current.rate
+    if (aerial) {
+      const frame = aerialFrame(world.radius, camera.aspect, aerial, dt, motion, input.current.lookActive)
+      camera.position.set(frame.x, frame.y, frame.z)
+      camera.up.set(0, 1, 0)
+      camera.lookAt(frame.focusX, frame.focusY, frame.focusZ)
+      if (camera.fov !== frame.fov || camera.near !== 0.6) { camera.near = 0.6; camera.fov = frame.fov; camera.updateProjectionMatrix() }
+      camera.updateMatrixWorld()
+      input.current.camera = frame
+      return
+    }
     const automatic = motion && moving && input.current.travel?.status === 'walking' && !input.current.lookActive && performance.now() > (input.current.lookUntil ?? 0)
     if(automatic)input.current.yaw=Math.atan2(-simulation.current.vx,-simulation.current.vz)
 
@@ -231,7 +278,9 @@ function Self({ scene, input, color, onMove, onNear, register, motion, selfPos, 
     const yaw = view.yaw
     const profile = walkCameraProfile(room, view.pitch, input.current.distance)
     followWalkFraming(view,profile.pitch,profile.distance,dt,motion)
-    const pivot = followWalkPivot(follow.current, p.x, o.position.y + 1.15, p.z, dt, motion, reset,movement.current.speed)
+    const chat = movement.current.life?.kind==='talk' ? job.weight : 0
+    const lift = camera.aspect < .95 ? Math.min(1.65,profile.distance*.21)*chat : 0
+    const pivot = followWalkPivot(follow.current, p.x, o.position.y + 1.15 + lift, p.z-.6*chat, dt, motion, reset,movement.current.speed)
     look.set(pivot.x, pivot.y, pivot.z)
     const boom = cameraBoom(world, look, yaw, view.cameraPitch, view.framingDistance)
     followWalkDistance(view, boom.distance, dt, motion)
@@ -240,10 +289,9 @@ function Self({ scene, input, color, onMove, onNear, register, motion, selfPos, 
     const targetFov = walkCameraFov(profile, boom.distance, indoors)
     view.fov ??= camera.fov
     const fov = followWalkFov(view,targetFov,dt,motion)
-    if (Math.abs(fov - camera.fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix() }
+    if (Math.abs(fov - camera.fov) > 0.01 || camera.near !== 0.1) { camera.near = 0.1; camera.fov = fov; camera.updateProjectionMatrix() }
     camera.updateMatrixWorld()
     input.current.camera = { x: camera.position.x, y: camera.position.y, z: camera.position.z, distance: view.distance, focusY: look.y, yaw:view.yaw,yawRate:view.yawRate,pitchRate:view.pitchRate,lag:Math.hypot(look.x-p.x,look.z-p.z) }
-    o.userData.rise = height.slope; o.userData.airborne = height.falling; o.userData.turnRate = facing.current.rate
   }, -2)
   return <CharacterRig color={color} objectRef={obj} movementRef={movement} action={action} motion={motion} />
 }
@@ -275,26 +323,52 @@ function Smoke({ at, born, motion }) {
   return <group ref={g} position={at}>{Array.from({ length: 6 }, (_, i) => <sprite key={i}><spriteMaterial map={softSmokeMap()} color="#d8d4c9" transparent opacity={0.4} depthWrite={false} /></sprite>)}</group>
 }
 
-function FloatingLantern({ at, born, angle, dir = [0, -1], water = 0.2, motion }) {
-  const g = useRef(null)
+function FloatingLantern({ at, born, angle, dir = [0, -1], water = 0.2, motion, objects, actorKey }) {
+  const g = useRef(null), ripple = useRef(null)
+  const origin = useRef(null)
   useFrame(() => {
     if (!g.current) return
     const elapsed = (performance.now() - born) / 1000
-    const release = motion ? 0.8 : 0.2
-    const t = Math.max(0, elapsed - release)
-    g.current.visible = elapsed >= release
-    // Release from the hands, then drift on the water in the spot's direction.
-    const dx = dir[0] + Math.sin(angle) * Math.abs(dir[1]) * 0.6, dz = dir[1] + Math.sin(angle) * Math.abs(dir[0]) * 0.6
-    g.current.position.set(at[0] + dir[0] * 1.6 + (motion ? dx * t * 0.22 : 0), water + (motion ? Math.sin(t * 2) * 0.018 : 0), at[2] + dir[1] * 1.6 + (motion ? dz * t * 0.22 : 0))
-    g.current.scale.setScalar(Math.max(0, Math.min(1, (20 - t) / 3)))
+    const t = elapsed - (motion ? LANTERN_RELEASE : .2)
+    g.current.visible = t >= 0
+    if (t < 0) return
+    // Snapshot the hand once. Subsequent walking must not pull the lantern back.
+    if (!origin.current) {
+      const hand = objects.current.get(actorKey)?.getObjectByName('held-lantern')
+      origin.current = hand?.getWorldPosition(new THREE.Vector3()) ??
+        new THREE.Vector3(at[0], at[1]+.55, at[2])
+    }
+    const start = origin.current
+    const drop = motion ? Math.min(1, t / LANTERN_DROP) : 1
+    const drift = motion ? Math.max(0, t - LANTERN_DROP) : 0
+    const dx = dir[0] + Math.sin(angle) * Math.abs(dir[1]) * .6
+    const dz = dir[1] + Math.sin(angle) * Math.abs(dir[0]) * .6
+    const x = at[0]+dir[0]*1.6, z = at[2]+dir[1]*1.6
+    const reach = drop*(2-drop)
+    g.current.position.set(
+      start.x+(x-start.x)*reach + dx*drift*.22,
+      start.y+(water-start.y)*drop*drop + Math.sin(drift*2)*.018,
+      start.z+(z-start.z)*reach + dz*drift*.22,
+    )
+    g.current.scale.setScalar((.4+.6*reach)*Math.max(0,Math.min(1,(20-elapsed)/3)))
+    if (ripple.current) {
+      ripple.current.visible = drop === 1 && drift < 1.5
+      if (ripple.current.visible) {
+        ripple.current.scale.setScalar(.32+drift*.73)
+        ripple.current.material.opacity = .5*(1-drift/1.5)
+      }
+    }
   })
-  return (
-    <group ref={g}>
+  return <>
+    {motion && <mesh ref={ripple} visible={false} position={[at[0]+dir[0]*1.6, water+.012, at[2]+dir[1]*1.6]} rotation={[-Math.PI/2,0,0]}>
+      <ringGeometry args={[.94,1,32]} /><meshBasicMaterial color="#f4e9b6" transparent depthWrite={false} />
+    </mesh>}
+    <group ref={g} visible={false}>
       <mesh rotation={[-Math.PI / 2, 0, 0]}><circleGeometry args={[0.3, 8]} /><meshStandardMaterial color={PAL.lotus} side={THREE.DoubleSide} /></mesh>
       {Array.from({ length: 6 }, (_, i) => <mesh key={i} position={[Math.cos(i * Math.PI / 3) * 0.19, 0.035, Math.sin(i * Math.PI / 3) * 0.19]} rotation={[0, -i * Math.PI / 3, 0]} scale={[0.14, 0.045, 0.08]}><sphereGeometry args={[1, 8, 6]} /><meshStandardMaterial color="#d9a29f" roughness={0.85} /></mesh>)}
       <mesh position={[0, 0.18, 0]}><cylinderGeometry args={[0.12, 0.1, 0.25, 12]} /><meshStandardMaterial color="#ffb347" emissive="#ff8a1e" emissiveIntensity={1.8} transparent opacity={0.95} /></mesh>
     </group>
-  )
+  </>
 }
 
 function Ripples({ at, born, motion }) {
@@ -303,9 +377,9 @@ function Ripples({ at, born, motion }) {
     if (!g.current) return
     const t = (performance.now() - born) / 1000
     g.current.children.forEach((ring, i) => {
-      const local = Math.max(0, t - i * 0.35)
+      const local = Math.max(0, t - DRUM_HITS[i])
       ring.scale.setScalar(motion ? 1 + local * 1.4 : 1 + i * 0.25)
-      ring.material.opacity = t < i * 0.35 ? 0 : Math.max(0, 0.55 - local * 0.35)
+      ring.material.opacity = t < DRUM_HITS[i] ? 0 : Math.max(0, 0.55 - local * 0.35)
     })
   })
   return <group ref={g} position={[at[0], at[1] + 0.9, at[2] + 0.36]}>{[0, 1, 2].map((i) => <mesh key={i}><ringGeometry args={[0.5, 0.53, 32]} /><meshBasicMaterial color="#d8bf82" transparent side={THREE.DoubleSide} depthWrite={false} /></mesh>)}</group>
@@ -351,13 +425,13 @@ function RisingEmoji({ emoji, at, born, count = 3, motion }) {
   return <group ref={g} position={at}>{Array.from({ length: count }, (_, i) => <sprite key={i} scale={0.35}><spriteMaterial map={map} transparent depthWrite={false} /></sprite>)}</group>
 }
 
-function Effect({ effect, scene, motion }) {
+function Effect({ effect, scene, motion, objects, actorKey }) {
   const spot = scene.spots.find((s) => s.id === effect.spot)
   if (!spot) return null
   const w = spotPosition(spot)
   const at = [w.x, w.y, w.z]
   if (spot.kind === 'incense') return <Smoke at={at} born={effect.born} motion={motion} />
-  if (spot.kind === 'lantern') return <FloatingLantern at={at} born={effect.born} angle={effect.angle} dir={spot.dir} water={scene.ground === 'water' ? 0.1 : 0.22} motion={motion} />
+  if (spot.kind === 'lantern') return <FloatingLantern objects={objects} actorKey={actorKey} at={at} born={effect.born} angle={effect.angle} dir={spot.dir} water={scene.ground === 'water' ? 0.1 : 0.22} motion={motion} />
   if (spot.kind === 'drum') return <Ripples at={at} born={effect.born} motion={motion} />
   if (spot.kind === 'fire') return <DragonFire at={scene.fireAt ?? [w.x, w.y + 3, w.z]} born={effect.born} motion={motion} />
   if (spot.kind === 'flute') return <RisingEmoji emoji="🎵" at={at} born={effect.born} motion={motion} />
@@ -367,11 +441,12 @@ function Effect({ effect, scene, motion }) {
 }
 
 /** Name tags, chat bubbles and emoji over each traveller, as one DOM layer moved every frame. */
-function TagProjector({ objects, tags }) {
+function TagProjector({ objects, tags, input }) {
   const { camera, size } = useThree()
   const v = useMemo(() => new THREE.Vector3(), [])
   const elapsed = useRef(0)
   useFrame((_, dt) => {
+    if (input.current.aerial) return
     elapsed.current += dt
     if (elapsed.current < 1 / 30) return
     elapsed.current = 0
@@ -395,13 +470,24 @@ function GroundClick({ input, scene }) {
     const el = gl.domElement
     const ray = new THREE.Raycaster(), ndc = new THREE.Vector2()
     const gestures = viewGestures(input.current, (e) => {
+        if (input.current.aerial) return
         const r = el.getBoundingClientRect()
         ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1)
         ray.setFromCamera(ndc, camera)
+        const c=input.current
+        if (c.life) { if(c.life.kind!=='talk') c.leaveLife(); return }
+        const item=pickFixture(ray.ray.origin,ray.ray.direction,scene,c.fixtures??[])
+        if (item && el.dataset.sceneReady==='ready') { c.startLife(item); return }
+        const spot = pickActivity(ray.ray.origin, ray.ray.direction, scene)
+        if (spot && input.current.approachSpot && el.dataset.sceneReady === 'ready') {
+          input.current.approachSpot(spot)
+          return
+        }
+        input.current.directAction = null
         input.current.target = pickWalkSurface(ray.ray.origin, ray.ray.direction, scene)
     })
-    const onDown = (e) => { if (gestures.down(e)) { el.setPointerCapture?.(e.pointerId); e.preventDefault() } }
-    const onWheel = (e) => { gestures.wheel(e); e.preventDefault() }
+    const onDown = (e) => { if (gestures.down(e)) { input.current.aerial?.onManual?.(); el.setPointerCapture?.(e.pointerId); e.preventDefault() } }
+    const onWheel = (e) => { input.current.aerial?.onManual?.(); gestures.wheel(e); e.preventDefault() }
     const cancel = () => gestures.cancel(), release = (e) => gestures.cancel(e.pointerId), context = (e) => e.preventDefault()
     el.addEventListener('pointerdown', onDown); el.addEventListener('pointermove', gestures.move); el.addEventListener('pointerup', gestures.up); el.addEventListener('pointercancel', release); el.addEventListener('lostpointercapture', release); el.addEventListener('wheel', onWheel, { passive: false }); el.addEventListener('contextmenu', context)
     window.addEventListener('blur', cancel)
@@ -421,7 +507,7 @@ function PerfProbe({ selfPos, roof, objects, effects, motion, input }) {
     const a = acc.current
     a.total += 1
     a.tags += dt
-    if (a.tags >= 0.1) {
+    if (a.tags >= (input.current.aerial ? 0.2 : 0.1)) {
       a.tags = 0
       Object.assign(gl.domElement.dataset, { walkX: p.x.toFixed(3), walkY: p.y.toFixed(3), walkZ: p.z.toFixed(3), room: roof.current ?? '', selfPose: objects.current.get('self')?.userData.pose ?? 'idle', effects: effects.length, motion: motion ? 'on' : 'off', cameraX: camera.position.x.toFixed(3), cameraY: camera.position.y.toFixed(3), cameraZ: camera.position.z.toFixed(3), cameraDistance: Math.hypot(camera.position.x - p.x, camera.position.y - p.y - 1.15, camera.position.z - p.z).toFixed(3), frames: a.total })
       Object.assign(gl.domElement.dataset, { cameraFov: camera.fov.toFixed(2), gaitPhase: objects.current.get('self')?.userData.gaitPhase ?? 0, strideWeight: objects.current.get('self')?.userData.strideWeight ?? 0 })
@@ -441,10 +527,10 @@ function PerfProbe({ selfPos, roof, objects, effects, motion, input }) {
     if (a.t > 1) {
       const r = gl.info.render
       let fleetBatches = 0, fleetParts = 0, warmBatches = 0
-      rendered.traverse((object) => { if (object.userData.fleet) { fleetBatches++; fleetParts += object.count }; if (object.userData.warmHit) warmBatches++ })
+      if (!input.current.aerial) rendered.traverse((object) => { if (object.userData.fleet) { fleetBatches++; fleetParts += object.count }; if (object.userData.warmHit) warmBatches++ })
       Object.assign(gl.domElement.dataset, { calls: Math.round(r.calls / Math.max(1, a.n)), tris: Math.round(r.triangles / Math.max(1, a.n)), fps: Math.round(a.n / a.t), geos: gl.info.memory.geometries, textures: gl.info.memory.textures, progs: gl.info.programs?.length ?? 0 })
       Object.assign(gl.domElement.dataset, { renderFrames: frame?.serial ?? 0 })
-      Object.assign(gl.domElement.dataset, { fleetBatches, fleetParts, warmBatches })
+      if (!input.current.aerial) Object.assign(gl.domElement.dataset, { fleetBatches, fleetParts, warmBatches })
       a.t = 0; a.n = 0
       gl.info.reset()
     }
@@ -452,15 +538,16 @@ function PerfProbe({ selfPos, roof, objects, effects, motion, input }) {
   return null
 }
 
-function FrameBudget({ input, adaptive, onQuality, low, onDpr, constrained }) {
+function FrameBudget({ input, adaptive, onQuality, low, onDpr, constrained, sceneKey, history }) {
   const { setFrameloop, gl, clock } = useThree()
   const samples = useRef({})
   const renderedFrame = useRef({})
   const resolution = useRef({ scale: constrained ? 0.85 : 1, samples: {} })
-  useEffect(() => {
-    const scale = constrained ? 0.85 : 1
+  useLayoutEffect(() => {
+    const base = constrained ? 0.85 : 1
+    const scale = low ? history.read(sceneKey, resolution.current.scale) : base
     resolution.current = { scale, samples: {} }; onDpr(scale)
-  }, [low, onDpr, constrained])
+  }, [low, onDpr, constrained, sceneKey, history])
   useEffect(() => {
     let elapsed = clock.elapsedTime, initialized = false
     const visibility = () => {
@@ -481,13 +568,19 @@ function FrameBudget({ input, adaptive, onQuality, low, onDpr, constrained }) {
     if (document.hidden || gl.domElement.dataset.sceneReady !== 'ready') { samples.current = {}; resolution.current.samples = {}; return }
     const dt = sampleWalkFrame(renderedFrame.current, input.current.renderFrame)
     if (dt == null) return
+    const aerial = Boolean(input.current.aerial)
+    if (resolution.current.aerial !== aerial) {
+      resolution.current.aerial = aerial
+      resolution.current.samples = {}
+      samples.current = {}
+    }
     if (low) {
-      const nextScale = sampleRenderScale(resolution.current.samples, dt, resolution.current.scale)
-      if (nextScale != null) { resolution.current.scale = nextScale; onDpr(nextScale) }
+      const nextScale = sampleRenderScale(resolution.current.samples, dt, resolution.current.scale, aerial)
+      if (nextScale != null) { resolution.current.scale = nextScale; history.record(sceneKey, nextScale); onDpr(nextScale) }
     }
     if (!adaptive) return
     const next = sampleQuality(samples.current, dt)
-    if (next && !(constrained && next === 'sharp')) onQuality(next === 'smooth')
+    if (next && !((constrained || aerial) && next === 'sharp')) onQuality(next === 'smooth')
   })
   return null
 }
@@ -510,24 +603,83 @@ function CanvasBinding({ onCanvas }) {
 /** One empty commit lets outgoing effects/assets release before the next world
  * is built. The Canvas and its environment stay mounted throughout. */
 function SceneSwitch(props) {
+  const {landmark,scene,detachRetiredPayloads}=props
   const [mountedId, setMountedId] = useState(props.landmark.id)
-  const { gl, camera } = useThree()
+  const gl = useThree(state => state.gl), camera = useThree(state => state.camera)
   useEffect(() => {
-    if (mountedId === props.landmark.id) return
+    if (mountedId === landmark.id) return
     sceneAssets.flushUnused()
+    detachRetiredPayloads(gl)
     gl.renderLists.dispose(); gl.info.reset()
-    const spawn = spawnOf(props.scene)
+    const spawn = spawnOf(scene)
     camera.position.set(spawn.x, spawn.y + 6, spawn.z + 9)
     camera.lookAt(0, 0, 0)
-    setMountedId(props.landmark.id)
-  }, [mountedId, props.landmark.id, props.scene, gl, camera])
-  return mountedId === props.landmark.id ? <SceneContents key={mountedId} {...props} /> : null
+    setMountedId(landmark.id)
+  }, [mountedId, landmark.id, scene, detachRetiredPayloads, gl, camera])
+  return mountedId === props.landmark.id ? <MemoSceneContents key={mountedId} {...props} /> : null
+}
+
+// Build once on first orbit. The scene disposal pass owns the geometry/material.
+function AerialBackdrop({id, radius, input, lighting, motion, low, weather, period}) {
+  const layer = useRef(null), water=useRef(null)
+  const surfaceMaterial=useMemo(aerialMaterial,[])
+  const river=useMemo(()=>walkingWater(id),[id])
+  // Apply the same level of detail to moving and static objects before drawing.
+  useFrame(({camera}) => {
+    const view = input.current.aerial
+    const zoom = view?.view?.distance ?? view?.distance
+    camera.userData.distantOrbit = !!view && low && zoom > (camera.userData.distantOrbit ? 5.2 : 5.8)
+  }, -3)
+  useFrame((_, dt) => {
+    const group = layer.current
+    if (!group) return
+    group.visible = Boolean(input.current.aerial)
+    if (water.current) water.current.visible=!group.visible
+    if (!group.visible && !river) return
+    if (group.visible && !group.children.length) {
+      const {scenery, surface} = aerialSurfaces(id, shadow => aerialScenery(id, radius, shadow))
+      const details = new THREE.Mesh(scenery, new THREE.MeshLambertMaterial({
+        vertexColors: true, side: THREE.DoubleSide,
+      }))
+      const patches = new THREE.Mesh(surface, surfaceMaterial)
+      patches.renderOrder = -1
+      group.add(details, patches)
+    }
+    const sky = lighting.current
+    if (!sky) return
+    const u = surfaceMaterial.uniforms
+    const k = motion && group.userData.lit ? 1 - Math.exp(-Math.min(dt, 0.1) * 2.2) : 1
+    group.userData.lit = true
+    u.sunDir.value.copy(sky.direction).normalize()
+    u.sunTint.value.copy(sky.sun)
+    u.sky.value.copy(sky.top)
+    if (motion) u.phase.value += Math.min(dt, 0.1) * (weather === 'rain' ? 1.6 : 0.84)
+    const night = period === 'night'
+    const strength = weather === 'rain' ? 0.38 : weather === 'mist' ? 0.6 : 1
+    u.power.value += ((night ? 0.16 : period === 'sunset' ? 0.72 : 1) * (0.48 + strength * 0.52) - u.power.value) * k
+    u.shade.value += ((low ? 0.41 : 0.23) * strength * (night ? 0.64 : 1) - u.shade.value) * k
+    u.rain.value += (Number(weather === 'rain') - u.rain.value) * k
+    u.night.value += ((night ? 1 : period === 'sunset' ? 0.45 : 0) - u.night.value) * k
+  })
+  return <>
+    {river && <mesh ref={water} geometry={river} material={surfaceMaterial} renderOrder={-1}/>}
+    <group ref={layer} visible={false} />
+  </>
 }
 
 function SceneContents({ landmark, scene, dark: themeDark, period = 'auto', weather = 'clear', low, motion, input, selfColor, selfKey, peers, positions, effects, onMove, onNear, nearSpotId, tagRefs, objectRefs, onReady, retireMaterials, frameSubmitted, registerDisposal }) {
   useSceneAssets()
-  const world = useRef(null)
-  const { gl, scene: rendered, clock } = useThree()
+  const world = useRef(null), lighting = useRef(null)
+  const gl = useThree(state => state.gl), rendered = useThree(state => state.scene), clock = useThree(state => state.clock)
+  const detailQueue=useMemo(()=>createWalkDetailQueue({
+    ready:()=>!document.hidden&&gl.domElement.dataset.sceneReady==='ready',
+    busy:()=>{
+      const c = input.current
+      return Boolean(c.target || c.travel?.status === 'walking' || c.lookActive || c.lookUntil > performance.now() ||
+        Object.values(c.keys ?? {}).some(Boolean) || Math.hypot(c.stick?.x ?? 0, c.stick?.y ?? 0) > .05)
+    },
+  }),[gl,input])
+  useEffect(()=>()=>detailQueue.reset(),[detailQueue])
   const resolved = resolvePeriod(period, themeDark), dark = resolved === 'night'
   const spawn = useMemo(() => spawnOf(scene), [scene])
   const selfPos = useRef(spawn)
@@ -549,39 +701,51 @@ function SceneContents({ landmark, scene, dark: themeDark, period = 'auto', weat
   }, [landmark.id, gl, rendered, clock, retireMaterials, registerDisposal])
   return (
     <group ref={world} dispose={null}>
-      <WalkAtmosphere period={resolved} weather={weather} scene={scene} selfPos={selfPos} low={low} motion={motion} input={input} />
+      <WalkAtmosphere id={landmark.id} lighting={lighting} period={resolved} weather={weather} scene={scene} selfPos={selfPos} low={low} motion={motion} input={input} />
+      <WalkMeadow id={landmark.id} low={low} motion={motion} period={resolved} weather={weather}/>
+      <AerialBackdrop lighting={lighting} id={landmark.id} radius={scene.radius} period={resolved} weather={weather} input={input} motion={motion} low={low} />
+      <WalkDetailQueueContext.Provider value={low?detailQueue:null}>
       <SurfaceDetailContext.Provider value={!low}>
       <RoofContext.Provider value={roof}>
         <Suspense fallback={null}>
           <SceneCacheContext.Provider value={`${landmark.id}/${dark}/${motion}/${low}`}>
-          <StaticBatch key={`${landmark.id}-${dark}-${motion}`} detail={!low} cacheKey="grounds">
-            {low ? <StaticBatch own scenery cacheKey="surroundings"><SceneryDetailContext.Provider value={false}><Surroundings id={landmark.id} scene={scene} dark={dark} motion={motion} /></SceneryDetailContext.Provider></StaticBatch>
-              : <Surroundings id={landmark.id} scene={scene} dark={dark} motion={motion} />}
-            <Grounds scene={scene} dark={dark} />
-            <Walkable id={landmark.id} dark={dark} motion={motion} />
-            <WalkGarden id={landmark.id} dark={dark} />
+          <StaticBatch key={`${landmark.id}-${dark}-${motion}`} detail={!low} cacheKey="grounds" cacheOrigin={spawn}>
+            {low ? <StaticBatch own scenery cacheKey={landmark.id==='chua-cau'?'surroundings-roofs-v4':'surroundings'} cacheOrigin={spawn}><SceneryDetailContext.Provider value={false}><MemoSurroundings id={landmark.id} scene={scene} dark={dark} motion={motion} /></SceneryDetailContext.Provider></StaticBatch>
+              : <MemoSurroundings id={landmark.id} scene={scene} dark={dark} motion={motion} />}
+            <MemoGrounds scene={scene} dark={dark} />
+            <MemoWalkable id={landmark.id} dark={dark} motion={motion} />
+            <MemoWalkGarden id={landmark.id} dark={dark} />
           </StaticBatch>
           </SceneCacheContext.Provider>
           {scene.spots.map((s) => <Spot key={s.id} spot={s} near={nearSpotId === s.id} motion={motion} effects={effects} input={input} />)}
+          <LivingProps scene={scene} id={landmark.id} input={input} motion={motion}/>
           <WalkRouteTrail input={input} />
-          {effects.map((e) => <Effect key={e.id} effect={e} scene={scene} motion={motion} />)}
+          {effects.map((e) => <Effect key={e.id} objects={objectRefs} actorKey={e.actor === selfKey ? 'self' : e.actor} effect={e} scene={scene} motion={motion} />)}
           <Self scene={scene} input={input} color={selfColor} onMove={onMove} onNear={onNear} register={register} motion={motion} selfPos={selfPos} roof={roof} action={actorActivity(effects, selfKey)} />
           {peers.map((p) => <Peer key={p.key} peer={p} positions={positions} register={register} spawn={spawn} motion={motion} action={actorActivity(effects, p.key)} />)}
         </Suspense>
       </RoofContext.Provider>
       </SurfaceDetailContext.Provider>
+      </WalkDetailQueueContext.Provider>
       <GroundClick input={input} scene={scene} />
-      <TagProjector objects={objectRefs} tags={tagRefs} />
+      <TagProjector input={input} objects={objectRefs} tags={tagRefs} />
       {import.meta.env.DEV && <PerfProbe selfPos={selfPos} roof={roof} objects={objectRefs} effects={effects} motion={motion} input={input} />}
       <WalkFirstFrame world={world} id={landmark.id} input={input} onReady={onReady} frameSubmitted={frameSubmitted} />
     </group>
   )
 }
 
+// DPR, viewport and presence updates must not rebuild the static architecture.
+// Context and actual scene/environment props still update these boundaries.
+const MemoSceneContents = memo(SceneContents), MemoSceneSwitch = memo(SceneSwitch)
+const MemoSurroundings = memo(Surroundings), MemoGrounds = memo(Grounds)
+const MemoWalkable = memo(Walkable), MemoWalkGarden = memo(WalkGarden)
+
 function PlaceScene(props) {
   const releaseWorld = useRef(null)
   const retirement = useMemo(() => createWalkMaterialRetirement({ canHold: () => !document.hidden }), [])
   const retireMaterials = useMemo(() => retirement.retire, [retirement])
+  const detachRetiredPayloads=useMemo(()=>retirement.detachPayloads,[retirement])
   const frameSubmitted = useMemo(() => retirement.flush, [retirement])
   const registerDisposal = useMemo(() => (release) => {
     releaseWorld.current = release
@@ -605,7 +769,9 @@ function PlaceScene(props) {
   // Smooth mode reduces resolution under load and omits the extra sun shadow pass.
   const [autoLow, setAutoLow] = useState(startsLow)
   const [constrained] = useState(() => constrainedWalkDevice(navigator))
-  const [renderDpr, setRenderDpr] = useState(() => constrained ? 0.85 : 1)
+  const [renderHistory] = useState(createWalkRenderHistory)
+  const sceneKey = `${landmark.id}/${resolved}/${weather}`
+  const [renderDpr, setRenderDpr] = useState(() => quality === 'sharp' ? constrained ? .85 : 1 : renderHistory.read(sceneKey, constrained ? 0.85 : 1))
   const low = quality === 'smooth' || (quality !== 'sharp' && autoLow)
   const adapt = (nextLow) => {
     setAutoLow(nextLow)
@@ -615,9 +781,9 @@ function PlaceScene(props) {
     <Canvas shadows="percentage" dpr={low ? renderDpr : [1, 1.5]} camera={initialCamera} gl={{ antialias: !startsLow(), preserveDrawingBuffer: false, powerPreference: 'high-performance' }}
       aria-label={landmark.name.vi}>
       <CanvasBinding onCanvas={onCanvas} />
-      <FrameBudget input={input} adaptive={quality === 'auto'} onQuality={adapt} low={low} onDpr={setRenderDpr} constrained={constrained} />
+      <FrameBudget input={input} adaptive={quality === 'auto'} onQuality={adapt} low={low} onDpr={setRenderDpr} constrained={constrained} sceneKey={sceneKey} history={renderHistory} />
       <WalkEnvironmentMap period={resolved} weather={weather} />
-      <SceneSwitch {...props} low={low} retireMaterials={retireMaterials} frameSubmitted={frameSubmitted} registerDisposal={registerDisposal} />
+      <MemoSceneSwitch {...props} low={low} retireMaterials={retireMaterials} detachRetiredPayloads={detachRetiredPayloads} frameSubmitted={frameSubmitted} registerDisposal={registerDisposal} />
     </Canvas>
   )
 }

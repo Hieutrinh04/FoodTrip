@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { motion, Reorder } from 'framer-motion'
 import {
@@ -49,36 +49,51 @@ function mapsSearchUrl(place, lang) {
 }
 
 export default function ItineraryTicket({
-  city, days, hotels = [], selectedHotelId = null, tours = [], startDate = null, people, budget, transport, animate = 'view', preferredTags = [],
-  editable = false, onDaysChange, candidatePlaces = [], cityId = null,
+  savedView = false, city, days, services, hotels = [], selectedHotelId = null, tours = [], startDate = null, people, budget, transport, animate = 'view', preferredTags = [],
+  editable = false, onDaysChange, onBusyChange, candidatePlaces = [], cityId = null,
 }) {
   const { lang } = useLanguage()
   const l = LABELS[lang]
+  const savedServices = services ?? days.flat().find(stop => stop._tripServices)?._tripServices ?? tours[0]?._tripServices ?? []
   const TransportIcon = TRANSPORT_ICON[transport] ?? Motorcycle
+  const [selectedDay, setSelectedDay] = useState(null)
   const [expandedKey, setExpandedKey] = useState(null)
   const [replacingKey, setReplacingKey] = useState(null)
   const [replaceStatus, setReplaceStatus] = useState('idle') // idle | replacing
+  const [replaceError, setReplaceError] = useState(false)
+  const replaceLock = useRef(false)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false; onBusyChange?.(false) }
+  }, [onBusyChange])
   const viewportProps =
     animate === 'view' ? { whileInView: 'show', viewport: { once: true, amount: 0.15 } } : { animate: 'show' }
 
   function handleReorder(dayIdx, newOrderStops) {
+    if (replaceLock.current) return
     const updated = applyReorder(days[dayIdx], newOrderStops, transport)
     const nextDays = days.map((d, i) => (i === dayIdx ? updated : d))
     onDaysChange?.(nextDays)
   }
 
   async function handleReplace(dayIdx, stopIdx, newPlace) {
+    if (replaceLock.current) return
+    replaceLock.current = true
+    onBusyChange?.(true)
     setReplaceStatus('replacing')
-    const stop = days[dayIdx][stopIdx]
-    const updatedStop = await replaceStopPlace(stop, newPlace, cityId)
-    const updatedDay = recomputeDistances(
-      days[dayIdx].map((s, i) => (i === stopIdx ? updatedStop : s)),
-      transport
-    )
-    const nextDays = days.map((d, i) => (i === dayIdx ? updatedDay : d))
-    onDaysChange?.(nextDays)
-    setReplaceStatus('idle')
-    setReplacingKey(null)
+    setReplaceError(false)
+    try {
+      const stop = days[dayIdx][stopIdx]
+      const updatedStop = await replaceStopPlace(stop, newPlace, cityId)
+      if (!mounted.current) return
+      const updatedDay = recomputeDistances(
+        days[dayIdx].map((s, i) => (i === stopIdx ? updatedStop : s)), transport
+      )
+      onDaysChange?.(days.map((d, i) => (i === dayIdx ? updatedDay : d)))
+      setReplacingKey(null)
+    } catch { setReplaceError(true) }
+    finally { replaceLock.current = false; setReplaceStatus('idle'); onBusyChange?.(false) }
   }
 
   const durationLabel =
@@ -86,13 +101,14 @@ export default function ItineraryTicket({
       ? (lang === 'vi' ? '1 ngày' : '1 day')
       : (lang === 'vi' ? `${days.length} ngày ${days.length - 1} đêm` : `${days.length}D${days.length - 1}N`)
   const departureLabel = startDate
-    ? new Date(`${startDate}T12:00:00`).toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-US')
+    ? new Date(`${startDate}T12:00:00`).toLocaleDateString(savedView ? 'en-GB' : lang === 'vi' ? 'vi-VN' : 'en-US')
     : null
 
   function dayLabel(dayIndex) {
     if (!startDate) return l.day(dayIndex + 1)
     const date = new Date(`${startDate}T12:00:00`)
     date.setDate(date.getDate() + dayIndex)
+    if (savedView) return l.day(dayIndex + 1) + ' · ' + date.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit' })
     return `${l.day(dayIndex + 1)} · ${date.toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-US', { day: '2-digit', month: '2-digit' })}`
   }
 
@@ -131,7 +147,7 @@ export default function ItineraryTicket({
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-faint">
             <span>{tour.operator_name}</span>
             <span className="flex items-center gap-1"><MapPin size={13} className="text-chili" />{l.tourMeeting}: {tour.meeting_point}</span>
-            <span className="text-chili font-medium">{tourMoney(tour.price)}{l.tourPerPerson}</span>
+            <span className="text-chili font-medium">{tour.partyTotal != null ? tourMoney(tour.partyTotal) + (lang === 'vi' ? ' / nhóm' : ' / group') : tourMoney(tour.price) + l.tourPerPerson}</span>
           </div>
         </div>
       </div>
@@ -158,7 +174,7 @@ export default function ItineraryTicket({
           type="button"
           onClick={() => setExpandedKey(isOpen ? null : key)}
           aria-expanded={isOpen}
-          className={`w-full grid ${editable ? 'grid-cols-[20px_56px_1fr_auto] md:grid-cols-[20px_64px_1fr_auto]' : 'grid-cols-[56px_1fr_auto] md:grid-cols-[64px_1fr_auto]'} gap-4 py-3 text-left`}
+          className={`w-full grid ${editable ? 'grid-cols-[20px_46px_minmax(0,1fr)_auto] md:grid-cols-[20px_64px_minmax(0,1fr)_auto]' : savedView ? 'grid-cols-[48px_minmax(0,1fr)_16px] sm:grid-cols-[64px_minmax(0,1fr)_16px] hover:text-herb' : 'grid-cols-[56px_1fr_auto] md:grid-cols-[64px_1fr_auto]'} ${savedView ? "gap-2 sm:gap-4 py-3" : "gap-4 py-3"} text-left`}
         >
           {editable && (
             <DotsSixVertical size={16} className="no-print shrink-0 self-center text-ink-faint" aria-hidden="true" />
@@ -174,7 +190,7 @@ export default function ItineraryTicket({
                 {stop.note[lang]}
               </span>
             </div>
-            <div className="flex flex-wrap gap-4 text-sm text-ink-faint">
+            <div className={savedView ? 'flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-muted' : 'flex flex-wrap gap-4 text-sm text-ink-faint'}>
               {closesAt && (
                 <span className="flex items-center gap-1 text-herb font-medium">
                   <CheckCircle size={13} /> {l.open(closesAt)}
@@ -191,7 +207,7 @@ export default function ItineraryTicket({
           <CaretDown size={15} className={`no-print shrink-0 self-center text-ink-faint transition-transform ${isOpen ? 'rotate-180' : ''}`} />
         </button>
         {isOpen && (
-          <div className={`pb-4 flex flex-col gap-2 ${editable ? 'pl-[92px] md:pl-[100px]' : 'pl-[72px] md:pl-20'}`}>
+          <div className={`pb-4 flex flex-col gap-2 ${editable ? 'sm:pl-[82px] md:pl-[100px]' : 'sm:pl-[72px] md:pl-20'}`}>
             <div className="flex items-start gap-1.5 text-sm text-ink-muted">
               <MapPin size={14} className="text-chili shrink-0 mt-0.5" />
               <span><span className="text-ink-faint">{l.address}: </span>{place.address[lang]}</span>
@@ -215,7 +231,8 @@ export default function ItineraryTicket({
               </button>
             )}
             {isReplacing && (
-              <div className="no-print mt-1 rounded-lg border border-line-strong p-3">
+              <div data-testid="itinerary-replacement" className="no-print mt-1 rounded-lg border border-line-strong p-3">
+                {replaceError && <p role="alert" className="mb-2 text-sm text-chili">{lang === 'vi' ? 'Chưa đổi được địa điểm. Lịch trình cũ vẫn được giữ; bạn có thể thử lại.' : 'Could not replace the stop. Your previous itinerary is preserved; please retry.'}</p>}
                 <div className="flex items-center justify-between mb-2">
                   <span className="font-utility text-2xs font-bold uppercase tracking-wide text-chili">{l.replacingTitle}</span>
                   <button type="button" onClick={(e) => { e.stopPropagation(); setReplacingKey(null) }} aria-label={l.cancel}>
@@ -257,11 +274,17 @@ export default function ItineraryTicket({
       initial="hidden"
       {...viewportProps}
       id="itinerary-ticket-print"
-      className="w-full max-w-[880px] mx-auto grid grid-cols-1 md:grid-cols-[220px_1fr] bg-surface rounded-[14px] shadow-lifted relative"
+      className={savedView
+        ? 'grid w-full grid-cols-1 overflow-hidden print:overflow-visible rounded-2xl border border-line bg-surface md:grid-cols-[220px_minmax(0,1fr)]'
+        : "w-full max-w-[880px] mx-auto grid grid-cols-1 md:grid-cols-[220px_1fr] bg-surface rounded-[14px] shadow-lifted relative"}
     >
-      <div className="p-6 flex flex-col gap-5 border-b md:border-b-0 md:border-r border-dashed border-line-strong relative">
+      <div className={savedView
+        ? 'grid grid-cols-2 content-start gap-x-3 gap-y-2 border-b border-line bg-paper/60 p-4 sm:grid-cols-3 md:grid-cols-1 md:gap-4 md:border-b-0 md:border-r md:p-5 [&_span]:break-words [&_svg]:shrink-0'
+        : "p-6 flex flex-col gap-5 border-b md:border-b-0 md:border-r border-dashed border-line-strong relative"}>
+        {!savedView && <>
         <span className="absolute w-[22px] h-[22px] rounded-full bg-paper -bottom-[11px] left-[-11px] md:top-[-11px] md:left-auto md:right-[-11px] md:bottom-auto" />
         <span className="absolute w-[22px] h-[22px] rounded-full bg-paper -bottom-[11px] right-[-11px] md:bottom-[-11px] md:left-auto md:right-[-11px] md:top-auto" />
+        </>}
 
         <StubItem icon={MapPin} k={l.destination} v={city.name[lang]} />
         {departureLabel && <StubItem icon={CalendarBlank} k={l.departure} v={departureLabel} />}
@@ -270,24 +293,37 @@ export default function ItineraryTicket({
         <StubItem icon={TransportIcon} k={l.transport} v={TRANSPORT[transport][lang]} />
         <div className="flex flex-col gap-0.5">
           <span className="font-utility text-2xs uppercase tracking-wider text-ink-faint">{l.budget}</span>
-          <span className="font-bold text-md tabular">{formatVnd(budget)}{l.perPerson}</span>
+          <span className="font-bold text-md tabular">{formatVnd(budget)}{savedView ? (lang === 'vi' ? ' / người' : ' / person') : l.perPerson}</span>
         </div>
-        <Barcode />
+        {!savedView && <Barcode />}
       </div>
 
-      <div className="p-6">
-        <div className="flex items-baseline justify-between gap-3 mb-5 flex-wrap">
+      <div className={savedView ? 'min-w-0 p-4 sm:p-6 [overflow-wrap:anywhere]' : 'p-6'}>
+        {savedView ? (
+          <div className="mb-4">
+            <h2 className="text-xl font-bold">{lang === 'vi' ? 'Lịch trình từng ngày' : 'Daily itinerary'}</h2>
+            {days.length > 1 && <div className="no-print mt-3 flex gap-2 overflow-x-auto pb-1 [&>button]:shrink-0">
+              {[null, ...days.keys()].map(index => <button key={index ?? 'all'} type="button"
+                aria-pressed={selectedDay === index}
+                onClick={() => { setSelectedDay(index); setExpandedKey(null) }}
+                className="min-h-11 rounded-full border border-line-strong px-4 text-sm font-bold hover:border-herb aria-pressed:border-herb aria-pressed:bg-herb aria-pressed:text-herb-ink">
+                {index === null ? (lang === 'vi' ? 'Tất cả' : 'All days') : l.day(index + 1)}
+              </button>)}
+            </div>}
+          </div>
+        ) : <div className="flex items-baseline justify-between gap-3 mb-5 flex-wrap">
           <h3 className="font-display text-xl font-bold">{city.name[lang]}</h3>
           <span className="font-utility text-2xs font-bold uppercase tracking-wide px-2.5 py-[3px] rounded-full bg-paper-2 text-ink-muted">
             {l.by}
           </span>
-        </div>
+        </div>}
 
         {days.map((day, dayIdx) => (
-          <div key={dayIdx}>
-            <div className="font-utility font-bold text-xs uppercase tracking-wide text-chili mt-6 mb-3 first:mt-0">
+          <div key={dayIdx} className={savedView && selectedDay !== null && selectedDay !== dayIdx ? 'hidden print:block' : undefined}>
+            <div className={savedView ? 'rounded-xl bg-herb/10 px-3 py-2 text-sm font-bold text-herb' : 'font-utility font-bold text-xs uppercase tracking-wide text-chili mt-6 mb-3 first:mt-0'}>
               {dayLabel(dayIdx)}
             </div>
+            {savedView && !day.length && !toursOn(dayIdx).length && <p className="py-4 text-sm text-ink-muted">{lang === 'vi' ? 'Chưa có điểm dừng cho ngày này.' : 'No stops for this day yet.'}</p>}
             {editable ? (
               <Reorder.Group as="div" axis="y" values={day} onReorder={(newOrder) => handleReorder(dayIdx, newOrder)}>
                 {day.map((stop, i) => (
@@ -316,6 +352,12 @@ export default function ItineraryTicket({
           </div>
         ))}
 
+        {savedServices.length > 0 && <section className="my-5 border-t border-line pt-4">
+          <h3 className="font-bold">{lang === 'vi' ? 'Dịch vụ đã chọn' : 'Selected services'}</h3>
+          {savedServices.map((item, index) => <p key={index} className="mt-2 break-words text-sm">
+            <strong>{item.title}</strong> · {item.summary} · {formatVnd(item.total)}
+          </p>)}
+        </section>}
         {hotels.length > 0 && (
           <div className="mt-6 pt-5 border-t border-dashed border-line-strong">
             <div className="font-utility font-bold text-xs uppercase tracking-wide text-chili mb-3">{l.hotelsTitle}</div>

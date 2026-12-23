@@ -1,10 +1,11 @@
 import * as React from 'react'
+import { useLanguage } from '../../i18n/LanguageContext.jsx'
 import { Link } from 'react-router-dom'
 import { ArrowRight } from '@phosphor-icons/react'
 
 /**
  * A responsive card grid where one card expands (on hover, focus, or click)
- * to reveal its content, while the others collapse to a slim grayscale
+ * to reveal its content, while the others collapse to a slim photo
  * strip. Stacks vertically on mobile, lays out horizontally from `md` up.
  *
  * `items`: [{ id, title, tagline, image, icon: Component, linkHref }]
@@ -14,6 +15,7 @@ import { ArrowRight } from '@phosphor-icons/react'
  * navigates through `linkHref`.
  */
 export default function ExpandingCards({ items, defaultActiveIndex = 0 }) {
+  const { lang } = useLanguage()
   const [activeIndex, setActiveIndex] = React.useState(defaultActiveIndex)
 
   return (
@@ -50,16 +52,16 @@ export default function ExpandingCards({ items, defaultActiveIndex = 0 }) {
                 src={item.image}
                 alt={item.title}
                 className={`absolute inset-0 h-full w-full object-cover transition-all duration-500 ease-out ${
-                  isActive ? 'scale-100 grayscale-0' : 'scale-110 grayscale'
+                  isActive ? 'scale-100' : 'scale-110'
                 }`}
                 loading="lazy"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent" />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
 
               <div className="absolute inset-0 flex flex-col justify-end gap-2 p-4 sm:p-5">
                 {/* Collapsed label: rotated on desktop, hidden on mobile */}
                 <h3
-                  className={`hidden md:block origin-left rotate-90 font-utility text-sm font-semibold uppercase tracking-wider text-white/80 transition-all duration-300 ease-out ${
+                  className={`absolute top-5 left-1/2 hidden -translate-x-1/2 md:block [writing-mode:vertical-rl] whitespace-nowrap rounded-full bg-black/55 px-2 py-4 text-sm font-bold text-white transition-all duration-300 ease-out ${
                     isActive ? 'opacity-0' : 'opacity-100'
                   }`}
                 >
@@ -93,7 +95,7 @@ export default function ExpandingCards({ items, defaultActiveIndex = 0 }) {
                     isActive ? 'opacity-100 delay-300' : 'opacity-0'
                   }`}
                 >
-                  Khám phá <ArrowRight size={14} />
+                  {lang === 'vi' ? 'Khám phá' : 'Explore'} <ArrowRight size={14} />
                 </span>
               </div>
             </Link>

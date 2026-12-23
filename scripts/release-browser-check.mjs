@@ -14,6 +14,7 @@ const server = await createServer({ envDir: false, mode: 'release-check', server
   'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify('sb_publishable_release_mock_only'),
   'import.meta.env.VITE_TRACK_ASIA_API_KEY': JSON.stringify('mock-only'),
   'import.meta.env.VITE_TRACK_ASIA_API_KEY_BACKUP': JSON.stringify(''),
+  'import.meta.env.VITE_TRACK_ASIA_API_KEY_BACKUP_2': JSON.stringify(''),
   'import.meta.env.VITE_GOOGLE_MAPS_EMBED_KEY': JSON.stringify(''),
 } })
 await server.listen()

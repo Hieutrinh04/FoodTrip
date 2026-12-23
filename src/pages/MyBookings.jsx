@@ -1,8 +1,12 @@
-import { useEffect, useState } from 'react'
+import { personalPage, PersonalHeader, personalAction } from '../components/account/PersonalPage.jsx'
+import { BookingPrice, BookingSchedule, BookingSection, BookingStatus, BookingTitle, listGrid, bookingCard } from '../components/booking/BookingList.jsx'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useToast } from '../components/ui/Toast.jsx'
-import { Link } from 'react-router-dom'
+import {useTripLinks} from '../hooks/useTripLinks.js'
+import TripOrderPaymentLink,{TripLinkRetry} from '../components/checkout/TripOrderPaymentLink.jsx'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { Bed, MapPin, X, UserCircle, QrCode, Storefront } from '@phosphor-icons/react'
+import { Ticket, CalendarBlank, Compass, Bus, Airplane, ShoppingBag, Bed, MapPin, X, UserCircle, QrCode, Storefront } from '@phosphor-icons/react'
 import { getMyBookings, cancelBooking } from '../lib/bookings.js'
 import { FULFILLMENT } from '../lib/partner.js'
 import EmptyState from '../components/ui/EmptyState.jsx'
@@ -17,6 +21,8 @@ import { myReviews, stayReviewable } from '../lib/reviews.js'
 import { useAuth } from '../auth/AuthContext.jsx'
 import { useLanguage } from '../i18n/LanguageContext.jsx'
 import { fadeUp, staggerContainer } from '../motion/variants.js'
+import { useBusResource } from '../hooks/useBusResource.js'
+import JourneyTimeline from '../components/booking/JourneyTimeline.jsx'
 
 const C = {
   vi: {
@@ -59,14 +65,6 @@ const C = {
   },
 }
 
-const STATUS_STYLE = {
-  pending: 'bg-lantern/20 text-lantern',
-  paid: 'bg-herb text-herb-ink',
-  failed: 'bg-chili/15 text-chili',
-  cancelled: 'bg-paper-2 text-ink-faint',
-  refunded: 'bg-ink/10 text-ink-muted',
-}
-
 function formatVnd(n) {
   return n.toLocaleString('vi-VN') + 'đ'
 }
@@ -81,10 +79,31 @@ function BookingsForAccount() {
   const { lang } = useLanguage()
   const c = C[lang]
   const { user, hasAuth } = useAuth()
-  const [status, setStatus] = useState('loading') // loading | ready
-  const [bookings, setBookings] = useState([])
+  const userId = user?.id
+  const loadBookings = useCallback(() => userId ? getMyBookings(userId) : Promise.resolve([]), [userId])
+  const resource = useBusResource(loadBookings, user ? 10000 : 0)
+  const bookings = resource.data ?? []
+  const {links,error:linkError,refresh:retryLinks}=useTripLinks({enabled:!!userId})
+  const linksReady=!!links&&!linkError
+  const hotelLinks=new Map(links?.filter(i=>i.kind==='hotel').map(i=>[i.ref_id,i]))
+  const tourLinks=new Map(links?.filter(i=>i.kind==='tour').map(i=>[i.ref_id,i]))
+  const { hash } = useLocation()
+  const [params]=useSearchParams()
+  const focusId=params.get('hotelBooking')
+  const focused=useRef(null)
+  useEffect(()=>{
+    if(!focusId || focused.current===focusId) return
+    const card=document.getElementById('hotel-'+focusId)
+    if(card){
+      card.scrollIntoView({block:'center'})
+      focused.current=focusId
+    }
+  },[focusId,resource.data])
+  const bookingsRef = useRef(bookings)
+  bookingsRef.current = bookings
+  const cancelLock = useRef(false)
+  const status = resource.data === null ? (resource.error ? 'error' : 'loading') : 'ready'
   const [authOpen, setAuthOpen] = useState(false)
-  const [revision, setRevision] = useState(0)
   const [cancelError, setCancelError] = useState(false)
   const [cancelling, setCancelling] = useState(null)
   // The traveller's reviews, by booking / reservation id (shared with the tour list below).
@@ -98,45 +117,45 @@ function BookingsForAccount() {
     return () => { active = false }
   }, [user, reviewTick])
 
-  useEffect(() => {
-    if (!user) {
-      setStatus('ready')
-      setBookings([])
-      return
-    }
-    setStatus('loading')
-    let active = true
-    getMyBookings(user.id).then((data) => {
-      if (!active) return
-      setBookings(data)
-      setStatus('ready')
-    }).catch(() => { if (active) setStatus('error') })
-    return () => { active = false }
-  }, [user, revision])
-
   async function handleCancel(id) {
+    if (cancelLock.current) return
     if (!window.confirm(c.confirmCancel)) return
-    if (cancelling) return
+    cancelLock.current = true
     setCancelling(id); setCancelError(false)
     try {
       await cancelBooking(id)
       toast.success({ vi: 'Đã huỷ đơn đặt phòng.', en: 'Booking cancelled.' })
-      setBookings((prev) => prev.map((b) => (b.id === id ? { ...b, payment_status: 'cancelled' } : b)))
+      resource.commit(bookingsRef.current.map((b) => (b.id === id ? { ...b, payment_status: 'cancelled' } : b)))
     } catch {
       // Already paid or cancelled elsewhere: show what the database has.
-      setCancelError(true); setRevision((n) => n + 1)
-    } finally { setCancelling(null) }
+      setCancelError(true)
+    } finally { cancelLock.current = false; setCancelling(null); resource.refresh() }
   }
 
   return (
-    <div className="max-w-[1180px] mx-auto px-5 md:px-8 py-12 md:py-16">
-      <motion.div initial="hidden" animate="show" variants={staggerContainer(0.08)} className="max-w-[700px] mb-10">
-        <motion.span variants={fadeUp} className="eyebrow eyebrow-tick">
-          {c.eyebrow}
-        </motion.span>
-        <motion.h1 variants={fadeUp} className="text-3xl md:text-4xl font-bold leading-[1.15] mt-3">{c.title}</motion.h1>
-      </motion.div>
-
+    <div className={personalPage}>
+      <PersonalHeader icon={Ticket} tone="chili" title={c.eyebrow}>
+        {user && <div className="grid w-full grid-cols-2 items-center gap-2 text-sm font-semibold sm:flex sm:w-auto sm:flex-wrap">
+          <Link className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-line-strong bg-surface px-1 hover:text-chili sm:px-3" to="/plan"><CalendarBlank size={18} />{lang === 'vi' ? 'Lên lịch trình' : 'Plan a trip'}</Link>
+          <Link className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-line-strong bg-surface px-1 hover:text-chili sm:px-3" to="/tickets"><Ticket size={18} />{lang === 'vi' ? 'Đặt vé mới' : 'Book tickets'}</Link>
+          <Link className={personalAction + ' col-span-full'} to="/checkout">
+            <ShoppingBag size={18} />{lang === 'vi' ? 'Đơn chuyến đi & giỏ chung' : 'Trip orders & cart'}
+          </Link>
+        </div>}
+      </PersonalHeader>
+      {user && <nav aria-label={lang === 'vi' ? 'Dịch vụ trong chuyến đi' : 'Travel services'} className="mb-4 grid grid-cols-5 gap-0.5 rounded-2xl border border-line bg-surface p-1 sm:gap-1 sm:p-1.5">
+        {[
+          ['#journey', CalendarBlank, 'Lịch chung', 'Timeline', 'Lịch'],
+          ['#hotels', Bed, 'Khách sạn', 'Hotels', 'Phòng'], ['#tours', Compass, 'Tour', 'Tours'],
+          ['#bus', Bus, 'Vé xe', 'Bus tickets'], ['#flights', Airplane, 'Vé máy bay', 'Flights', 'Máy bay'],
+        ].map(([to,Icon,vi,en,short]) => <Link key={to} aria-label={lang === 'vi' ? vi : en} to={to} aria-current={(hash || '#journey') === to ? 'location' : undefined}
+          className="flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl text-center text-xs font-semibold sm:min-h-11 sm:flex-row sm:gap-2 sm:text-sm hover:bg-paper aria-[current=location]:bg-herb aria-[current=location]:text-herb-ink">
+          <Icon size={19} weight="duotone" className="shrink-0" />
+          <span className="sm:hidden">{lang === 'vi' ? short || vi : to === '#bus' ? 'Bus' : en}</span>
+          <span className="hidden sm:inline">{lang === 'vi' ? vi : en}</span>
+        </Link>)}
+      </nav>}
+      {user && <JourneyTimeline lang={lang} />}
       {!user && (
         <EmptyState
           icon={UserCircle}
@@ -152,99 +171,83 @@ function BookingsForAccount() {
           )}
         />
       )}
-      {user && status === 'loading' && <Spinner label={c.loading} />}
-      {user && status === 'error' && <div role="alert" className="rounded-xl border border-line p-5"><p>{c.loadError}</p><button className="mt-3 text-chili underline" onClick={() => setRevision((n) => n + 1)}>{c.retry}</button></div>}
-      {cancelError && <p role="alert" className="mb-4 text-chili">{c.cancelError}</p>}
+      {linkError&&<TripLinkRetry retry={retryLinks}/>}
+      {user && <BookingSection id="hotels" kind="hotel" title={lang === 'vi' ? 'Khách sạn' : 'Hotels'} count={resource.data?.length}>
+        {status === 'loading' && <Spinner label={c.loading} />}
+        {resource.error && <div role="alert" className="rounded-xl border border-line p-5"><p>{c.loadError}</p><button className="mt-3 text-chili underline" onClick={resource.refresh}>{c.retry}</button></div>}
+        {cancelError && <p role="alert" className="mb-4 text-chili">{c.cancelError}</p>}
 
-      {user && status === 'ready' && (
-        bookings.length === 0 ? (
-          <EmptyState
-            icon={Bed}
-            title={c.emptyTitle}
-            body={c.empty}
-            action={(
-              <Link
-                to="/plan"
-                className="inline-flex items-center gap-2 font-utility font-semibold text-md px-6 py-[13px] rounded-full bg-chili text-chili-ink shadow-soft hover:shadow-lifted transition-shadow"
-              >
-                {c.emptyCta}
-              </Link>
-            )}
-          />
-        ) : (
-          <motion.div initial="hidden" animate="show" variants={staggerContainer(0.06)} className="grid gap-4 grid-cols-1 sm:grid-cols-2 md:grid-cols-3">
-            {bookings.map((b) => (
-              <motion.div key={b.id} variants={fadeUp} className="rounded-xl border border-line bg-surface p-5 flex flex-col gap-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="font-bold text-base truncate">{b.hotel_name}</div>
-                    <div className="flex items-center gap-1 font-utility text-xs text-ink-faint mt-1 truncate">
-                      <MapPin size={12} className="shrink-0" /> {b.hotel_address}
-                    </div>
-                  </div>
-                  <span className={`shrink-0 font-utility text-2xs font-bold uppercase tracking-wide px-2.5 py-1 rounded-full ${STATUS_STYLE[b.payment_status]}`}>
-                    {b.payment_method === 'at_property' && b.payment_status === 'pending' ? c.payAtHotel : c.status[b.payment_status]}
-                  </span>
-                </div>
-                {/* The hotel's answer, once the booking is paid: confirmed, in house… */}
-                {b.payment_txn_ref === 'DEMO' && <p className="rounded-lg bg-lantern/10 px-3 py-2 text-xs text-ink-muted">{lang === 'vi' ? 'SePay mocktest · Không có tiền thật. Đơn thử không được đối soát hoặc hoàn tiền thật.' : 'SePay mock test · No real funds. Test orders cannot receive real payouts or refunds.'}</p>}
-                {b.payment_method === 'at_property' && ['pending', 'paid'].includes(b.payment_status) && (
-                  <p className="flex items-start gap-1.5 rounded-lg bg-herb/10 px-3 py-2 text-xs text-ink-muted">
-                    <Storefront size={13} className="mt-0.5 shrink-0 text-herb" />
-                    {b.payment_status === 'paid' ? c.paidAtHotel : c.payAtHotelNote(formatVnd(b.total_price))}
-                  </p>
-                )}
-                {(b.payment_status === 'paid' || (b.payment_method === 'at_property' && (b.payment_status === 'pending' || b.fulfillment_status === 'rejected'))) && FULFILLMENT[b.fulfillment_status] && (
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="text-ink-faint">{c.hotelSays}</span>
-                    <span className={`rounded-full px-2 py-0.5 font-utility text-micro font-semibold ${FULFILLMENT[b.fulfillment_status].style}`}>{FULFILLMENT[b.fulfillment_status][lang]}</span>
-                    {b.fulfillment_status === 'rejected' && <span className="w-full text-chili">{b.payment_method === 'at_property' ? c.rejectedAtHotel : c.rejectedNote}{b.hotel_note ? ` — ${b.hotel_note}` : ''}</span>}
-                  </div>
-                )}
-                <div className="flex items-center gap-1.5 text-md">
-                  <Bed size={14} className="text-herb shrink-0" /> {b.room_name}
-                </div>
-                {/* The code the front desk asks for, and whose name the room is under. */}
-                {b.payment_code && (
-                  <div className="font-utility text-xs text-ink-muted">
-                    {lang === 'vi' ? 'Mã đặt phòng' : 'Booking code'}: <span className="font-bold tracking-wide text-ink">{b.payment_code}</span>
+        {status === 'ready' && (
+          bookings.length === 0 ? (
+            <p className="text-ink-muted">{c.emptyTitle}. {c.empty} <Link to="/plan" className="font-semibold text-chili hover:underline">{c.emptyCta} →</Link></p>
+          ) : (
+            <motion.div initial="hidden" animate="show" variants={staggerContainer(0.06)} className={listGrid}>
+              {bookings.map((b) => (
+                <motion.div key={b.id} id={'hotel-'+b.id} style={b.id===focusId?{outline:'2px solid currentColor'}:undefined} variants={fadeUp} className={bookingCard}>
+                  <BookingTitle title={b.hotel_name}>
+                    <BookingStatus state={b.payment_status}>
+                      {b.payment_method === 'at_property' && b.payment_status === 'pending' ? c.payAtHotel : c.status[b.payment_status]}
+                    </BookingStatus>
+                  </BookingTitle>
+                  {b.hotel_address && <p className="flex items-start gap-1.5 text-ink-muted">
+                    <MapPin size={16} className="mt-0.5 shrink-0" />{b.hotel_address}
+                  </p>}
+                  <BookingSchedule start={b.check_in} end={b.check_out} label={c.nights(b.nights)} lang={lang}>
+                    <span className="flex items-start gap-1.5"><Bed size={16} className="mt-0.5 shrink-0" />{b.room_name}</span>
+                  </BookingSchedule>
+                  {b.payment_code && <div className="text-ink-muted">
+                    {lang === 'vi' ? 'Mã đặt phòng' : 'Booking code'}: <strong className="tracking-wide text-ink">{b.payment_code}</strong>
                     {b.guest_name ? ` · ${b.guest_name}` : ''}
-                  </div>
-                )}
-                <div className="font-utility text-sm text-ink-faint">
-                  {b.check_in} → {b.check_out} · {c.nights(b.nights)}
-                </div>
-                <div className="font-bold text-lg text-chili tabular">{formatVnd(b.total_price)}</div>
-                {/* Only a pending booking can be cancelled here — the database
-                    refuses it for a paid one, which needs a refund instead. */}
-                <BookingRefund booking={b} lang={lang} onChanged={() => setRevision((n) => n + 1)} />
-                {(reviews.has(b.id) || stayReviewable(b)) && (
-                  <ReviewForm kind="stay" refId={b.id} review={reviews.get(b.id)} lang={lang} onSaved={() => setReviewTick((n) => n + 1)} />
-                )}
-                {b.payment_status === 'pending' && b.payment_method !== 'at_property' && (
-                  <div className="mt-auto flex flex-wrap gap-2">
-                    <Link
-                      to={`/pay/${b.id}`}
-                      className="inline-flex items-center justify-center gap-1.5 font-utility font-semibold text-sm px-4 py-2 rounded-full bg-chili text-chili-ink"
-                    >
-                      <QrCode size={14} /> {c.pay}
-                    </Link>
-                    <button
-                      disabled={Boolean(cancelling)}
-                      onClick={() => handleCancel(b.id)}
-                      className="inline-flex items-center justify-center gap-1.5 font-utility font-semibold text-sm px-4 py-2 rounded-full border-[1.5px] border-line-strong hover:border-chili hover:text-chili transition-colors"
-                    >
-                      <X size={13} /> {c.cancel}
-                    </button>
-                  </div>
-                )}
-              </motion.div>
-            ))}
-          </motion.div>
-        )
-      )}
+                  </div>}
+                  <BookingPrice amount={formatVnd(b.total_price)} lang={lang} />
+                  {/* The hotel's answer, once the booking is paid: confirmed, in house… */}
+                  {b.payment_txn_ref === 'DEMO' && <p className="rounded-lg bg-lantern/10 px-3 py-2 text-xs text-ink-muted">{lang === 'vi' ? 'SePay mocktest · Không có tiền thật. Đơn thử không được đối soát hoặc hoàn tiền thật.' : 'SePay mock test · No real funds. Test orders cannot receive real payouts or refunds.'}</p>}
+                  {b.payment_method === 'at_property' && ['pending', 'paid'].includes(b.payment_status) && (
+                    <p className="flex items-start gap-1.5 rounded-lg bg-herb/10 px-3 py-2 text-xs text-ink-muted">
+                      <Storefront size={13} className="mt-0.5 shrink-0 text-herb" />
+                      {b.payment_status === 'paid' ? c.paidAtHotel : c.payAtHotelNote(formatVnd(b.total_price))}
+                    </p>
+                  )}
+                  {(b.payment_status === 'paid' || (b.payment_method === 'at_property' && (b.payment_status === 'pending' || b.fulfillment_status === 'rejected'))) && FULFILLMENT[b.fulfillment_status] && (
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="text-ink-muted">{c.hotelSays}</span>
+                      <span className={`rounded-full px-2 py-0.5 text-sm font-semibold ${FULFILLMENT[b.fulfillment_status].style}`}>{FULFILLMENT[b.fulfillment_status][lang]}</span>
+                      {b.fulfillment_status === 'rejected' && <span className="w-full text-chili">{b.payment_method === 'at_property' ? c.rejectedAtHotel : c.rejectedNote}{b.hotel_note ? ` — ${b.hotel_note}` : ''}</span>}
+                    </div>
+                  )}
+                  {/* Only a pending booking can be cancelled here — the database
+                      refuses it for a paid one, which needs a refund instead. */}
+                  {hotelLinks.has(b.id)&&<TripOrderPaymentLink service={hotelLinks.get(b.id)}/>}
+                  <BookingRefund booking={b} lang={lang} onChanged={resource.refresh} />
+                  {(reviews.has(b.id) || stayReviewable(b)) && (
+                    <ReviewForm kind="stay" refId={b.id} review={reviews.get(b.id)} lang={lang} onSaved={() => setReviewTick((n) => n + 1)} />
+                  )}
+                  {linksReady && !hotelLinks.has(b.id) && b.payment_status === 'pending' && b.payment_method !== 'at_property' && (
+                    <div className="mt-auto flex flex-wrap gap-2">
+                      <Link
+                        to={`/pay/${b.id}`}
+                        className="inline-flex items-center justify-center gap-1.5 min-h-11 font-semibold text-sm px-4 py-2 rounded-full bg-chili text-chili-ink"
+                      >
+                        <QrCode size={14} /> {c.pay}
+                      </Link>
+                      <button
+                        disabled={Boolean(cancelling)}
+                        onClick={() => handleCancel(b.id)}
+                        className="inline-flex items-center justify-center gap-1.5 min-h-11 font-semibold text-sm px-4 py-2 rounded-full border-[1.5px] border-line-strong hover:border-chili hover:text-chili transition-colors"
+                      >
+                        <X size={13} /> {c.cancel}
+                      </button>
+                    </div>
+                  )}
+                </motion.div>
+              ))}
+            </motion.div>
+          )
+        )}
 
-      {user && <MyTourReservations lang={lang} reviews={reviews} onReviewed={() => setReviewTick((n) => n + 1)} />}
+      </BookingSection>}
+
+      {user && <MyTourReservations orderLinks={tourLinks} linksReady={linksReady} lang={lang} reviews={reviews} onReviewed={() => setReviewTick((n) => n + 1)} />}
       {user && <MyBusTickets lang={lang} />}
       {user && <MyFlightTickets />}
 

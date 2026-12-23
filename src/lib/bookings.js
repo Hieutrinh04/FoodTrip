@@ -1,4 +1,5 @@
 import { supabase, hasSupabase } from './supabaseClient.js'
+import { announceBookingChange } from './bookingChanges.js'
 
 export async function createBooking({
   userId, hotel, room, checkIn, checkOut, nights, guests, guestName, guestEmail, guestPhone, requestKey, paymentMethod = 'online',
@@ -13,6 +14,7 @@ export async function createBooking({
       ...(paymentMethod === 'at_property' ? { p_method: 'at_property' } : {}),
     })
     if (error) throw error
+    announceBookingChange()
     return data
   }
   const { data, error } = await supabase
@@ -37,6 +39,7 @@ export async function createBooking({
     .select('*')
     .single()
   if (error) throw error
+  announceBookingChange()
   return data
 }
 
@@ -63,6 +66,7 @@ export async function cancelBooking(id) {
   // A successful HTTP request affecting zero rows is not a successful cancel.
   const { data, error } = await supabase.from('bookings').update({ payment_status: 'cancelled' }).eq('id', id).eq('payment_status', 'pending').select('id,payment_status').single()
   if (error) throw error
+  announceBookingChange()
   return data
 }
 
@@ -77,6 +81,7 @@ export async function getRefundQuote(id) {
 export async function cancelPaidBooking(id, { reason, bank, account, holder }) {
   const { data, error } = await supabase.rpc('guest_cancel_booking', { p_booking: id, p_reason: reason, p_bank: bank || null, p_account: account || null, p_holder: holder || null })
   if (error) throw error
+  announceBookingChange()
   return data
 }
 
@@ -84,6 +89,7 @@ export async function cancelPaidBooking(id, { reason, bank, account, holder }) {
 export async function setRefundAccount(id, { bank, account, holder }) {
   const { error } = await supabase.rpc('guest_set_refund_account', { p_booking: id, p_bank: bank, p_account: account, p_holder: holder })
   if (error) throw error
+  announceBookingChange()
 }
 
 /**

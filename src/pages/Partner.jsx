@@ -1,3 +1,5 @@
+import Table from '../components/portal/RecordsTable.jsx'
+import BookingFilters from '../components/portal/BookingFilters.jsx'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
@@ -32,9 +34,9 @@ import { BUTTON } from '../components/ui/buttonStyles.js'
 
 const LocationPicker = lazy(() => import('../components/map/LocationPicker.jsx'))
 
-const PRIMARY_SM = 'inline-flex items-center gap-1.5 rounded-full bg-chili px-3.5 py-1.5 font-utility text-2xs font-semibold text-chili-ink disabled:opacity-50'
-const DANGER = 'inline-flex items-center gap-1.5 rounded-full border border-chili/40 px-3 py-1.5 font-utility text-2xs font-semibold text-chili transition-colors hover:bg-chili hover:text-chili-ink disabled:opacity-50'
-const INPUT = 'w-full rounded-xl border border-line-strong bg-paper px-3.5 py-2.5 text-md focus:border-chili'
+const PRIMARY_SM = 'inline-flex items-center gap-1.5 rounded-full bg-chili px-3.5 py-1.5 font-utility text-sm font-semibold text-chili-ink disabled:opacity-50'
+const DANGER = 'inline-flex items-center gap-1.5 rounded-full border border-chili/40 px-3 py-1.5 font-utility text-sm font-semibold text-chili transition-colors hover:bg-chili hover:text-chili-ink disabled:opacity-50'
+const INPUT = 'min-w-0 w-full rounded-xl border border-line-strong bg-paper px-3.5 py-2.5 text-base sm:text-md focus:border-chili'
 
 const formatVnd = (n) => `${Number(n ?? 0).toLocaleString('vi-VN')}đ`
 const formatDay = (iso, lang) => (iso ? new Date(`${iso}T12:00:00`).toLocaleDateString(lang === 'en' ? 'en-GB' : 'vi-VN', { weekday: 'short', day: '2-digit', month: '2-digit' }) : '—')
@@ -108,9 +110,9 @@ export default function Partner() {
   }
 
   return (
-    <div className="portal-workspace stagger-in mx-auto max-w-[1280px] px-5 py-10 md:px-8 md:py-12">
+    <div className="portal-workspace stagger-in mx-auto max-w-[1280px] px-4 py-6 md:px-8 md:py-10">
       <span className="eyebrow eyebrow-tick">{t('Đối tác lưu trú', 'Lodging partners')}</span>
-      <h1 className="mb-8 mt-3 text-3xl font-bold leading-[1.15] md:text-4xl">{t('Đăng ký & hồ sơ đối tác lưu trú', 'Property partner applications')}</h1>
+      <h1 className="mb-5 mt-2 text-3xl font-bold md:text-4xl">{t('Đăng ký & hồ sơ đối tác lưu trú', 'Property partner applications')}</h1>
       {body}
       {authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}
     </div>
@@ -347,8 +349,8 @@ function Application({ t, lang, applications, onSubmitted, explain }) {
             terms ? (
               <>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="rounded-xl bg-paper-2 px-4 py-3"><div className="font-utility text-2xs uppercase tracking-wide text-ink-faint">{t('Hoa hồng', 'Commission')}</div><div className="text-2xl font-bold text-chili">{Number(terms.commission_pct)}%</div><div className="text-2xs text-ink-muted">{t('trên mỗi đơn hoàn thành', 'per completed booking')}</div></div>
-                  <div className="rounded-xl bg-paper-2 px-4 py-3"><div className="font-utility text-2xs uppercase tracking-wide text-ink-faint">{t('Nhận tiền', 'Payout')}</div><div className="text-2xl font-bold">{terms.payout_days} {t('ngày', 'days')}</div><div className="text-2xs text-ink-muted">{t('làm việc sau ngày khách trả phòng', 'working days after check-out')}</div></div>
+                  <div className="rounded-xl bg-paper-2 px-4 py-3"><div className="font-utility text-xs font-medium text-ink-muted">{t('Hoa hồng', 'Commission')}</div><div className="text-2xl font-bold text-chili">{Number(terms.commission_pct)}%</div><div className="text-2xs text-ink-muted">{t('trên mỗi đơn hoàn thành', 'per completed booking')}</div></div>
+                  <div className="rounded-xl bg-paper-2 px-4 py-3"><div className="font-utility text-xs font-medium text-ink-muted">{t('Nhận tiền', 'Payout')}</div><div className="text-2xl font-bold">{terms.payout_days} {t('ngày', 'days')}</div><div className="text-2xs text-ink-muted">{t('làm việc sau ngày khách trả phòng', 'working days after check-out')}</div></div>
                 </div>
                 <div className="max-h-[220px] overflow-y-auto rounded-xl border border-line bg-paper px-4 py-3 text-sm leading-relaxed text-ink-muted">
                   <div className="mb-1 font-semibold text-ink">{t(`Điều khoản đối tác FoodTrip — phiên bản ${terms.version}`, `FoodTrip partner terms — version ${terms.version}`)}</div>
@@ -580,24 +582,13 @@ function HotelBookings({ t, lang, bookings, filter, setFilter, today, explain, r
 
   return (
     <PortalCard>
-      <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1">
-          {FILTERS.map((f) => {
-            const n = bookings ? bookings.filter((b) => matchesFilter(b, f.id, today)).length : null
-            return (
-              <button key={f.id} type="button" onClick={() => setFilter(f.id)} aria-pressed={filter === f.id}
-                className={`shrink-0 rounded-full px-3.5 py-1.5 font-utility text-2xs font-semibold ${filter === f.id ? 'bg-ink text-paper' : 'border border-line text-ink-muted'}`}>
-                {f[lang]}{n != null && <span className="ml-1 opacity-60">{n}</span>}
-              </button>
-            )
-          })}
-        </div>
-        <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('Tìm tên, SĐT, mã đơn…', 'Search name, phone, code…')} aria-label={t('Tìm đơn', 'Search bookings')} className={`${INPUT} md:max-w-[260px]`} />
-      </div>
-      {error && <p role="alert" className="mb-3 rounded-xl bg-chili/10 px-4 py-2.5 text-sm text-chili">{error}</p>}
+      <BookingFilters t={t} filter={filter} setFilter={setFilter} query={query} setQuery={setQuery}
+      placeholder={t('Tên, SĐT, mã đơn…', 'Name, phone, code…')} count={shown.length}
+      options={FILTERS.map(f => [f.id, f[lang], (bookings ?? []).filter(b => matchesFilter(b, f.id, today)).length])} />
+    {error && <p role="alert" className="mb-3 rounded-xl bg-chili/10 px-4 py-2.5 text-sm text-chili">{error}</p>}
       {bookings == null && <Spinner label={t('Đang tải đơn…', 'Loading bookings…')} />}
       {bookings != null && !shown.length && <p className="rounded-xl border border-dashed border-line-strong px-4 py-8 text-center text-sm text-ink-muted">{t('Không có đơn nào ở mục này.', 'Nothing here.')}</p>}
-      <ul className="divide-y divide-line">
+      <ul className="grid grid-cols-1 gap-3">
         {shown.map((b) => {
           const atProperty = b.payment_method === 'at_property'
           const pay = atProperty && b.payment_status === 'pending' ? PAY_AT_HOTEL : atProperty && b.payment_status === 'paid' ? PAID_AT_HOTEL : PAYMENT[b.payment_status] ?? PAYMENT.pending
@@ -606,30 +597,30 @@ function HotelBookings({ t, lang, bookings, filter, setFilter, today, explain, r
           const arrived = today >= b.check_in
           const busy = busyId != null || !canOperate
           return (
-            <li key={b.id} className="flex flex-col gap-3 py-4 md:flex-row md:items-start md:justify-between">
-              <div className="min-w-0 space-y-1">
+            <li key={b.id} className="grid min-w-0 gap-3 rounded-2xl border border-line p-3 sm:p-4 xl:grid-cols-[minmax(0,1fr)_auto]">
+              <div className="min-w-0 space-y-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-display text-md font-bold">{b.guest_name}</span>
-                  <span className={`rounded-full px-2 py-0.5 font-utility text-micro font-semibold ${ful.style}`}>{ful[lang]}</span>
-                  <span className={`rounded-full px-2 py-0.5 font-utility text-micro font-semibold ${pay.style}`}>{pay[lang]}</span>
-                  {b.payment_txn_ref === 'DEMO' && <span title={t('Thanh toán ở chế độ demo — không có tiền thật, không được đối soát.', 'Paid in demo mode — no real money, never paid out.')} className="rounded-full bg-paper-2 px-2 py-0.5 font-utility text-micro font-semibold text-ink-muted">Demo</span>}
+                  <span className="w-full text-lg font-bold">{b.guest_name}</span>
+                  <span className={`rounded-full px-2.5 py-1 font-utility text-xs font-semibold ${ful.style}`}>{ful[lang]}</span>
+                  <span className={`rounded-full px-2.5 py-1 font-utility text-xs font-semibold ${pay.style}`}>{pay[lang]}</span>
+                  {b.payment_txn_ref === 'DEMO' && <span title={t("Thanh toán ở chế độ mô phỏng — không có tiền thật, không được đối soát.", "Paid in simulated mode — no real money, never paid out.")} className="rounded-full bg-paper-2 px-2.5 py-1 font-utility text-xs font-semibold text-ink-muted">{t('Mô phỏng','Simulation')}</span>}
                 </div>
-                <div className="text-sm text-ink-muted">{b.room_name} · {t(`${b.guests} khách`, `${b.guests} guests`)} · {formatVnd(b.total_price)}</div>
-                <div className="font-utility text-xs"><SignIn size={12} className="mr-1 inline" />{formatDay(b.check_in, lang)} <span className="text-ink-faint">→</span> <SignOut size={12} className="mx-1 inline" />{formatDay(b.check_out, lang)} <span className="text-ink-faint">· {t(`${b.nights} đêm`, `${b.nights} nights`)} · {b.payment_code}</span></div>
-                <div className="flex flex-wrap gap-x-4 text-xs">
-                  {b.guest_phone && <a href={`tel:${b.guest_phone}`} className="inline-flex items-center gap-1 text-chili hover:underline"><Phone size={12} />{b.guest_phone}</a>}
-                  {b.guest_email && <a href={`mailto:${b.guest_email}`} className="inline-flex items-center gap-1 text-ink-muted hover:underline"><EnvelopeSimple size={12} />{b.guest_email}</a>}
+                <div className="text-sm text-ink-muted">{b.room_name} · {t(`${b.guests} khách`, `${b.guests} guests`)} · <strong className="text-ink tabular-nums">{formatVnd(b.total_price)}</strong></div>
+                <div className="font-utility text-xs"><SignIn size={12} className="mr-1 inline" />{formatDay(b.check_in, lang)} <span className="text-ink-muted">→</span> <SignOut size={12} className="mx-1 inline" />{formatDay(b.check_out, lang)} <span className="text-ink-muted">· {t(`${b.nights} đêm`, `${b.nights} nights`)} · {b.payment_code}</span></div>
+                <div className="flex flex-wrap gap-x-4 text-sm">
+                  {b.guest_phone && <a href={`tel:${b.guest_phone}`} className="inline-flex min-h-11 min-w-0 items-center gap-1 text-chili hover:underline"><Phone size={12} />{b.guest_phone}</a>}
+                  {b.guest_email && <a href={`mailto:${b.guest_email}`} className="inline-flex min-h-11 min-w-0 items-center gap-1 text-ink-muted hover:underline"><EnvelopeSimple size={12} />{b.guest_email}</a>}
                 </div>
-                {b.hotel_note && <p className="text-2xs text-ink-faint">{t('Ghi chú', 'Note')}: {b.hotel_note}</p>}
-                {atProperty && b.payment_status === 'pending' && ['awaiting', 'confirmed'].includes(b.fulfillment_status) && <p className="text-2xs font-semibold text-herb">{t(`Thu ${formatVnd(b.total_price)} khi khách nhận phòng — bấm Nhận phòng sau khi đã thu.`, `Collect ${formatVnd(b.total_price)} at check-in — press Check in once paid.`)}</p>}
-                {b.fulfillment_status === 'guest_cancelled' && atProperty && <p className="text-2xs text-ink-muted">{t(`Khách huỷ${b.cancel_reason ? ` (${b.cancel_reason})` : ''} — đơn trả tại khách sạn, chưa thu tiền nên không phát sinh khoản nào.`, `Guest cancelled — a pay-at-hotel booking, nothing was paid or is owed.`)}</p>}
-                {b.fulfillment_status === 'guest_cancelled' && !atProperty && <p className="text-2xs text-ink-muted">{t(`Khách huỷ${b.cancel_reason ? ` (${b.cancel_reason})` : ''} — hoàn khách ${formatVnd(b.refund_amount)}, cơ sở giữ lại ${formatVnd(b.total_price - b.refund_amount)} (được đối soát).`, `Guest cancelled — refunded ${formatVnd(b.refund_amount)}, you keep ${formatVnd(b.total_price - b.refund_amount)} (paid out).`)}</p>}
+                {b.hotel_note && <p className="text-xs text-ink-muted">{t('Ghi chú', 'Note')}: {b.hotel_note}</p>}
+                {atProperty && b.payment_status === 'pending' && ['awaiting', 'confirmed'].includes(b.fulfillment_status) && <p className="text-xs font-semibold text-herb">{t(`Thu ${formatVnd(b.total_price)} khi khách nhận phòng — bấm Nhận phòng sau khi đã thu.`, `Collect ${formatVnd(b.total_price)} at check-in — press Check in once paid.`)}</p>}
+                {b.fulfillment_status === 'guest_cancelled' && atProperty && <p className="text-xs text-ink-muted">{t(`Khách huỷ${b.cancel_reason ? ` (${b.cancel_reason})` : ''} — đơn trả tại khách sạn, chưa thu tiền nên không phát sinh khoản nào.`, `Guest cancelled — a pay-at-hotel booking, nothing was paid or is owed.`)}</p>}
+                {b.fulfillment_status === 'guest_cancelled' && !atProperty && <p className="text-xs text-ink-muted">{t(`Khách huỷ${b.cancel_reason ? ` (${b.cancel_reason})` : ''} — hoàn khách ${formatVnd(b.refund_amount)}, cơ sở giữ lại ${formatVnd(b.total_price - b.refund_amount)} (được đối soát).`, `Guest cancelled — refunded ${formatVnd(b.refund_amount)}, you keep ${formatVnd(b.total_price - b.refund_amount)} (paid out).`)}</p>}
               </div>
-              <div className="flex shrink-0 flex-wrap gap-2 md:justify-end">
+              <div className="flex flex-wrap items-start gap-2 empty:hidden xl:max-w-64 xl:justify-end">
                 {open && b.fulfillment_status === 'awaiting' && (
                   b.payment_status === 'paid' || atProperty
                     ? <button type="button" disabled={busy} className={PRIMARY_SM} onClick={() => act(b, 'confirmed')}><CheckCircle size={13} />{t('Xác nhận còn phòng', 'Confirm')}</button>
-                    : <span className="self-center text-2xs text-ink-faint">{t('Chờ khách thanh toán mới xác nhận được', 'Can confirm once paid')}</span>
+                    : <span className="self-center text-xs text-ink-muted">{t('Chờ khách thanh toán mới xác nhận được', 'Can confirm once paid')}</span>
                 )}
                 {open && b.fulfillment_status === 'confirmed' && <>
                   <button type="button" disabled={busy || !arrived} title={arrived ? '' : t('Chưa đến ngày nhận phòng', 'Not the check-in date yet')} className={PRIMARY_SM} onClick={() => act(b, 'checked_in')}><DoorOpen size={13} />{atProperty && b.payment_status === 'pending' ? t('Đã thu tiền · Nhận phòng', 'Paid · Check in') : t('Nhận phòng', 'Check in')}</button>
@@ -657,6 +648,9 @@ function HotelBookings({ t, lang, bookings, filter, setFilter, today, explain, r
 function HotelMoney({ t, lang, property, explain, openListing }) {
   const load = useCallback(async () => {
     const [statement, payout] = await Promise.all([partner.getStatement(property.id), partner.getPayout(property.id)])
+    if (!statement?.upcoming || !statement.unsettled || !Array.isArray(statement.months) || !Array.isArray(statement.settlements)) {
+      throw new Error('Incomplete property statement')
+    }
     return { statement, payout }
   }, [property.id])
   const resource = usePortalResource(property.id, load)
@@ -674,7 +668,7 @@ function HotelMoney({ t, lang, property, explain, openListing }) {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label={net >= 0 ? t('FoodTrip sẽ chuyển', 'FoodTrip will pay') : t('Hoa hồng cần trả', 'Commission you owe')} value={formatVnd(Math.abs(net))} hint={t(`${statement.unsettled.count} đơn đã trả phòng · khách trả online ${formatVnd(statement.unsettled.paid ?? statement.unsettled.gross)}`, `${statement.unsettled.count} finished stays · ${formatVnd(statement.unsettled.paid ?? statement.unsettled.gross)} paid online`)} />
         <StatCard label={t('Sắp tới', 'Upcoming')} value={formatVnd(statement.upcoming.gross)} hint={t(`${statement.upcoming.count} đơn chưa trả phòng${statement.upcoming.at_property ? `, ${statement.upcoming.at_property} trả tại khách sạn` : ''}`, `${statement.upcoming.count} stays not over${statement.upcoming.at_property ? `, ${statement.upcoming.at_property} pay at hotel` : ''}`)} />
-        {statement.demo > 0 && <p className="col-span-full rounded-xl bg-paper-2 px-4 py-2.5 text-sm text-ink-muted">{t(`${statement.demo} đơn được "thanh toán" ở chế độ demo (chưa có cổng thanh toán thật) — không tính vào doanh thu và không được đối soát.`, `${statement.demo} booking(s) were "paid" in demo mode (no real gateway yet) — not counted and never paid out.`)}</p>}
+        {statement.demo > 0 && <p className="col-span-full rounded-xl bg-paper-2 px-4 py-2.5 text-sm text-ink-muted">{t(`${statement.demo} đơn được "thanh toán" ở chế độ mô phỏng (chưa có cổng thanh toán thật) — không tính vào doanh thu và không được đối soát.`, `${statement.demo} booking(s) were "paid" in simulated mode (no real gateway yet) — not counted and never paid out.`)}</p>}
         <StatCard label={t('Hoa hồng FoodTrip', 'FoodTrip commission')} value={`${pct}%`} hint={t('theo điều khoản đã ký', 'per your signed terms')} />
         <StatCard label={t('Đã nhận', 'Paid out')} value={formatVnd(paidOut.reduce((sum, s) => sum + Number(s.net), 0))} hint={t(`${paidOut.length} lần chuyển`, `${paidOut.length} transfers`)} />
       </div>
@@ -701,12 +695,7 @@ function HotelMoney({ t, lang, property, explain, openListing }) {
       })()}
       <PortalCard title={t('Theo tháng (đơn đã trả phòng)', 'By month (finished stays)')}>
         {!statement.months.length ? <p className="text-sm text-ink-muted">{t('Chưa có đơn nào hoàn thành.', 'No finished stays yet.')}</p> : (
-          <div className="overflow-x-auto"><table className="w-full min-w-[440px] text-sm">
-            <thead className="text-left font-utility text-2xs uppercase tracking-wide text-ink-faint"><tr><th className="py-2">{t('Tháng', 'Month')}</th><th>{t('Đơn', 'Stays')}</th><th>{t('Tiền phòng', 'Room revenue')}</th><th>{t('Hoa hồng', 'Commission')}</th><th>{t('Thực nhận', 'You receive')}</th></tr></thead>
-            <tbody className="divide-y divide-line">
-              {statement.months.map((m) => <tr key={m.month}><td className="py-2 capitalize">{monthLabel(m.month)}</td><td className="tabular">{m.count}</td><td className="tabular">{formatVnd(m.gross)}</td><td className="tabular text-ink-muted">−{formatVnd(m.commission)}</td><td className="font-semibold tabular">{formatVnd(m.gross - m.commission)}</td></tr>)}
-            </tbody>
-          </table></div>
+          <Table head={[t('Tháng', 'Month'), t('Đơn', 'Stays'), t('Tiền phòng', 'Room revenue'), t('Hoa hồng', 'Commission'), t('Thực nhận', 'You receive')]}>{statement.months.map((m) => <tr key={m.month}><td className="py-2 capitalize">{monthLabel(m.month)}</td><td className="tabular">{m.count}</td><td className="tabular">{formatVnd(m.gross)}</td><td className="tabular text-ink-muted">−{formatVnd(m.commission)}</td><td className="font-semibold tabular">{formatVnd(m.gross - m.commission)}</td></tr>)}</Table>
         )}
       </PortalCard>
       <PortalCard title={t('Các lần đối soát', 'Payouts')}>
@@ -715,7 +704,7 @@ function HotelMoney({ t, lang, property, explain, openListing }) {
             {statement.settlements.map((s) => (
               <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
                 <span>{t(`Đến ${formatDay(s.period_end, lang)}`, `Up to ${formatDay(s.period_end, lang)}`)} · {t(`${s.item_count} đơn`, `${s.item_count} stays`)} · {Number(s.net) >= 0 ? t('FoodTrip chuyển', 'FoodTrip pays') : t('bạn trả hoa hồng', 'you pay')} <strong>{formatVnd(Math.abs(Number(s.net)))}</strong> <span className="text-2xs text-ink-faint">({formatVnd(s.gross)} − {Number(s.commission_pct)}%)</span></span>
-                <span className="flex items-center gap-2">{s.reference && <span className="font-utility text-2xs text-ink-faint">{s.reference}</span>}<span className={`rounded-full px-2 py-0.5 font-utility text-micro font-semibold ${STATUS[s.status][1]}`}>{STATUS[s.status][0]}</span></span>
+                <span className="flex items-center gap-2">{s.reference && <span className="font-utility text-2xs text-ink-faint">{s.reference}</span>}<span className={`rounded-full px-2 py-0.5 font-utility text-2xs font-semibold ${STATUS[s.status][1]}`}>{STATUS[s.status][0]}</span></span>
               </li>
             ))}
           </ul>
@@ -743,15 +732,15 @@ function HotelTeam({ t, property, explain }) {
     <PortalCard title={t('Nhân sự', 'Team')}>
       <p className="mb-4 text-sm text-ink-muted">{t('Nhân viên xem và xử lý đơn đặt phòng (xác nhận, nhận phòng, trả phòng), nhưng không sửa giá, hồ sơ hay tài khoản nhận tiền và không xem doanh thu.', 'Staff see and handle bookings (confirm, check in, check out) but cannot change prices, the profile or the payout account, nor see revenue.')}</p>
       <form className="mb-4 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); run(() => partner.setStaff(property.id, email, true)) }}>
-        <input type="email" required disabled={busy || resource.status !== 'ready'} aria-label={t('Email tài khoản FoodTrip của nhân viên', 'Staff member’s FoodTrip email')} value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('Email tài khoản FoodTrip của nhân viên', 'Staff member’s FoodTrip email')} className={`${INPUT} max-w-[340px]`} />
+        <input type="email" required disabled={busy || resource.status !== 'ready'} aria-label={t('Email tài khoản FoodTrip của nhân viên', 'Staff member’s FoodTrip email')} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="email@example.com" className={`${INPUT} max-w-[340px]`} />
         <button type="submit" disabled={busy || resource.status !== 'ready'} className={PRIMARY_SM}>{t('Thêm nhân viên', 'Add staff')}</button>
       </form>
       {error && <p role="alert" className="mb-3 text-sm text-chili">{error}</p>}
       {resource.status !== 'ready' ? <PortalLoadState status={resource.status} onRetry={load} /> : (
         <ul className="divide-y divide-line">
           {team.map((m) => (
-            <li key={m.user_id} className="flex items-center justify-between gap-2 py-2.5 text-sm">
-              <span className="min-w-0 truncate">{m.email} <span className="text-2xs text-ink-faint">· {m.role === 'owner' ? t('chủ cơ sở', 'owner') : t('nhân viên', 'staff')}</span></span>
+            <li key={m.user_id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+              <span className="min-w-0 font-semibold [overflow-wrap:anywhere]"><span className="block">{m.email}</span><span className="mt-1 block w-fit rounded-full bg-herb/10 px-2 py-1 text-xs text-herb">{m.role === 'owner' ? t('chủ cơ sở', 'owner') : t('nhân viên', 'staff')}</span></span>
               {m.role === 'staff' && <button type="button" disabled={busy} onClick={() => run(() => partner.setStaff(property.id, m.email, false))} className={DANGER}>{t('Gỡ', 'Remove')}</button>}
             </li>
           ))}

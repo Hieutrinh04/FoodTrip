@@ -1,9 +1,15 @@
+import { hotelSelection } from '../lib/tripCart.js'
+import { usePlannerBooking } from '../hooks/usePlannerBooking.js'
+import BookingProgress from '../components/booking/BookingProgress.jsx'
+import { focusBookingStep } from '../lib/bookingFocus.js'
+import { useSessionDraftState } from '../hooks/useSessionDraftState.js'
+
 import { useEffect, useMemo, useState } from 'react'
-import { useToast } from '../components/ui/Toast.jsx'
+
 import { Link, useParams, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { OfferStrip } from '../components/offers/OfferCard.jsx'
 import { motion } from 'framer-motion'
-import { MapPin, Star, Users, Bed, CheckCircle, Warning, ArrowLeft, QrCode, Storefront } from '@phosphor-icons/react'
+import { MapPin, Star, Users, Bed, CheckCircle, Warning, ArrowLeft } from '@phosphor-icons/react'
 import { ACCENT_GRADIENT } from '../lib/visualTokens.js'
 import { fetchHotelById, hotelScoreBadge, hotelCardAccent, rememberHotel, hotelMapsUrl } from '../lib/hotelSearch.js'
 import { AMENITY_LABEL, boardLabel } from '../lib/roomTypes.js'
@@ -12,14 +18,15 @@ import { addDaysIso, bookingHref, guestDetailsError, nightsBetween, stayFromPara
 import AuthModal from '../components/auth/AuthModal.jsx'
 import { AMENITIES, CANCELLATION } from '../lib/partner.js'
 import { profileOf } from '../lib/profile.js'
-import { createBooking, hotelPaymentMethods } from '../lib/bookings.js'
+import { hotelPaymentMethods } from '../lib/bookings.js'
 import { inventoryError, quoteRooms } from '../lib/inventory.js'
-import { startVnpayPayment, getPaymentMode } from '../lib/vnpay.js'
-import { getSepayMode } from '../lib/sepay.js'
+
+
 import { hasSupabase } from '../lib/supabaseClient.js'
-import HotelExternalLinks from '../components/booking/HotelExternalLinks.jsx'
+import { isDemoStay, stayImages } from '../lib/stayImages.js'
 import RemoteImage from '../components/ui/RemoteImage.jsx'
 import HotelGallery from '../components/booking/HotelGallery.jsx'
+import PhotoCredit from '../components/ui/PhotoCredit.jsx'
 import { fetchHotelGallery } from '../lib/hotelPhotos.js'
 import { useAuth } from '../auth/AuthContext.jsx'
 import EmptyState from '../components/ui/EmptyState.jsx'
@@ -57,7 +64,7 @@ const C = {
     policyNote: 'Bằng việc đặt phòng, bạn đồng ý với chính sách huỷ của cơ sở và',
     partnerBadge: 'Đặt ngay trên FoodTrip — phòng và giá do khách sạn quản lý',
     referenceTitle: 'Khách sạn này chưa nhận đặt phòng qua FoodTrip',
-    referenceBody: 'Thông tin ở đây chỉ để tham khảo. FoodTrip chỉ nhận đặt phòng và thanh toán cho khách sạn đối tác — nơi phòng trống và giá do chính khách sạn quản lý và xác nhận đơn. Bạn có thể so sánh giá và đặt trên Agoda / Traveloka, hoặc liên hệ trực tiếp khách sạn.',
+    referenceBody: 'Thông tin ở đây chỉ để tham khảo. FoodTrip chỉ nhận đặt phòng và thanh toán cho khách sạn đối tác — nơi phòng trống và giá do chính khách sạn quản lý và xác nhận đơn. Cơ sở này hiện chưa nhận đặt phòng trên FoodTrip. Hãy chọn cơ sở đối tác đang mở bán bên dưới.',
     openMaps: 'Xem trên Google Maps (số điện thoại, đường đi)',
     ownerCta: 'Bạn là chủ khách sạn này? Đăng ký làm đối tác FoodTrip →',
   },
@@ -89,7 +96,7 @@ const C = {
     policyNote: 'By booking you accept the property’s cancellation policy and',
     partnerBadge: 'Book on FoodTrip — rooms and prices managed by the hotel',
     referenceTitle: "This hotel doesn't take bookings on FoodTrip yet",
-    referenceBody: 'This page is for reference. FoodTrip only takes bookings and payment for partner hotels, which manage their own availability and prices and confirm each booking. You can compare prices and book on Agoda / Traveloka, or contact the hotel directly.',
+    referenceBody: 'This page is for reference. FoodTrip only takes bookings and payment for partner hotels, which manage their own availability and prices and confirm each booking. This property is not currently accepting FoodTrip bookings. Choose an available partner property below.',
     openMaps: 'View on Google Maps (phone, directions)',
     ownerCta: 'Own this hotel? Become a FoodTrip partner →',
   },
@@ -109,7 +116,11 @@ function distanceKm(a, b) {
 }
 
 export default function BookingRoom() {
-  const toast = useToast()
+ const planBooking = usePlannerBooking()
+  const buildCartItem = () => hotelSelection({ id: placeId, name: hotel.name },
+    { id: selectedRoom.key, name: selectedRoom.name[lang], total_price: totalPrice },
+    { checkIn, checkOut, guests })
+
   const { placeId } = useParams()
   const location = useLocation()
   const [searchParams] = useSearchParams()
@@ -118,22 +129,22 @@ export default function BookingRoom() {
   const navigate = useNavigate()
   const { lang } = useLanguage()
   const c = C[lang]
-  const { user } = useAuth()
+  const { user, loading: authLoading } = useAuth()
 
   const [hotel, setHotel] = useState(location.state?.hotel ?? null)
   const [status, setStatus] = useState(location.state?.hotel ? 'ready' : 'loading')
   // A link from a trip plan carries its dates and party size (?in=&out=&guests=).
-  const [initialStay] = useState(() => stayFromParams(searchParams))
-  const [checkIn, setCheckIn] = useState(initialStay.checkIn)
-  const [checkOut, setCheckOut] = useState(initialStay.checkOut)
-  const [guests, setGuests] = useState(initialStay.guests)
+  const [initialStay] = useState(() => ({ ...stayFromParams(searchParams), explicitIn: searchParams.has('in'), explicitOut: searchParams.has('out'), explicitGuests: searchParams.has('guests') }))
+  const [checkIn, setCheckIn] = useSessionDraftState(`hotel:${placeId}:checkIn`, initialStay.checkIn, value => !initialStay.explicitIn || value === initialStay.checkIn)
+  const [checkOut, setCheckOut] = useSessionDraftState(`hotel:${placeId}:checkOut`, initialStay.checkOut, value => !initialStay.explicitOut || value === initialStay.checkOut)
+  const [guests, setGuests] = useSessionDraftState(`hotel:${placeId}:guests`, initialStay.guests, value => !initialStay.explicitGuests || value === initialStay.guests)
   const [authOpen, setAuthOpen] = useState(false)
   const [guestError, setGuestError] = useState(null)
   const [nearby, setNearby] = useState([])
-  const [selectedRoomKey, setSelectedRoomKey] = useState(null)
-  const [guestName, setGuestName] = useState('')
-  const [guestPhone, setGuestPhone] = useState('')
-  const [guestEmail, setGuestEmail] = useState(user?.email ?? '')
+  const [selectedRoomKey, setSelectedRoomKey] = useSessionDraftState(`hotel:${placeId}:selectedRoomKey`, searchParams.get('room'), key => !searchParams.has('room') || key === searchParams.get('room'))
+  const [guestName, setGuestName] = useSessionDraftState(`hotel:${placeId}:guestName`, '')
+  const [guestPhone, setGuestPhone] = useSessionDraftState(`hotel:${placeId}:guestPhone`, '')
+  const [guestEmail, setGuestEmail] = useSessionDraftState(`hotel:${placeId}:guestEmail`, user?.email ?? '')
   // Signing in on this page (the modal keeps everything else) fills in what
   // the account knows, without overwriting anything already typed.
   useEffect(() => {
@@ -142,34 +153,28 @@ export default function BookingRoom() {
     const saved = profileOf(user)
     setGuestName((v) => v || saved.name)
     setGuestPhone((v) => v || saved.phone)
-  }, [user])
+  }, [user, setGuestEmail, setGuestName, setGuestPhone])
   // Keep the URL in step with the chosen stay, so a reload or a shared link
   // opens on the same dates.
   useEffect(() => {
-    if (!checkIn || !checkOut || checkOut <= checkIn) return
+    if (authLoading || !checkIn || !checkOut || checkOut <= checkIn) return
     const next = new URLSearchParams(searchParams)
     next.set('in', checkIn); next.set('out', checkOut); next.set('guests', String(guests))
     if (next.toString() !== searchParams.toString()) navigate({ search: `?${next}` }, { replace: true, state: location.state })
-  }, [checkIn, checkOut, guests]) // eslint-disable-line react-hooks/exhaustive-deps
-  const [bookStatus, setBookStatus] = useState('idle') // idle | booking | error
+  }, [checkIn, checkOut, guests, authLoading]) // eslint-disable-line react-hooks/exhaustive-deps
   const [quote, setQuote] = useState({ status: 'loading', managed: false, rooms: [] })
   const [quoteRevision, setQuoteRevision] = useState(0)
-  const [bookingError, setBookingError] = useState('')
-  const [payChoice, setPayChoice] = useState('online') // online | at_property
-  const [requestKey, setRequestKey] = useState(() => crypto.randomUUID())
-  useEffect(() => { setRequestKey(crypto.randomUUID()) }, [selectedRoomKey, checkIn, checkOut, guests, user?.id, payChoice])
   useEffect(() => {
     let active = true
-    setSelectedRoomKey(null)
     setQuote({ status: 'loading', managed: false, rooms: [] })
     if (!checkIn || !checkOut || checkOut <= checkIn) return () => { active = false }
     quoteRooms(placeId, checkIn, checkOut, guests).then((data) => {
-      if (active) setQuote({ ...data, status: 'ready' })
+      if (active) { setQuote({ ...data, status: 'ready' }); setSelectedRoomKey(key => data.rooms?.some(room => room.id === key && room.rooms_left > 0) ? key : null) }
     }).catch((error) => {
       if (active) setQuote({ status: 'error', managed: false, rooms: [], error: inventoryError(error) })
     })
     return () => { active = false }
-  }, [placeId, checkIn, checkOut, guests, quoteRevision])
+  }, [placeId, checkIn, checkOut, guests, quoteRevision, setSelectedRoomKey])
   // A partner hotel found by search (an hb- id) opens with the search's
   // record; once the quote says a partner runs it, its own photos, facilities
   // and policies are layered on top.
@@ -179,26 +184,16 @@ export default function BookingRoom() {
     partnerHotel(placeId).then((own) => {
       if (!active || !own) return
       setHotel((h) => (h ? {
-        ...h,
-        gallery: own.gallery, amenities: own.amenities, checkIn: own.checkIn, checkOut: own.checkOut,
+        ...h, name: own.name, address: own.address, propertyType: own.propertyType, stars: own.stars,
+        priceFrom: own.priceFrom, priceSource: own.priceSource,
+        gallery: own.gallery, bookable: true, isDemo: own.isDemo, amenities: own.amenities, checkIn: own.checkIn, checkOut: own.checkOut,
         cancellation: own.cancellation, houseRules: own.houseRules,
-        description: own.description ?? h.description, photoUrl: own.photoUrl ?? h.photoUrl,
+        description: own.description ?? h.description, photoUrl: own.photoUrl,
       } : h))
     })
     return () => { active = false }
   }, [quote.status, quote.managed, placeId])
 
-  // Explicit SePay mock mode comes first, then configured real gateways.
-  // An unavailable configuration never implies permission to skip payment.
-  const [paymentMode, setPaymentMode] = useState('checking') // checking | mock | sepay | ready | no-key | unknown
-
-  useEffect(() => {
-    let cancelled = false
-    getSepayMode()
-      .then(async (sepay) => (sepay === 'ready' ? 'sepay' : sepay === 'mock' ? 'mock' : getPaymentMode()))
-      .then((mode) => { if (!cancelled) setPaymentMode(mode) })
-    return () => { cancelled = true }
-  }, [])
   const [gallery, setGallery] = useState({ general: [], rooms: {}, source: 'none' })
 
   useEffect(() => {
@@ -252,11 +247,9 @@ export default function BookingRoom() {
   // carousel jump back on every keystroke elsewhere on the page.
   const heroPhotos = useMemo(() => {
     // A partner's own photos come first: they published them. Empty entries are dropped.
-    const own = (hotel?.gallery ?? []).filter((p) => typeof p === 'string' && p)
-    if (own.length > 1) return own
-    const cover = hotel?.photoUrl
-    if (!gallery.general.length) return cover ? [cover] : []
-    return cover && !gallery.general.includes(cover) ? [cover, ...gallery.general] : gallery.general
+    const own = stayImages(hotel)
+    if (own.length) return own
+    return hotel?.bookable ? [] : gallery.general
   }, [gallery, hotel])
 
   const nights = nightsBetween(checkIn, checkOut)
@@ -268,8 +261,6 @@ export default function BookingRoom() {
   })).filter((r) => r.roomsLeft > 0) : []
   const reference = quote.status === 'ready' && !quote.managed
   // How this hotel lets guests pay: now through FoodTrip, at the hotel, or the guest's pick of both.
-  const payMethods = hotelPaymentMethods(quote)
-  const payMethod = payMethods.includes(payChoice) ? payChoice : payMethods[0]
   const selectedRoom = rooms.find((r) => r.key === selectedRoomKey) ?? null
   const totalPrice = selectedRoom ? (selectedRoom.totalPrice ?? selectedRoom.pricePerNight * nights) : 0
 
@@ -288,59 +279,11 @@ export default function BookingRoom() {
     return () => { active = false }
   }, [reference, hotelLat, hotelLng, placeId])
 
-  // method: 'sepay' | 'vnpay' | 'mock' | 'at_property'
-  async function handleConfirm(method) {
+  function handleConfirm() {
     if (!user || !selectedRoom || !datesValid) return
     const problem = guestDetailsError({ name: guestName, phone: guestPhone, email: guestEmail })
     setGuestError(problem)
-    if (problem) {
-      setBookStatus('idle')
-      return
-    }
-    setBookStatus('booking')
-    setBookingError('')
-    try {
-      const booking = await createBooking({
-        userId: user.id,
-        hotel,
-        room: selectedRoom,
-        checkIn,
-        checkOut,
-        nights,
-        guests,
-        guestName: guestName.trim(),
-        guestEmail: guestEmail.trim(),
-        guestPhone: guestPhone.replace(/[\s.-]/g, ''),
-        requestKey,
-        paymentMethod: method === 'at_property' ? 'at_property' : 'online',
-      })
-      if (method === 'at_property') {
-        // Nothing to pay here: the hotel confirms, the guest pays on arrival.
-        toast.success({ vi: 'Đã gửi đặt phòng. Khách sạn sẽ xác nhận; bạn thanh toán khi nhận phòng.', en: 'Booking sent. The hotel will confirm; you pay when you check in.' })
-        navigate('/bookings')
-        return
-      }
-      toast.success({ vi: 'Đã tạo đơn đặt phòng. Hãy hoàn tất thanh toán để giữ phòng.', en: 'Booking created. Complete the payment to keep the room.' })
-
-      if (method === 'sepay' || method === 'mock') {
-        // The payment page shows the QR and waits for the SePay webhook.
-        navigate(`/pay/${booking.id}`)
-        return
-      }
-
-      // The server reads the amount from the booking; nothing about the price
-      // is sent from here.
-      const result = await startVnpayPayment({ bookingId: booking.id })
-      if (result === 'no-key') {
-        // Shouldn't normally happen (UI hides the real-payment button when
-        // no-key), but fall back gracefully if config changed mid-session.
-        navigate(`/booking/return?bookingId=${booking.id}&status=pending`)
-      }
-      // otherwise startVnpayPayment already redirected the browser to VNPay
-    } catch (error) {
-      setBookingError(selectedRoom.managed ? inventoryError(error) : c.bookingError)
-      setBookStatus('error')
-    }
+    if (!problem && selectedRoom.managed && hotelPaymentMethods(quote).includes("online")) planBooking(buildCartItem)
   }
 
   if (status === 'loading') {
@@ -353,7 +296,8 @@ export default function BookingRoom() {
   const badge = hotelScoreBadge(hotel.rating)
 
   return (
-    <div className="max-w-[880px] mx-auto px-5 md:px-8 py-12 md:py-16">
+    <div className="service-page max-w-[920px]">
+      <BookingProgress stage={selectedRoom?1:0} lang={lang} selectionLabel={lang==='vi'?'Chọn nơi ở':'Choose stay'} detailsLabel={lang==='vi'?'Phòng & khách lưu trú':'Room & guests'} />
       <button onClick={() => navigate(-1)} className="inline-flex items-center gap-2 font-utility font-semibold text-md text-ink-muted hover:text-chili transition-colors mb-6">
         <ArrowLeft size={15} /> {c.back}
       </button>
@@ -368,17 +312,17 @@ export default function BookingRoom() {
             {/* Second-hand photos must say so: they are of this property, but
                 the property did not publish them. */}
             {/* FoodTrip's own pictures of the area (/media/…) stand in until the property posts its own. */}
-            {heroPhotos.length > 0 && heroPhotos.every((p) => p.startsWith('/media/')) && (
-              <p className="mt-2 font-utility text-2xs text-ink-faint">{c.areaPhotos}</p>
+            {isDemoStay(hotel) && (
+              <p className="mt-2 font-utility text-xs text-ink-muted">{lang === 'vi' ? "Ảnh minh họa lưu trú mô phỏng, không phải ảnh chụp cơ sở mang tên này." : "simulated lodging illustration, not a photograph of the named property."}</p>
             )}
             {gallery.source === 'web' && (
-              <p className="mt-2 font-utility text-2xs text-ink-faint">{c.webPhotos}</p>
+              <p className="mt-2 font-utility text-xs text-ink-muted">{c.webPhotos}</p>
             )}
           </motion.div>
         ) : (
         <motion.div variants={fadeUp} className="relative h-[200px] w-full rounded-xl overflow-hidden mb-5">
           <RemoteImage
-            src={hotel.photoUrl}
+            src={heroPhotos[0] ?? null}
             alt={hotel.name}
             loading="eager"
             sizeHint="w880-h400-k-no"
@@ -397,6 +341,7 @@ export default function BookingRoom() {
           )}
         </motion.div>
         )}
+        {heroPhotos.length === 1 && <div className="mb-4"><PhotoCredit src={heroPhotos[0]} />{isDemoStay(hotel) && <p className="mt-1 text-xs text-ink-muted">{lang === 'vi' ? "Ảnh minh họa lưu trú mô phỏng." : "simulated lodging illustration."}</p>}</div>}
         <motion.h1 variants={fadeUp} className="text-2xl md:text-3xl font-bold">{hotel.name}</motion.h1>
         <motion.div variants={fadeUp} className="flex flex-wrap items-center gap-4 mt-2 text-md text-ink-muted">
           <span className="flex items-center gap-1"><MapPin size={15} className="text-chili" /> {hotel.address}</span>
@@ -405,12 +350,7 @@ export default function BookingRoom() {
           )}
         </motion.div>
         {hotel.description && <motion.p variants={fadeUp} className="mt-3 max-w-[70ch] text-md text-ink-muted">{hotel.description}</motion.p>}
-        {/* On a reference page the same links sit in the panel below. */}
-        {!reference && (
-          <motion.div variants={fadeUp} className="mt-3">
-            <HotelExternalLinks hotelName={hotel.name} cityName={hotel.address} />
-          </motion.div>
-        )}
+
       </motion.div>
 
       {quote.status === 'ready' && quote.managed && (
@@ -419,7 +359,7 @@ export default function BookingRoom() {
       {quote.status === 'ready' && quote.managed && <div className="mb-6"><OfferStrip hotel={placeId} lang={lang} /></div>}
       {/* What a partner promises — facilities and policies, as on Agoda/Traveloka. */}
       {quote.status === 'ready' && quote.managed && (hotel.amenities?.length > 0 || hotel.checkIn || hotel.cancellation) && (
-        <section className="mb-8 grid gap-4 rounded-xl border border-line-strong p-5 sm:grid-cols-2">
+        <section className="mb-5 grid grid-cols-1 gap-3 rounded-2xl border border-line bg-surface p-4 sm:grid-cols-2 sm:p-5">
           {hotel.amenities?.length > 0 && (
             <div className="sm:col-span-2">
               <div className="mb-2 font-utility text-2xs font-bold uppercase tracking-wide text-ink-faint">{lang === 'vi' ? 'Tiện nghi' : 'Facilities'}</div>
@@ -446,9 +386,8 @@ export default function BookingRoom() {
           <h2 className="flex items-center gap-2 text-lg font-bold"><Warning size={18} className="text-lantern" />{c.referenceTitle}</h2>
           <p className="mt-2 text-md text-ink-muted">{c.referenceBody}</p>
           <div className="mt-4 flex flex-col gap-3">
-            <HotelExternalLinks hotelName={hotel.name} cityName={hotel.address} />
             <a href={hotelMapsUrl(hotel)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 self-start font-utility text-sm font-semibold text-chili hover:underline"><MapPin size={14} />{c.openMaps} ↗</a>
-            <Link to={`/partner?${new URLSearchParams({ claim: hotel.id, name: hotel.name, address: hotel.address ?? '' })}`} className="self-start font-utility text-sm font-semibold text-ink-muted hover:text-chili">{c.ownerCta}</Link>
+      <Link to={`/partner?${new URLSearchParams({ claim: hotel.id, name: hotel.name, address: hotel.address ?? '' })}`} className="self-start font-utility text-sm font-semibold text-ink-muted hover:text-chili">{c.ownerCta}</Link>
           </div>
         </section>
       )}
@@ -482,17 +421,17 @@ export default function BookingRoom() {
       <div className="rounded-xl border border-line-strong p-5 mb-8 grid gap-4 sm:grid-cols-3">
         <label className="flex flex-col gap-1.5">
           <span className="font-utility text-2xs font-bold uppercase tracking-wide text-ink-faint">{c.checkIn}</span>
-          <input type="date" value={checkIn} min={todayIso()} onChange={(e) => setCheckIn(e.target.value)} className="rounded-lg border-[1.5px] border-line-strong px-3 py-2 text-md outline-none focus:border-chili" />
+          <input type="date" value={checkIn} min={todayIso()} onChange={(e) => setCheckIn(e.target.value)} className="min-h-11 min-w-0 w-full rounded-xl border border-line-strong bg-paper/60 px-3 py-2.5 text-base font-normal focus:border-herb" />
         </label>
         <label className="flex flex-col gap-1.5">
           <span className="font-utility text-2xs font-bold uppercase tracking-wide text-ink-faint">{c.checkOut}</span>
-          <input type="date" value={checkOut} min={addDaysIso(checkIn, 1)} onChange={(e) => setCheckOut(e.target.value)} className="rounded-lg border-[1.5px] border-line-strong px-3 py-2 text-md outline-none focus:border-chili" />
+          <input type="date" value={checkOut} min={addDaysIso(checkIn, 1)} onChange={(e) => setCheckOut(e.target.value)} className="min-h-11 min-w-0 w-full rounded-xl border border-line-strong bg-paper/60 px-3 py-2.5 text-base font-normal focus:border-herb" />
         </label>
         <label className="flex flex-col gap-1.5">
           <span className="font-utility text-2xs font-bold uppercase tracking-wide text-ink-faint">{c.guests}</span>
           <div className="flex items-center gap-2">
             <Users size={16} className="text-ink-faint" />
-            <input type="number" min={1} max={10} value={guests} onChange={(e) => setGuests(Math.max(1, Math.min(10, Number(e.target.value))))} className="w-full rounded-lg border-[1.5px] border-line-strong px-3 py-2 text-md outline-none focus:border-chili" />
+            <input type="number" min={1} max={10} value={guests} onChange={(e) => setGuests(Math.max(1, Math.min(10, Number(e.target.value))))} className="min-h-11 min-w-0 w-full rounded-xl border border-line-strong bg-paper/60 px-3 py-2.5 text-base font-normal focus:border-herb" />
           </div>
         </label>
         {!datesValid && (
@@ -512,7 +451,7 @@ export default function BookingRoom() {
             <button
               key={room.key}
               type="button"
-              onClick={() => setSelectedRoomKey(room.key)}
+              onClick={() => {setSelectedRoomKey(room.key);requestAnimationFrame(()=>focusBookingStep('hotel-guest-details'))}}
               className={`text-left rounded-xl border-[1.5px] p-5 transition-colors ${isSelected ? 'border-chili bg-paper-2' : 'border-line-strong hover:border-chili'}`}
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -572,7 +511,7 @@ export default function BookingRoom() {
       </div>
 
       {selectedRoom && datesValid && (
-        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="rounded-xl border border-line-strong p-5">
+        <motion.div id="hotel-guest-details" tabIndex={-1} style={{scrollMarginTop:112}} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="rounded-xl border border-line-strong p-5">
           <div className="font-utility font-bold text-xs uppercase tracking-wide text-chili mb-4">{c.guestInfoTitle}</div>
           <div className="grid gap-3 sm:grid-cols-2 mb-5">
             <label className="flex flex-col gap-1 sm:col-span-2">
@@ -604,71 +543,13 @@ export default function BookingRoom() {
           </div>
 
           {/* Agoda-style choice: pay now through FoodTrip, or pay the hotel on arrival. */}
-          {payMethods.length > 1 && (
-            <fieldset className="mb-4">
-              <legend className="mb-2 font-utility text-xs font-bold uppercase tracking-wide text-ink-faint">{c.payHow}</legend>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {payMethods.map((m) => (
-                  <label key={m} className={`flex cursor-pointer items-start gap-2.5 rounded-lg border-[1.5px] px-3.5 py-3 transition-colors ${payMethod === m ? 'border-chili bg-chili/5' : 'border-line-strong hover:border-ink-muted'}`}>
-                    <input type="radio" name="pay-method" value={m} checked={payMethod === m} onChange={() => setPayChoice(m)} className="mt-1 accent-chili" />
-                    <span className="min-w-0">
-                      <span className="flex items-center gap-1.5 font-semibold text-md">{m === 'online' ? <QrCode size={15} /> : <Storefront size={15} />}{c.payOptions[m].title}</span>
-                      <span className="mt-0.5 block text-xs text-ink-muted">{c.payOptions[m].body}</span>
-                    </span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-          )}
           {!user ? (
             <div className="text-center">
               <button type="button" onClick={() => setAuthOpen(true)} className="w-full inline-flex items-center justify-center gap-2 font-utility font-semibold text-md px-6 py-[14px] rounded-full bg-chili text-chili-ink shadow-soft hover:shadow-lifted transition-shadow">{c.loginCta}</button>
-              <p className="mt-2 text-2xs text-ink-faint">{c.loginKeep}</p>
+              <p className="mt-2 text-xs text-ink-muted">{c.loginKeep}</p>
             </div>
           ) : (
-            <>
-              {payMethod === 'at_property' && (
-                <>
-                  <button
-                    onClick={() => handleConfirm('at_property')}
-                    disabled={bookStatus === 'booking'}
-                    className="w-full inline-flex items-center justify-center gap-2 font-utility font-semibold text-md px-6 py-[14px] rounded-full bg-chili text-chili-ink shadow-soft hover:shadow-lifted transition-shadow disabled:opacity-60"
-                  >
-                    {bookStatus === 'booking' ? c.confirming : c.confirmAtHotel}
-                  </button>
-                  <p className="mt-2 text-center text-2xs text-ink-faint">{c.atHotelHint(formatVnd(totalPrice))}</p>
-                </>
-              )}
-              {payMethod === 'online' && (paymentMode === 'sepay' || paymentMode === 'mock') && (
-                <>
-                  <button
-                    onClick={() => handleConfirm(paymentMode === 'mock' ? 'mock' : 'sepay')}
-                    disabled={bookStatus === 'booking'}
-                    className="w-full inline-flex items-center justify-center gap-2 font-utility font-semibold text-md px-6 py-[14px] rounded-full bg-chili text-chili-ink shadow-soft hover:shadow-lifted transition-shadow disabled:opacity-60"
-                  >
-                    {bookStatus === 'booking' ? c.confirming : paymentMode === 'mock' ? (lang === 'vi' ? 'Đặt phòng & thử thanh toán SePay' : 'Book & test SePay payment') : c.confirmTransfer}
-                  </button>
-                  <p className="mt-2 text-center text-2xs text-ink-faint">{paymentMode === 'mock' ? (lang === 'vi' ? 'Chế độ mocktest: mô phỏng giao dịch, không chuyển tiền thật.' : 'Mock test mode: simulated transfers, no real money.') : c.transferHint}</p>
-                </>
-              )}
-              {payMethod === 'online' && paymentMode === 'ready' && (
-                <button
-                  onClick={() => handleConfirm('vnpay')}
-                  disabled={bookStatus === 'booking'}
-                  className="w-full inline-flex items-center justify-center gap-2 font-utility font-semibold text-md px-6 py-[14px] rounded-full bg-chili text-chili-ink shadow-soft hover:shadow-lifted transition-shadow disabled:opacity-60"
-                >
-                  {bookStatus === 'booking' ? c.confirming : c.confirm}
-                </button>
-              )}
-              {payMethod === 'online' && (paymentMode === 'no-key' || paymentMode === 'unknown') && (
-                <p role="status" className="flex items-start gap-2 text-sm text-ink-faint">
-                  <Warning size={14} className="shrink-0 mt-0.5" /> {lang === 'vi' ? 'Chưa xác minh được cấu hình thanh toán. Không thể xác nhận đã trả tiền; vui lòng thử lại sau.' : 'Payment configuration could not be verified. Payment cannot be confirmed; please try again later.'}
-                </p>
-              )}
-              {payMethod === 'online' && paymentMode === 'checking' && <p className="text-center text-sm text-ink-faint">{c.checkingPayment}</p>}
-              {guestError && <p role="alert" className="text-center text-sm text-chili mt-3">{c.guestErrors[guestError]}</p>}
-              {bookStatus === 'error' && <div role="alert" className="text-center text-sm text-chili mt-3"><p>{bookingError || c.bookingError}</p><button className="underline" onClick={() => setQuoteRevision((n) => n + 1)}>{lang === 'vi' ? 'Tải lại giá và phòng trống' : 'Refresh availability'}</button></div>}
-            </>
+            <div><p className="mb-3 text-sm text-ink-muted">{lang==='vi'?'Lưu phòng để xem lịch trình và thanh toán chung ở bước cuối. Chưa giữ phòng hoặc thu tiền.':'Save this room to review your itinerary and pay together at the final step. No room hold or charge yet.'}</p><button type="button" disabled={!selectedRoom?.managed||!hotelPaymentMethods(quote).includes('online')} onClick={handleConfirm} className="min-h-11 w-full rounded-full bg-chili px-5 py-3 font-semibold text-chili-ink disabled:opacity-50">{lang==='vi'?'Lưu phòng & xem lịch trình':'Save room & review itinerary'}</button></div>
           )}
         </motion.div>
       )}

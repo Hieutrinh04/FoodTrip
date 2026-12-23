@@ -1,19 +1,23 @@
 /* oxlint-disable react/only-export-components -- shared 3D parts (materials, people, vehicles, furniture) used together */
-import { Fragment, startTransition, useContext, useMemo, useRef, useState } from 'react'
+import { Fragment, startTransition, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { CurvedRoof, Lantern, PAL, Painted, Tree } from './kit.jsx'
 import StaticBatch from './StaticBatch.jsx'
 import MovingBatch from './MovingBatch.jsx'
+import { seeded, pick, around } from '../../lib/walkLandscapeLayout.js'
+export { seeded, pick, around }
 import { mountainGeometry } from '../../lib/landmarkGeometry.js'
 import { Cabinet, GardenBench, PottedPlant, TeaTable, Vessel } from './RoomFurnishings.jsx'
 import CharacterRig from './CharacterRig.jsx'
 import { sampleWalkRoute, turnTowards } from '../../lib/walkAnimation.js'
 import { foliageCrownGeometry } from '../../lib/walkSceneryGeometry.js'
 import { characterDetail } from '../../lib/staticGeometry.js'
-import { SceneryDetailContext, SurfaceDetailContext } from './SurfaceDetailContext.js'
+import { SceneCacheContext, SceneryDetailContext, SurfaceDetailContext, WalkDetailQueueContext } from './SurfaceDetailContext.js'
 import { buildingShellGeometry } from '../../lib/buildingGeometry.js'
 import { sceneAssets } from '../../lib/sceneAssets.js'
+import { walkFacadeAtlas } from '../../lib/walkFacadeAtlas.js'
+import { createFacadeImages } from '../../lib/facadeImages.js'
 import { warmSceneImages } from '../../lib/warmSceneImages.js'
 
 /** Marks a group that moves, so StaticBatch leaves it out of the merged scenery. */
@@ -59,90 +63,46 @@ export function Ball({ at, r, color, m, shadow = false, flat }) {
   return <mesh geometry={flat ? BALL : SPHERE} material={m ?? mat(color, flat ? { flatShading: true } : undefined)} position={at} scale={Array.isArray(r) ? r : [r, r, r]} castShadow={shadow} />
 }
 
-/** A deterministic random generator, so a street looks the same on every visit. */
-export function seeded(seed) {
-  let s = seed >>> 0
-  return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296 }
-}
-export const pick = (r, list) => list[Math.floor(r() * list.length)]
-
-/** Points around a circle facing its centre; angle 0 is +z (behind an arriving visitor), π is the landmark's far side. */
-export function around(r, count, { skip = [], jitter = 0, seed = 1, from = 0, to = Math.PI * 2 } = {}) {
-  const rand = seeded(seed)
-  const out = []
-  for (let i = 0; i < count; i++) {
-    const a = from + ((to - from) * (i + 0.5)) / count + (rand() - 0.5) * jitter
-    const n = Math.atan2(Math.sin(a), Math.cos(a))
-    if (skip.some(([lo, hi]) => n > lo && n < hi)) continue
-    out.push({ x: Math.sin(a) * r, z: Math.cos(a) * r, rot: a + Math.PI, a, rand })
-  }
-  return out
-}
-
 // ── Painted façades ─────────────────────────────────────────────────────────
 
 export const FACADES = new Map()
 const facadeTexture = (canvas) => { const t = new THREE.CanvasTexture(canvas); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t }
 /** A façade texture (and a glow map of its lit windows), `floors` × `cols` windows. */
-export function facade(wall, trim, floors, cols, style) {
+export function facade(wall, trim, floors, cols, style, dark = false) {
   const key = [wall, trim, floors, cols, style].join('|')
   if (FACADES.has(key)) return FACADES.get(key)
   if (typeof document === 'undefined') return {}
-  const cached = warmSceneImages.take(`facade:${key}`)
-  if (cached) {
-    const out = { map: facadeTexture(cached[0]), glow: facadeTexture(cached[1]) }
-    FACADES.set(key, out)
-    return out
+  const images = createFacadeImages([wall, trim, floors, cols, style], warmSceneImages.take(`facade:${key}`))
+  images.prepare(dark)
+  const map = facadeTexture(images.colour())
+  let glow
+  const out = {
+    map,
+    get glow() { return glow ??= facadeTexture(images.glow()) },
+    release() {
+      // Do not read the glow getter here: daytime worlds never allocate it.
+      warmSceneImages.put(`facade:${key}`, images.snapshot(), 'facade')
+      map.dispose(); glow?.dispose()
+    },
   }
-  const W = 64 * cols, H = 64 * floors
-  const c = document.createElement('canvas'); c.width = W; c.height = H
-  const e = document.createElement('canvas'); e.width = W; e.height = H
-  const g = c.getContext('2d'), ge = e.getContext('2d')
-  ge.fillStyle = '#000'; ge.fillRect(0, 0, W, H)
-  g.fillStyle = wall; g.fillRect(0, 0, W, H)
-  const r = seeded(floors * 31 + cols * 7 + wall.length)
-  for (let i = 0; i < (W * H) / 70; i++) { g.fillStyle = `rgba(70,50,30,${r() * 0.07})`; g.fillRect(r() * W, r() * H, 3, 3) }
-  for (let f = 0; f < floors; f++) for (let k = 0; k < cols; k++) {
-    const x = k * 64, y = f * 64, ground = f === floors - 1, lit = r() < 0.55
-    if (style === 'glass') {
-      g.fillStyle = r() < 0.5 ? '#5f8099' : '#4d6d86'; g.fillRect(x + 3, y + 5, 58, 52)
-      g.fillStyle = 'rgba(255,255,255,.16)'; g.fillRect(x + 3, y + 5, 18, 52)
-      if (lit) { ge.fillStyle = r() < 0.7 ? '#ffd9a0' : '#cfe6ff'; ge.fillRect(x + 3, y + 5, 58, 52) }
-      continue
-    }
-    if (ground && style !== 'plain') {
-      g.fillStyle = '#3a2c22'; g.fillRect(x + 6, y + 14, 52, 50)
-      g.fillStyle = trim; g.fillRect(x + 6, y + 10, 52, 6)
-      if (style === 'wood') { g.fillStyle = '#6a3a22'; for (let p = 0; p < 4; p++) g.fillRect(x + 8 + p * 13, y + 18, 10, 44) }
-      ge.fillStyle = '#ffb35c'; ge.fillRect(x + 8, y + 18, 48, 44)
-      continue
-    }
-    g.fillStyle = '#2a2622'; g.fillRect(x + 20, y + 12, 24, 36)
-    g.fillStyle = trim; g.fillRect(x + 9, y + 12, 10, 36); g.fillRect(x + 45, y + 12, 10, 36)
-    g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(x + 18, y + 48, 28, 4)
-    if (style === 'balcony') { g.fillStyle = '#3a3a3a'; g.fillRect(x + 4, y + 54, 56, 3); for (let p = 0; p < 7; p++) g.fillRect(x + 6 + p * 8, y + 54, 2, 10) }
-    if (lit) { ge.fillStyle = '#ffcf8a'; ge.fillRect(x + 20, y + 12, 24, 36) }
-  }
-  const out = { map: facadeTexture(c), glow: facadeTexture(e) }
   FACADES.set(key, out)
   return out
 }
 
 export const FACADE_MATS = new Map()
+const skyline = walkFacadeAtlas()
 sceneAssets.register(() => {
   for (const material of MATS.values()) if (!material.userData.retiredForScene) material.dispose()
   for (const material of FACADE_MATS.values()) if (!material.userData.retiredForScene) material.dispose()
-  for (const [key, { map, glow }] of FACADES) {
-    warmSceneImages.put(`facade:${key}`, [map.image, glow.image], 'facade')
-    map.dispose(); glow.dispose()
-  }
+  for (const facade of FACADES.values()) facade.release()
+  skyline.clear()
   MATS.clear(); FACADE_MATS.clear(); FACADES.clear()
 })
-export function facadeMat(wall, trim, floors, cols, style, dark) {
-  const key = [wall, trim, floors, cols, style, dark].join('|')
+export function facadeMat(wall, trim, floors, cols, style, dark, packed=false) {
+  const key = [wall, trim, floors, cols, style, dark, packed].join('|')
   if (!FACADE_MATS.has(key)) {
-    const { map, glow } = facade(wall, trim, floors, cols, style)
-    FACADE_MATS.set(key, new THREE.MeshStandardMaterial({ map, roughness: style === 'glass' ? 0.35 : 0.85, metalness: style === 'glass' ? 0.3 : 0, emissive: dark ? '#ffffff' : '#000000', emissiveMap: dark ? glow : null, emissiveIntensity: dark ? 1.1 : 0 }))
+    const painted = (packed ? skyline.tile : facade)(wall, trim, floors, cols, style, dark)
+    FACADE_MATS.set(key, new THREE.MeshStandardMaterial({ map: painted.map, roughness: style === 'glass' ? 0.35 : 0.85, metalness: style === 'glass' ? 0.3 : 0, emissive: dark ? '#ffffff' : '#000000', emissiveMap: dark ? painted.glow : null, emissiveIntensity: dark ? 1.1 : 0 }))
   }
   return FACADE_MATS.get(key)
 }
@@ -158,9 +118,18 @@ export const STYLES = {
 }
 
 /** A house of a town's own kind, front facing +z: tube house, shophouse, Hội An yellow house… */
+// Stable clay colours, including older smoke-darkened tiles on the riverside.
+const TILE_TINTS = ['#b2afb4','#d7d2c8','#b5cace','#edcfb7','#a39c9c','#d6ab94']
+function usePackedFacade() {
+  const scope = useContext(SceneCacheContext)
+  const detailed = useContext(SceneryDetailContext)
+  return !detailed && Boolean(scope)
+}
+
 export function House({ at, rot, w, d, h, wall, trim, style, look, dark, lanterns }) {
+  const sceneryBudget = !useContext(SceneryDetailContext) && (style === STYLES.hoian || style === STYLES.hue)
   const floors = Math.max(1, Math.round(h / 2.6)), cols = Math.max(1, Math.round(w / 1.6))
-  const face = facadeMat(wall, trim, floors, cols, look, dark)
+  const face = facadeMat(wall, trim, floors, cols, look, dark, usePackedFacade())
   const roofTop = mat('#8d8a84')
   return (
     <group position={at} rotation={[0, rot, 0]}>
@@ -171,8 +140,8 @@ export function House({ at, rot, w, d, h, wall, trim, style, look, dark, lantern
         <Cyl at={[w * 0.25, h, -d * 0.2]} r={0.45} h={0.9} color="#c9ccd0" m={mat('#c9ccd0', { metalness: 0.7, roughness: 0.3 })} />
         <Box at={[-w * 0.25, h, 0]} size={[0.8, 0.5, 0.8]} color={PAL.leafDark} />
       </>}
-      {style.roof === 'tiles' && <CurvedRoof width={w * 1.12} depth={d * 1.15} height={h * 0.32} lift={0.25} gable at={[0, h, 0]} color="#e8b4a0" />}
-      {style.roof === 'hip' && <CurvedRoof width={w * 1.15} depth={d * 1.15} height={1.4} lift={0.4} at={[0, h, 0]} color="#e8b4a0" />}
+      {style.roof === 'tiles' && <CurvedRoof sceneryBudget={sceneryBudget} width={w * 1.12} depth={d * 1.15} height={h * 0.32} lift={0.25} gable at={[0, h, 0]} color={TILE_TINTS[Math.floor(h * 19 + w * 7) % TILE_TINTS.length]} />}
+      {style.roof === 'hip' && <CurvedRoof sceneryBudget={sceneryBudget} width={w * 1.15} depth={d * 1.15} height={1.4} lift={0.4} at={[0, h, 0]} color="#e8b4a0" />}
       {look === 'balcony' && h > 5 && <Box at={[0, 2.6, d / 2]} size={[w * 0.9, 0.12, 0.7]} color="#bdb5a8" />}
       {look !== 'glass' && <Box at={[0, 2.35, d / 2 + 0.35]} size={[w * 0.92, 0.1, 0.8]} color={trim} />}
       {lanterns && [-0.3, 0, 0.3].map((x, i) => <Lantern key={x} at={[x * w, 2.0, d / 2 + 0.55]} size={0.2} color={['#e4442b', '#f2b705', '#e86a2a'][i]} glow={dark ? 1.6 : 0.5} />)}
@@ -208,13 +177,14 @@ export function HouseRow({ z, x, from, to, kind, facing = 1, dark, seed = 5, lan
 
 /** Glass towers of a modern city, some lit at night; an optional tall tapered one with a helipad. */
 export function Towers({ spots, dark, seed = 8 }) {
+  const packed = usePackedFacade()
   const list = useMemo(() => {
     const r = seeded(seed)
     return spots.map(([x, z]) => ({ x, z, w: 6 + r() * 5, d: 6 + r() * 5, h: 14 + r() * 26, wall: pick(r, ['#9fb3c4', '#b8c4cc', '#8fa6b8', '#c9cfd4']), rot: (r() - 0.5) * 0.3 }))
   }, [spots, seed])
   return list.map((t, i) => {
     const floors = Math.round(t.h / 3), cols = Math.round(t.w / 2.2)
-    const face = facadeMat(t.wall, t.wall, floors, cols, 'glass', dark)
+    const face = facadeMat(t.wall, t.wall, floors, cols, 'glass', dark, packed)
     return (
       <group key={i} position={[t.x, 0, t.z]} rotation={[0, t.rot, 0]}>
         <mesh geometry={BUILDING.walls} material={face} scale={[t.w, t.h, t.d]} />
@@ -281,43 +251,49 @@ export function Mountain({ at, r, h, color, snow }) {
   )
 }
 
-export function Clouds({ dark, motion, low = false, radius = 48 }) {
-  const g = useRef(null)
-  const list = useMemo(() => around(low ? radius * 0.55 : radius, low ? 9 : 8, { seed: low ? 4 : 2, jitter: 0.4 }).map((p) => ({ ...p, y: low ? 5 + p.rand() * 4 : 24 + p.rand() * 10, s: low ? 2.4 + p.rand() * 2 : 4 + p.rand() * 4 })), [low, radius])
-  useFrame((_, dt) => { if (g.current && motion) g.current.rotation.y += dt * (low ? 0.012 : 0.006) })
-  const m = mat(dark ? '#6a737d' : '#ffffff', { transparent: true, opacity: low ? 0.55 : 0.92, roughness: 1, depthWrite: false })
-  return (
-    <group ref={g} userData={DYNAMIC}>
-      <StaticBatch>
-        {list.map((c, i) => (
-          <group key={i} position={[c.x, c.y, c.z]} scale={c.s}>
-            {[[0, 0, 0, 1], [1.1, -0.2, 0.2, 0.75], [-1.05, -0.25, -0.1, 0.8], [0.35, 0.45, 0, 0.7]].map(([x, y, z, r], k) => <Ball key={k} at={[x, y, z]} r={r} m={m} />)}
-          </group>
-        ))}
-      </StaticBatch>
-    </group>
-  )
-}
-
 export function Birds({ motion, color = '#2b2b2b', count = 7, radius = 20, height = 14 }) {
-  const g = useRef(null)
-  const wings = useRef([])
+  const g = useRef(null), bodies = useRef(null), wings = useRef(null)
+  const flock = useMemo(() => {
+    const matrix = new THREE.Matrix4()
+    const positions = Array.from({ length: count }, (_, i) =>
+      new THREE.Vector3(radius + (i % 3) * 1.4, height + (i % 4) * 0.8, (i - count / 2) * 1.3))
+    const bounds = new THREE.Sphere().setFromPoints(positions)
+    bounds.radius += 1 // include the full stroke without recomputing bounds every frame
+    function flap(mesh, time) {
+      for (let i = 0; i < count; i++) {
+        const angle = time == null ? 0.3 : Math.sin(time * 6 + i) * 0.6
+        const p = positions[i], c = Math.cos(angle), s = Math.sin(angle)
+        for (let j = 0; j < 2; j++) {
+          const side = j ? 1 : -1
+          matrix.set(
+            c * .7, side * s * .03, 0, p.x + side * c * .38,
+            -side * s * .7, c * .03, 0, p.y - s * .38,
+            0, 0, .22, p.z - .1,
+            0, 0, 0, 1)
+          mesh.setMatrixAt(2 * i + j, matrix)
+        }
+      }
+      mesh.instanceMatrix.needsUpdate = true
+    }
+    return { positions, bounds, matrix, flap }
+  }, [count, radius, height])
+  useLayoutEffect(() => {
+    const { positions, bounds, matrix, flap } = flock
+    bodies.current.boundingSphere = wings.current.boundingSphere = bounds
+    positions.forEach((p, i) => bodies.current.setMatrixAt(i, matrix.makeScale(.12,.1,.3).setPosition(p)))
+    bodies.current.instanceMatrix.needsUpdate = true
+    wings.current.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+    flap(wings.current, null)
+  }, [flock,color])
   useFrame(({ clock }) => {
-    if (!g.current) return
-    const t = clock.elapsedTime
-    if (motion) g.current.rotation.y = t * 0.08
-    wings.current.forEach((w, i) => { if (w) w.rotation.z = (i % 2 ? -1 : 1) * (motion ? Math.sin(t * 6 + Math.floor(i / 2)) * 0.6 : 0.3) })
+    if (!motion || !g.current) return
+    g.current.rotation.y = clock.elapsedTime * .08
+    flock.flap(wings.current, clock.elapsedTime)
   })
-  return (
-    <group ref={g} userData={DYNAMIC}>
-      {Array.from({ length: count }, (_, i) => (
-        <group key={i} position={[radius + (i % 3) * 1.4, height + (i % 4) * 0.8, (i - count / 2) * 1.3]} rotation={[0, 0, 0]}>
-          <Ball at={[0, 0, 0]} r={[0.12, 0.1, 0.3]} color={color} />
-          {[-1, 1].map((s) => <group key={s} ref={(el) => { wings.current[i * 2 + (s > 0 ? 1 : 0)] = el }}><mesh geometry={BOX} material={mat(color)} position={[s * 0.38, 0, -0.1]} scale={[0.7, 0.03, 0.22]} /></group>)}
-        </group>
-      ))}
-    </group>
-  )
+  return <group ref={g} userData={DYNAMIC}>
+    <instancedMesh ref={bodies} args={[BALL, mat(color), count]} />
+    <instancedMesh ref={wings} args={[BOX, mat(color), count * 2]} />
+  </group>
 }
 
 // ── People ──────────────────────────────────────────────────────────────────
@@ -338,11 +314,16 @@ export function Walker({ path, look, color, hat, motion }) {
   const movement = useRef({ distance: 0, speed: 0 })
   const previous = useRef(null)
   const fullQuality = useContext(SurfaceDetailContext)
+  const detailQueue=useContext(WalkDetailQueueContext)
+  const detailToken=useRef({}),desiredModel=useRef(null),pending=useRef(false)
+  useEffect(()=>{const token=detailToken.current;return()=>{pending.current=false;detailQueue?.cancel(token)}},[detailQueue])
   const camera = useThree((state) => state.camera)
   const [models, setModels] = useState(() => {
     const p = sampleWalkRoute(path, 0), c = camera.position
     const near = characterDetail((p.x - c.x) ** 2 + (p.y - c.y) ** 2 + (p.z - c.z) ** 2, false, fullQuality)
-    return { detailed: near, simple: !near }
+    // During continuous orbit the detail queue is intentionally paused.
+    // Keep a baked model ready so close-up rigs never animate far away.
+    return { detailed: near, simple: !near || !fullQuality }
   })
   const articulated = useRef(models.detailed)
   useFrame(({ clock, camera }, dt) => {
@@ -360,7 +341,24 @@ export function Walker({ path, look, color, hat, motion }) {
     const near = characterDetail(o.position.distanceToSquared(camera.position), articulated.current, fullQuality)
     articulated.current = near
     const wanted = near ? 'detailed' : 'simple'
-    if (!models[wanted]) startTransition(() => setModels((current) => current[wanted] ? current : { ...current, [wanted]: true }))
+    // A pending upgrade is stable until the distance band changes. Avoid
+    // creating callbacks and touching the queue for every NPC on every frame.
+    desiredModel.current=wanted
+    if (!models[wanted] && !pending.current) {
+      pending.current=true
+      const upgrade=()=>{
+        pending.current=false
+        startTransition(()=>setModels(current=>{
+          const selected=desiredModel.current
+          return current[selected]?current:{...current,[selected]:true}
+        }))
+      }
+      if(detailQueue)detailQueue.request(detailToken.current,upgrade)
+      else upgrade()
+    } else if (models[wanted] && pending.current) {
+      pending.current=false
+      detailQueue?.cancel(detailToken.current)
+    }
     // Keep the existing model visible while React prepares its replacement.
     if (detailed.current) detailed.current.visible = near || !simple.current
     if (simple.current) simple.current.visible = !near || !detailed.current
@@ -378,7 +376,23 @@ export function Crowd({ people, motion }) {
 
 // ── Traffic and boats ───────────────────────────────────────────────────────
 
-export function Moto({ color, dark, two }) {
+// These riders stay on the outer ring roads. Use rigid shapes instead of
+// mounting dozens of articulated joints and per-character frame callbacks.
+function RoadRider({ color }) {
+  return <>
+    <Box at={[0,.42,0]} size={[.38,.5,.29]} color={color} />
+    <mesh geometry={BALL} position={[0,1.04,.035]} scale={[.16,.18,.16]} material={mat('#e9c09a')} />
+    <mesh geometry={BALL} position={[0,1.15,.035]} scale={[.19,.13,.19]} material={mat('#324456')} />
+    {[-1,1].map(side=><group key={side}>
+      <Box at={[side*.16,.32,.16]} size={[.13,.15,.48]} color="#313340" />
+      <Box at={[side*.16,.04,.33]} size={[.13,.33,.14]} color="#313340" />
+      <Box at={[side*.2,.68,.15]} size={[.09,.1,.48]} color={color} />
+    </group>)}
+  </>
+}
+
+export function Moto({ color, dark, two, distant = false }) {
+  const Rider = distant ? RoadRider : Person
   return (
     <group>
       {[-0.6, 0.6].map((z) => <mesh key={z} geometry={WHEEL} material={mat('#222')} position={[0, 0.3, z]} scale={0.26} />)}
@@ -386,8 +400,8 @@ export function Moto({ color, dark, two }) {
       <Box at={[0, 0.68, -0.15]} size={[0.3, 0.1, 0.62]} color="#222" />
       <Box at={[0, 0.85, 0.52]} size={[0.62, 0.05, 0.05]} color="#333" />
       <Ball at={[0, 0.72, 0.68]} r={0.08} m={glowMat('#fff6d0', dark)} />
-      <group position={[0, 0.24, -0.1]}><Person look="visitor" color={color === '#e4442b' ? '#2b4f7a' : '#e4442b'} hat="helmet" seated /></group>
-      {two && <group position={[0, 0.24, -0.55]} scale={0.92}><Person look="visitor" color="#f8f4ea" hat="helmet" seated /></group>}
+      <group position={[0, 0.24, -0.1]}><Rider look="visitor" color={color === '#e4442b' ? '#2b4f7a' : '#e4442b'} hat="helmet" seated /></group>
+      {two && <group position={[0, 0.24, -0.55]} scale={0.92}><Rider look="visitor" color="#f8f4ea" hat="helmet" seated /></group>}
     </group>
   )
 }
@@ -417,7 +431,7 @@ export function Cyclo({ dark }) {
 }
 
 /** Vehicles going round a ring road (`ring`) or along a straight road (`line`, wrapping far away in the fog). */
-export function Traffic({ lanes, dark, motion }) {
+export function Traffic({ lanes, dark, motion, outerRoad = false }) {
   const refs = useRef([])
   const fullQuality = useContext(SurfaceDetailContext)
   const Fleet = fullQuality ? Fragment : MovingBatch, Parts = fullQuality ? StaticBatch : Fragment
@@ -444,7 +458,7 @@ export function Traffic({ lanes, dark, motion }) {
   return <Fleet>{all.map((v, i) => (
     <group key={v.key} ref={(el) => { refs.current[i] = el }} userData={DYNAMIC}>
       <Parts>
-        {v.kind === 'moto' && <Moto color={v.color} dark={dark} two={i % 3 === 0} />}
+        {v.kind === 'moto' && <Moto distant={outerRoad && !fullQuality} color={v.color} dark={dark} two={i % 3 === 0} />}
         {v.kind === 'car' && <Car color={v.color} dark={dark} />}
         {v.kind === 'taxi' && <Car color={i % 2 ? '#2f8f4f' : '#f8f4ea'} dark={dark} />}
         {v.kind === 'bus' && <Car color="#2f8f4f" dark={dark} bus />}
@@ -461,7 +475,7 @@ export function Road({ ring, width, line, dark }) {
       <group>
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.025, 0]} material={asphalt} receiveShadow><ringGeometry args={[ring - width / 2, ring + width / 2, 96]} /></mesh>
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]} material={mat('#c9c3b6')}><ringGeometry args={[ring + width / 2, ring + width / 2 + 1.6, 96]} /></mesh>
-        {Array.from({ length: 48 }, (_, i) => { const a = (i / 48) * Math.PI * 2; return <Box key={i} at={[Math.sin(a) * ring, 0.03, Math.cos(a) * ring]} size={[0.15, 0.01, 1]} color="#f1eee4" rot={a} /> })}
+        {Array.from({ length: 48 }, (_, i) => { const a = (i / 48) * Math.PI * 2; return <Box key={i} at={[Math.sin(a) * ring, 0.03, Math.cos(a) * ring]} size={[1, 0.01, 0.15]} color="#f1eee4" rot={a} /> })}
       </group>
     )
   }
@@ -469,8 +483,8 @@ export function Road({ ring, width, line, dark }) {
   const len = Math.hypot(x2 - x1, z2 - z1), rot = Math.atan2(x2 - x1, z2 - z1)
   return (
     <group position={[(x1 + x2) / 2, 0, (z1 + z2) / 2]} rotation={[0, rot, 0]}>
-      <Box at={[0, 0.02, -len / 2]} size={[width, 0.01, len]} m={asphalt} />
-      {[-1, 1].map((s) => <Box key={s} at={[s * (width / 2 + 0.8), 0.02, -len / 2]} size={[1.6, 0.03, len]} color="#c9c3b6" />)}
+      <Box at={[0, 0.02, 0]} size={[width, 0.01, len]} m={asphalt} />
+      {[-1, 1].map((s) => <Box key={s} at={[s * (width / 2 + 0.8), 0.02, 0]} size={[1.6, 0.03, len]} color="#c9c3b6" />)}
       {Array.from({ length: Math.floor(len / 4) }, (_, i) => <Box key={i} at={[0, 0.03, -len / 2 + i * 4]} size={[0.15, 0.01, 1.5]} color="#f1eee4" />)}
     </group>
   )
@@ -530,20 +544,43 @@ export function Boats({ lanes, dark, motion }) {
 
 /** Paper lanterns drifting on a river (Hội An). */
 export function RiverLanterns({ z0, z1, motion, along = 'x' }) {
-  const g = useRef(null)
-  const list = useMemo(() => { const r = seeded(17); return Array.from({ length: 16 }, () => ({ x: (r() - 0.5) * 80, z: z0 + r() * (z1 - z0), c: pick(r, ['#ffb347', '#ff7a45', '#ffd166', '#ff5f6d']) })) }, [z0, z1])
-  useFrame(({ clock }) => {
-    if (!g.current || !motion) return
-    g.current.children.forEach((o, i) => { const v = ((list[i].x + clock.elapsedTime * 0.35 + 40) % 80) - 40; if (along === 'x') o.position.x = v; else o.position.z = v })
-  })
-  return (
-    <group ref={g} userData={DYNAMIC}>
-      {list.map((l, i) => <group key={i} position={along === 'x' ? [l.x, 0.05, l.z] : [l.z, 0.05, l.x]}>
-        <mesh rotation={[-Math.PI / 2, 0, 0]} material={mat(PAL.lotus, { side: THREE.DoubleSide })}><circleGeometry args={[0.32, 8]} /></mesh>
-        <Cyl at={[0, 0, 0]} r={0.16} h={0.3} m={glowMat(l.c, true)} />
-      </group>)}
-    </group>
-  )
+  const meshes = useRef([])
+  const groups = useMemo(() => {
+    const r = seeded(17), rows = [[], [], [], [], []]
+    for (let i=0;i<16;i++) {
+      const item = { x:(r()-.5)*80, z:z0+r()*(z1-z0) }
+      rows[0].push(item)
+      rows[1+Math.floor(r()*4)].push(item)
+    }
+    const matrix = new THREE.Matrix4()
+    function update(t) {
+      rows.forEach((items, i) => {
+        const mesh = meshes.current[i]
+        if (!mesh) return
+        if (i) matrix.makeScale(.16,.3,.16)
+        else matrix.makeRotationX(-Math.PI/2)
+        items.forEach((l,j) => {
+          const v = ((l.x+t*.35+40)%80)-40
+          matrix.setPosition(along==='x'?v:l.z,.05,along==='x'?l.z:v)
+          mesh.setMatrixAt(j,matrix)
+        })
+        mesh.instanceMatrix.needsUpdate = true
+      })
+    }
+    return { rows, update }
+  }, [z0,z1,along])
+  useLayoutEffect(()=>groups.update(0),[groups,motion])
+  useFrame(({clock})=>{ if(motion) groups.update(clock.elapsedTime) })
+  // One draw per emissive colour plus the petals. The lights drift across
+  // the whole channel, so their initial bounds cannot cull later positions.
+  const colors = [null,'#ffb347','#ff7a45','#ffd166','#ff5f6d']
+  return <group userData={DYNAMIC}>
+    {groups.rows.map((items,i)=>items.length>0 && <instancedMesh key={i}
+      ref={el=>{meshes.current[i]=el}} frustumCulled={false}
+      args={[i?CYL:undefined,i?glowMat(colors[i],true):mat(PAL.lotus,{side:THREE.DoubleSide}),items.length]}>
+      {!i && <circleGeometry args={[.32,8]} />}
+    </instancedMesh>)}
+  </group>
 }
 
 export function Water({ size, at, color }) {
@@ -551,6 +588,28 @@ export function Water({ size, at, color }) {
 }
 
 // ── Courtyard furniture (solid, see walk.js DECOR_SIZE) ─────────────────────
+
+function BridgeGuardian({monkey}) {
+  const stone='#bdb3a0', pale='#d5c8ae', detail='#544c40'
+  return <group>
+    <Box at={[0,.34,0]} size={[.66,.68,.66]} color={PAL.stoneDark}/>
+    {[.08,.64].map(y=><Box key={y} at={[0,y,0]} size={[.74,.11,.74]} color={stone}/>)}
+    <Ball at={[0,1,-.06]} r={[.23,.35,.22]} color={stone}/>
+    <Ball at={[0,1.39,.04]} r={[.22,.22,.2]} color={pale}/>
+    <Ball at={[0,1.33,.21]} r={[.135,.102,monkey?.08:.14]} color={stone}/>
+    <Ball at={[0,1.36,monkey?.282:.34]} r={[.055,.033,.03]} color={detail}/>
+    <Cyl at={[0,1.205,0]} r={.203} h={.068} color="#a73929"/>
+    <Ball at={[0,1.15,.215]} r={.046} color="#d8a34e"/>
+    {[-1,1].map(side=><group key={side}>
+      {monkey?<Ball at={[side*.22,1.4,.015]} r={[.065,.092,.055]} color={stone}/>:
+        <Cyl at={[side*.135,1.57,.02]} r={.093} h={.22} top color={stone}/>}
+      <Ball at={[side*.088,1.44,.22]} r={[.028,.024,.021]} color={detail}/>
+      <Ball at={[side*.194,.86,-.05]} r={[.122,.17,.2]} color={stone}/>
+      <Ball at={[side*.13,.95,.16]} r={[.065,.237,.073]} color={pale}/>
+      <Ball at={[side*.13,.749,.22]} r={[.079,.055,.116]} color={stone}/>
+    </group>)}
+  </group>
+}
 
 export function Decor({ kind, dark, motion, variant = 0 }) {
   switch (kind) {
@@ -572,7 +631,7 @@ export function Decor({ kind, dark, motion, variant = 0 }) {
     case 'bigtree': return <BigTree size={1.25} roots shadow />
     case 'palm': return <Tree kind="palm" size={8} rotation={variant} />
     case 'table': return <group><Cyl at={[0, 0, 0]} r={0.08} h={0.75} color="#555" /><Cyl at={[0, 0.75, 0]} r={0.7} h={0.05} color="#e8e2d2" />{[0, 1, 2, 3].map((k) => <Cyl key={k} at={[Math.cos(k * 1.57) * 1.0, 0, Math.sin(k * 1.57) * 1.0]} r={0.22} h={0.45} color={['#e4442b', '#2f6fb8', '#2f8f6f', '#f2b705'][k]} />)}<Ball at={[0.2, 0.86, 0]} r={[0.2, 0.08, 0.2]} color="#f8f4ea" /></group>
-    case 'monkey': case 'dog': return <group><Box size={[0.7, 0.7, 0.7]} color={PAL.stoneDark} /><Ball at={[0, 1.0, 0]} r={[0.28, 0.3, 0.32]} color="#bdb3a0" /><Ball at={[0, 1.42, 0.12]} r={0.2} color="#c8bea9" />{kind === 'monkey' ? <Ball at={[0, 1.4, 0.28]} r={[0.12, 0.1, 0.08]} color="#a99f8a" /> : <Box at={[0, 1.32, 0.28]} size={[0.14, 0.12, 0.2]} color="#a99f8a" />}</group>
+    case 'monkey': case 'dog': return <BridgeGuardian monkey={kind==='monkey'}/>
     case 'carp': return <group><Cyl r={1.2} h={1.2} color={PAL.stone} /><Ball at={[0, 3.0, 0]} r={[0.9, 1.8, 0.8]} color="#f4f1ea" /><Cyl at={[0, 4.4, 0]} r={0.55} h={1.4} top color="#f4f1ea" />{[-1, 1].map((s) => <mesh key={s} position={[s * 0.8, 2.4, 0]} rotation={[0, 0, s * 0.8]} material={mat('#f4f1ea')}><coneGeometry args={[0.35, 1.2, 8]} /></mesh>)}</group>
     case 'pillar': return <group><Cyl r={0.42} h={3.2} m={mat(PAL.brick)} /><Cyl at={[0, 3.2, 0]} r={0.5} h={0.2} color={PAL.brickDark} /></group>
     case 'flametree': return <BigTree size={1.1} crown="#d8432a" crown2="#e8642f" shadow />

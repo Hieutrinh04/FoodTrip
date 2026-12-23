@@ -26,7 +26,7 @@ try{
     page.on('response',async r=>{if(r.ok()&&r.url().endsWith('/rpc/bus_reserve_roundtrip')){const k=await r.json();if(k.id)created.add(k.id)}})
     try{
       await page.goto(`${base}/tickets?type=bus&from=ho-chi-minh-city&to=hai-phong&date=${day(2)}&back=${day(6)}&people=2`)
-      await expect(page.getByTestId('bus-departure')).toHaveCount(8,{timeout:30000})
+      await expect(page.getByTestId('bus-departure').nth(13)).toBeAttached({timeout:30000})
       for(const leg of ['Lượt đi','Lượt về'])await page.getByRole('region',{name:leg,exact:true}).getByRole('button',{name:'Chọn chuyến',exact:true}).first().click()
       await page.screenshot({path:`test-results/bus-coverage-search-${width}.png`,fullPage:true})
       await page.getByRole('link',{name:'Chọn ghế hai lượt',exact:true}).click()

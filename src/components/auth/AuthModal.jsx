@@ -38,7 +38,7 @@ const COPY = {
     rate: 'Bạn đã thử nhiều lần. Vui lòng đợi một lát rồi thử lại.',
     weak: 'Mật khẩu chưa đáp ứng yêu cầu. Hãy dùng mật khẩu dài hơn, kết hợp chữ và số.',
     generic: 'Chưa thể kết nối. Vui lòng thử lại sau; email đã nhập vẫn được giữ.',
-    google: 'Tiếp tục với Google', facebook: 'Tiếp tục với Facebook', or: 'hoặc dùng email',
+    google: 'Tiếp tục với Google', facebook: 'Tiếp tục với Facebook', zalo: 'Tiếp tục với Zalo', or: 'hoặc dùng email',
     providerOff: (name) => `Đăng nhập bằng ${name} chưa được bật cho FoodTrip. Bạn vui lòng dùng email để tiếp tục.`,
     redirecting: (name) => `Đang chuyển sang ${name}…`,
   },
@@ -67,7 +67,7 @@ const COPY = {
     rate: 'Too many attempts. Please wait a little before trying again.',
     weak: 'This password does not meet the requirements. Try a longer password with letters and numbers.',
     generic: 'Could not connect. Please try again; your email is still here.',
-    google: 'Continue with Google', facebook: 'Continue with Facebook', or: 'or use email',
+    google: 'Continue with Google', facebook: 'Continue with Facebook', zalo: 'Continue with Zalo', or: 'or use email',
     providerOff: (name) => `Signing in with ${name} is not turned on for FoodTrip yet. Please use your email.`,
     redirecting: (name) => `Taking you to ${name}…`,
   },
@@ -191,7 +191,7 @@ export default function AuthModal({ onClose, initialMode = 'signIn', reason = ''
   // /auth/callback, which returns to this page.
   async function social(provider) {
     if (submitting.current) return
-    const name = provider === 'google' ? 'Google' : 'Facebook'
+    const name = provider === 'google' ? 'Google' : provider === 'zalo' ? 'Zalo' : 'Facebook'
     setError(''); setSuccess('')
     if (!providers?.[provider]) { setError(c.providerOff(name)); return }
     submitting.current = true; setBusy(true); setSuccess(c.redirecting(name))
@@ -245,6 +245,7 @@ export default function AuthModal({ onClose, initialMode = 'signIn', reason = ''
             <div className="ft-auth-social">
               <button type="button" disabled={busy} onClick={() => social('google')} className="ft-auth-social-button" aria-disabled={!providers?.google}><GoogleLogo size={19} weight="bold" />{c.google}</button>
               <button type="button" disabled={busy} onClick={() => social('facebook')} className="ft-auth-social-button" aria-disabled={!providers?.facebook}><FacebookLogo size={19} weight="fill" />{c.facebook}</button>
+              {providers?.zalo && <button type="button" disabled={busy} onClick={() => social('zalo')} className="ft-auth-social-button"><span aria-hidden="true" className="ft-auth-zalo-mark">Z</span>{c.zalo}</button>}
               <p className="ft-auth-or"><span />{c.or}<span /></p>
             </div>
             <form onSubmit={handleSubmit} className="ft-auth-form" aria-busy={busy}>

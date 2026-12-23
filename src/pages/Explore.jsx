@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   MagnifyingGlass, SmileySad, MapTrifold, ListBullets,
   Clock, Star, SlidersHorizontal, X, NavigationArrow, SpinnerGap, MapPin, ArrowClockwise,
 } from '@phosphor-icons/react'
-import ExploreMap from '../components/map/ExploreMap.jsx'
 import MapPlacePreview from '../components/map/MapPlacePreview.jsx'
 import NavigationBanner from '../components/map/NavigationBanner.jsx'
 import { useLiveNavigation } from '../hooks/useLiveNavigation.js'
@@ -24,15 +23,17 @@ import './Explore.css'
 import ExploreHeading from '../components/explore/ExploreHeading.jsx'
 import TourSearchResults from '../components/tours/TourSearchResults.jsx'
 
+const ExploreMap = lazy(() => import('../components/map/ExploreMap.jsx'))
+
 const COPY = {
   vi: {
-    eyebrow: 'Bản đồ FoodTrip', title: 'Ăn đâu ngon? Xem điểm thật rõ.',
-    sub: 'Khám phá quán ăn trên bản đồ và so sánh theo những tiêu chí quan trọng với bạn.',
-    search: 'Tìm tên quán, món ăn hoặc địa chỉ…', all: 'Tất cả', open: 'Đang mở cửa',
+    eyebrow: 'Bản đồ FoodTrip', title: 'Khám phá địa điểm',
+    sub: 'Tìm quán theo vị trí, món ăn và mức giá.',
+    search: 'Tên quán, món ăn, địa chỉ', all: 'Tất cả', open: 'Đang mở cửa',
     filters: 'Bộ lọc', results: (n) => `${n} địa điểm`, empty: 'Không có địa điểm phù hợp với bộ lọc này.',
     overall: 'Tổng hợp', rating: 'Điểm tối thiểu', price: 'Mức giá', sort: 'Sắp xếp',
     relevant: 'Phù hợp nhất', highest: 'Điểm cao nhất', lowPrice: 'Giá thấp nhất',
-    viewDetail: 'Xem chi tiết', map: 'Bản đồ', list: 'Danh sách', scoreTitle: 'Điểm FoodTrip',
+    viewDetail: 'Xem nhanh', map: 'Bản đồ', list: 'Danh sách', scoreTitle: 'Điểm FoodTrip',
     reviewCount: (n) => `${n} đánh giá cộng đồng`, noReviewsYet: 'Chưa có đánh giá', clear: 'Xóa bộ lọc', priceUnit: '₫',
     nearMe: 'Gần tôi', locating: 'Đang định vị', located: 'Đã định vị',
     locationDenied: 'Quyền vị trí đang bị chặn. Hãy cho phép vị trí trong thanh địa chỉ rồi thử lại.',
@@ -44,13 +45,13 @@ const COPY = {
     sample: 'Dữ liệu mẫu', sampleHint: 'Điểm và nhận xét của địa điểm này được viết minh hoạ, không phải đánh giá thật.',
   },
   en: {
-    eyebrow: 'FoodTrip Map', title: 'Find the right place, with scores that matter.',
-    sub: 'Explore dining places on the map and compare them using FoodTrip-specific criteria.',
-    search: 'Search places, dishes or addresses…', all: 'All', open: 'Open now',
+    eyebrow: 'FoodTrip Map', title: 'Explore places',
+    sub: 'Find places by location, cuisine and price.',
+    search: 'Place, dish or address', all: 'All', open: 'Open now',
     filters: 'Filters', results: (n) => `${n} places`, empty: 'No places match these filters.',
     overall: 'Overall', rating: 'Minimum score', price: 'Price', sort: 'Sort',
     relevant: 'Most relevant', highest: 'Highest score', lowPrice: 'Lowest price',
-    viewDetail: 'View details', map: 'Map', list: 'List', scoreTitle: 'FoodTrip score',
+    viewDetail: 'Quick view', map: 'Map', list: 'List', scoreTitle: 'FoodTrip score',
     reviewCount: (n) => `${n} community reviews`, noReviewsYet: 'No reviews yet', clear: 'Clear filters', priceUnit: '$',
     nearMe: 'Near me', locating: 'Locating', located: 'Located',
     locationDenied: 'Location permission is blocked. Allow it from the address bar and try again.',
@@ -157,6 +158,15 @@ export default function Explore() {
   const [selectedId, setSelectedId] = useState(() => searchParams.get('place')?.slice(0, 120) || null)
   const [previewOpen, setPreviewOpen] = useState(false)
   const [mobileView, setMobileView] = useState('list')
+  const [wideMap, setWideMap] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches)
+  const [mapActivated, setMapActivated] = useState(false)
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 1024px)')
+    const update = () => setWideMap(media.matches)
+    update(); media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [])
+  useEffect(() => { if (wideMap || mobileView === 'map') setMapActivated(true) }, [wideMap, mobileView])
   const [userLocation, setUserLocation] = useState(null)
   const [locationStatus, setLocationStatus] = useState('idle')
   const [locationError, setLocationError] = useState('')
@@ -259,24 +269,43 @@ export default function Explore() {
     setMapSearchOrigin(null)
   }
 
-  function clearFilters() {
+  function clearSearchArea() {
     stopLocationWatch()
-    setSearchParams({}, { replace: true })
-    setSelectedId(null)
-    setPreviewOpen(false)
+    setMapSearchOrigin(null)
+    setUserLocation(null)
+    setLocationStatus('idle')
+    setLocationError('')
+    setRadiusKm(5)
+  }
+
+  function resetPlaceFilters() {
     setCategory('all')
     setFoodType('all')
     setCriterion('overall')
     setMinScore(0)
     setPrice('all')
     setOpenOnly(false)
+    setRadiusKm(5)
+  }
+
+  const panelsRef = useRef(null)
+  const searchRef = useRef(null)
+  function showResults() {
+    setShowAdvanced(false)
+    searchRef.current?.blur()
+    if (window.matchMedia('(max-width: 1023px)').matches) {
+      requestAnimationFrame(() => panelsRef.current?.scrollIntoView({ block: 'start' }))
+    }
+  }
+
+  function clearFilters() {
+    clearSearchArea()
+    setSearchParams({}, { replace: true })
+    setSelectedId(null)
+    setPreviewOpen(false)
+    resetPlaceFilters()
     setSort('relevant')
     setQuery('')
-    setUserLocation(null)
-    setLocationStatus('idle')
-    setLocationError('')
-    setRadiusKm(5)
-    setMapSearchOrigin(null)
   }
 
   function locateUser() {
@@ -332,16 +361,23 @@ export default function Explore() {
     })
   }
 
+  const [mapPick, setMapPick] = useState(null)
   function selectFromMap(id) {
     setSelectedId(id)
     setPreviewOpen(false)
-    const row = document.getElementById(`explore-place-${id}`)
+    setMapPick({ id })
+  }
+
+  // Wait for the selected card to mount if the pin is outside the initial batch.
+  useLayoutEffect(() => {
+    if (!mapPick) return
+    const row = document.getElementById(`explore-place-${mapPick.id}`)
     const list = row?.closest('.explore-results')
     if (row && list && list.clientHeight) {
       const toolbarHeight = list.querySelector('.explore-results-toolbar')?.clientHeight ?? 65
       list.scrollTo({ top: list.scrollTop + row.getBoundingClientRect().top - list.getBoundingClientRect().top - toolbarHeight, behavior: 'auto' })
     }
-  }
+  }, [mapPick])
 
   function choosePlace(id, details = false) {
     setSelectedId(id)
@@ -424,7 +460,7 @@ export default function Explore() {
     return enriched
   }, [catalog, cityFilter, category, foodType, price, openOnly, criterion, minScore, query, sort, userLocation, mapSearchOrigin, radiusKm, resolvedLocations, livePlaces, liveStatus])
 
-  const activeFilterCount = [cityFilter !== 'all', Boolean(query.trim()), category !== 'all', foodType !== 'all', price !== 'all', openOnly, minScore > 0, criterion !== 'overall', Boolean(userLocation || mapSearchOrigin)].filter(Boolean).length
+  const activeFilterCount = [category !== 'all', foodType !== 'all', price !== 'all', openOnly, minScore > 0, criterion !== 'overall', userLocation && !mapSearchOrigin && radiusKm !== 5].filter(Boolean).length
   const selectedPlace = filtered.find((place) => place.id === selectedId) ?? null
   // Per-criterion scores only exist where reviews actually rated a criterion.
   // The dataset has none today, so this is just "overall" and the selector is
@@ -504,49 +540,62 @@ export default function Explore() {
   const navigating = navigation.status !== 'idle'
 
   return (
-    <div className="explore-page">
-      <ExploreHeading title={copy.title} sub={copy.sub}>
-        <div className="explore-mobile-toggle">
-          <ViewButton active={mobileView === 'list'} onClick={() => setMobileView('list')} icon={ListBullets} label={copy.list} />
-          <ViewButton active={mobileView === 'map'} onClick={() => setMobileView('map')} icon={MapTrifold} label={copy.map} />
-        </div>
-      </ExploreHeading>
+    <div className="explore-page font-display">
+      <ExploreHeading title={copy.title} sub={copy.sub} />
       <div className="explore-shell">
       <div className="explore-filters">
         <div className="explore-filters-inner">
           <div className="explore-filter-row">
-            <div className="explore-search">
-              <MagnifyingGlass size={17} className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-faint" />
-              <input aria-label={copy.search} value={query} onChange={(event) => setQuery(event.target.value)} placeholder={copy.search} className="w-full rounded-full border-[1.5px] border-line-strong bg-paper py-2.5 pl-11 pr-10 text-md focus:border-chili" />
-              {query && <button aria-label={lang === 'vi' ? 'Xóa tìm kiếm' : 'Clear search'} onClick={() => setQuery('')} className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-ink-faint hover:text-chili"><X size={15} /></button>}
-            </div>
+            <form className="explore-search" role="search" onSubmit={(event) => { event.preventDefault(); showResults() }}>
+              <MagnifyingGlass size={19} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-faint" />
+              <input ref={searchRef} enterKeyHint="search" onKeyDown={(event) => {
+                if (event.key === 'Escape' && !event.nativeEvent.isComposing) setQuery('')
+              }} aria-label={copy.search} value={query} onChange={(event) => setQuery(event.target.value)} placeholder={copy.search} className="min-h-11 w-full rounded-xl border border-line-strong bg-paper/50 py-2.5 pl-11 pr-12 text-base focus:border-chili" />
+              {query && <button aria-label={lang === 'vi' ? 'Xóa tìm kiếm' : 'Clear search'} type="button" onClick={() => { setQuery(''); searchRef.current?.focus() }} className="absolute right-0 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-xl text-ink-faint hover:text-chili"><X size={15} /></button>}
+            </form>
             <FilterSelect value={cityFilter} onChange={setCity} label={lang === 'vi' ? 'Thành phố' : 'City'}>
               <option value="all">{lang === 'vi' ? 'Mọi thành phố' : 'All cities'}</option>
               {CITIES.map((city) => <option key={city.id} value={city.id}>{city.name[lang]}</option>)}
             </FilterSelect>
-            <button onClick={locateUser} disabled={locationStatus === 'loading'} className={`shrink-0 rounded-full border-[1.5px] px-4 py-2.5 font-utility text-sm font-semibold disabled:opacity-65 ${userLocation ? 'border-[#2583d8] bg-[#2583d8] text-white' : 'border-line-strong bg-surface text-ink-muted'}`}>
+            <button onClick={locateUser} disabled={locationStatus === 'loading'} className={`shrink-0 rounded-xl border px-4 py-2.5 font-display text-sm font-semibold disabled:opacity-65 ${userLocation ? 'border-herb bg-herb text-herb-ink' : 'border-line-strong bg-surface text-ink-muted'}`}>
               {locationStatus === 'loading' ? <SpinnerGap size={14} className="mr-1.5 inline animate-spin" /> : <NavigationArrow size={14} weight="fill" className="mr-1.5 inline" />}
               {locationStatus === 'loading' ? copy.locating : userLocation ? copy.located : copy.nearMe}
             </button>
-            <button onClick={() => setShowAdvanced((value) => !value)} aria-expanded={showAdvanced} className={`relative shrink-0 rounded-full border-[1.5px] px-4 py-2.5 font-utility text-sm font-semibold ${showAdvanced ? 'border-ink bg-ink text-paper' : 'border-line-strong bg-surface text-ink-muted'}`}><SlidersHorizontal size={15} className="mr-1.5 inline" />{copy.filters}{activeFilterCount > 0 && <span className="ml-1.5 rounded-full bg-chili px-1.5 py-0.5 text-micro text-white">{activeFilterCount}</span>}</button>
+            <button onClick={() => setShowAdvanced((value) => !value)} aria-expanded={showAdvanced} className={`relative shrink-0 rounded-xl border px-4 py-2.5 font-display text-sm font-semibold ${showAdvanced ? 'border-herb bg-herb text-herb-ink' : 'border-line-strong bg-surface text-ink-muted'}`}><SlidersHorizontal size={15} className="mr-1.5 inline" />{copy.filters}{activeFilterCount > 0 && <span className="ml-1.5 rounded-full bg-chili px-1.5 py-0.5 text-micro text-white">{activeFilterCount}</span>}</button>
           </div>
+          {(userLocation || mapSearchOrigin) && (
+            <button type="button" onClick={clearSearchArea} className="inline-flex items-center gap-2 self-start rounded-full border border-herb/30 bg-herb/10 px-3 text-sm font-semibold text-herb">
+              <MapPin size={17} weight="duotone" />
+              {mapSearchOrigin ? (lang === 'vi' ? 'Vùng trên bản đồ' : 'Map area') : copy.nearMe}
+              {' · '}{mapSearchOrigin ? Math.max(radiusKm, 20) : radiusKm} km
+              <span className="sr-only">{lang === 'vi' ? 'Bỏ giới hạn khu vực' : 'Clear search area'}</span>
+              <X size={16} />
+            </button>
+          )}
           {locationStatus === 'error' && <p role="alert" className="text-xs font-medium text-chili">{locationError || copy.locationUnavailable}</p>}
-          <div className="explore-filter-row explore-filter-chips">
+          <div className="explore-filter-row explore-filter-chips" data-expanded={showAdvanced}>
             <FilterSelect value={category} label={lang === 'vi' ? 'Loại địa điểm' : 'Place type'} onChange={(value) => { setCategory(value); setFoodType('all') }}><option value="all">{lang === 'vi' ? 'Mọi loại địa điểm' : 'All place types'}</option>{Object.keys(CATEGORY_LABEL).map((key) => <option key={key} value={key}>{CATEGORY_LABEL[key][lang]}</option>)}</FilterSelect>
             <FilterSelect value={foodType} label={copy.foodType} onChange={(value) => { setFoodType(value); if (value === 'coffee') setCategory('cafe'); else if (value !== 'all') setCategory('food') }}><option value="all">{lang === 'vi' ? 'Mọi loại món' : 'All food types'}</option>{FOOD_TYPES.map((type) => <option key={type.id} value={type.id}>{type[lang]}</option>)}</FilterSelect>
-            <button aria-pressed={openOnly} onClick={() => setOpenOnly((value) => !value)} className={`shrink-0 rounded-full border px-4 py-2.5 font-utility text-sm font-semibold ${openOnly ? 'border-herb bg-herb text-herb-ink' : 'border-line-strong text-ink-muted'}`}><Clock size={14} className="mr-1.5 inline" />{copy.open}</button>
-            {activeFilterCount > 0 && <button onClick={clearFilters} className="rounded-full px-3 py-2 font-utility text-xs font-semibold text-chili">{copy.clear} ({activeFilterCount})</button>}
+            <button aria-pressed={openOnly} onClick={() => setOpenOnly((value) => !value)} className={`shrink-0 rounded-full border px-4 py-2.5 font-display text-sm font-semibold ${openOnly ? 'border-herb bg-herb text-herb-ink' : 'border-line-strong text-ink-muted'}`}><Clock size={14} className="mr-1.5 inline" />{copy.open}</button>
+            {activeFilterCount > 0 && <button onClick={resetPlaceFilters} className="rounded-xl px-3 py-2 font-display text-sm font-semibold text-chili hover:bg-paper"><ArrowClockwise className="mr-1 inline" size={16} />{copy.clear}</button>}
           </div>
           {showAdvanced && <div className="explore-advanced">
-            {criterionKeys.length > 1 && <FilterSelect value={criterion} onChange={setCriterion} label={copy.scoreTitle}>{criterionKeys.map((key) => <option key={key} value={key}>{key === 'overall' ? copy.overall : FOODTRIP_CRITERIA[key][lang]}</option>)}</FilterSelect>}
-            <FilterSelect value={minScore} onChange={(value) => setMinScore(Number(value))} label={copy.rating}><option value="0">{copy.rating}</option><option value="6">6.0+</option><option value="7">7.0+</option><option value="8">8.0+</option><option value="9">9.0+</option></FilterSelect>
-            <FilterSelect value={price} onChange={setPrice} label={copy.price}><option value="all">{copy.price}</option><option value="0">{copy.priceUnit}</option><option value="1">{copy.priceUnit.repeat(2)}</option><option value="2">{copy.priceUnit.repeat(3)}</option><option value="3">{copy.priceUnit.repeat(4)}</option></FilterSelect>
-            {userLocation && <FilterSelect value={radiusKm} onChange={(value) => setRadiusKm(Number(value))} label={copy.radius}><option value="1">1 km</option><option value="3">3 km</option><option value="5">5 km</option><option value="10">10 km</option><option value="20">20 km</option></FilterSelect>}
+            {criterionKeys.length > 1 && <FilterSelect labeled value={criterion} onChange={setCriterion} label={copy.scoreTitle}>{criterionKeys.map((key) => <option key={key} value={key}>{key === 'overall' ? copy.overall : FOODTRIP_CRITERIA[key][lang]}</option>)}</FilterSelect>}
+            <FilterSelect labeled value={minScore} onChange={(value) => setMinScore(Number(value))} label={copy.rating}><option value="0">{copy.all}</option><option value="6">6.0+</option><option value="7">7.0+</option><option value="8">8.0+</option><option value="9">9.0+</option></FilterSelect>
+            <FilterSelect labeled value={price} onChange={setPrice} label={copy.price}><option value="all">{copy.all}</option><option value="0">{copy.priceUnit}</option><option value="1">{copy.priceUnit.repeat(2)}</option><option value="2">{copy.priceUnit.repeat(3)}</option><option value="3">{copy.priceUnit.repeat(4)}</option></FilterSelect>
+            {userLocation && !mapSearchOrigin && <FilterSelect labeled value={radiusKm} onChange={(value) => setRadiusKm(Number(value))} label={copy.radius}><option value="1">1 km</option><option value="3">3 km</option><option value="5">5 km</option><option value="10">10 km</option><option value="20">20 km</option></FilterSelect>}
+            <button onClick={showResults} className="min-h-11 rounded-xl bg-chili px-3 font-display text-sm font-bold text-chili-ink">
+              {lang === 'vi' ? 'Xem kết quả' : 'Show results'}{liveStatus !== 'loading' && ' (' + filtered.length + ')'}
+            </button>
           </div>}
         </div>
       </div>
+      <div className="explore-mobile-toggle" role="group" aria-label={lang === 'vi' ? 'Hiển thị kết quả' : 'Results view'}>
+          <ViewButton active={mobileView === 'list'} onClick={() => setMobileView('list')} icon={ListBullets} label={copy.list} />
+          <ViewButton active={mobileView === 'map'} onClick={() => setMobileView('map')} icon={MapTrifold} label={copy.map} />
+      </div>
 
-      <div className="explore-panels" data-view={mobileView}>
+      <div ref={panelsRef} className="explore-panels" data-view={mobileView}>
         <section className="explore-results" aria-label={copy.list}>
           {(catalogStatus === 'loading' || catalogStatus === 'error') && (
             <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-2 text-xs text-ink-muted">
@@ -555,7 +604,7 @@ export default function Explore() {
             </div>
           )}
           <TourSearchResults query={query} cityId={cityFilter} lang={lang} />
-          <div className="explore-results-toolbar"><span role="status" className="font-utility text-xs font-semibold text-ink-muted">{liveStatus === 'loading' ? (lang === 'vi' ? 'Đang tìm địa điểm…' : 'Finding places…') : copy.results(filtered.length)}</span><select value={sort} onChange={(event) => setSort(event.target.value)} aria-label={copy.sort} className="shrink-0 rounded-full border border-line-strong bg-surface px-3 py-2 font-utility text-xs text-ink-muted"><option value="relevant">{copy.relevant}</option><option value="highest">{copy.highest}</option><option value="low-price">{copy.lowPrice}</option></select></div>
+          <div className="explore-results-toolbar"><span role="status" className="font-display text-xs font-semibold text-ink-muted">{liveStatus === 'loading' ? (lang === 'vi' ? 'Đang tìm địa điểm…' : 'Finding places…') : copy.results(filtered.length)}</span><select value={sort} onChange={(event) => setSort(event.target.value)} aria-label={copy.sort} className="shrink-0 rounded-full border border-line-strong bg-surface px-3 py-2 font-display text-xs text-ink-muted"><option value="relevant">{copy.relevant}</option><option value="highest">{copy.highest}</option><option value="low-price">{copy.lowPrice}</option></select></div>
           {/* Google's map data (photos, ratings) comes through Serper; without it
               the basemap provider stands in, and says so rather than looking broken. */}
           {liveStatus !== 'loading' && filtered.length > 0 && filtered.every((place) => place.source === 'track-asia') && (
@@ -565,18 +614,21 @@ export default function Explore() {
           {livePlaces.length > 0 && <p className="explore-result-note">{lang === 'vi' ? 'Điểm phù hợp /10 do FoodTrip tính, không phải điểm đánh giá /5.' : 'FoodTrip suitability /10 is distinct from user ratings /5.'}</p>}
           {liveStatus === 'error' && <p role="alert" className="explore-result-note">{lang === 'vi' ? 'Chưa tải được kết quả trực tuyến. Đang hiển thị địa điểm có sẵn phù hợp bộ lọc.' : 'Live search is unavailable. Showing matching saved catalogue places.'}</p>}
           {filtered.length ? (
-            <div className="explore-result-list">
-              {filtered.map((place) => <ExplorePlaceCard key={place.id} place={place} criterion={criterion} selected={selectedId === place.id} roadMeters={selectedId === place.id && routeStatus === 'ready' ? route?.distanceMeters ?? null : null} onSelect={() => choosePlace(place.id)} onDetails={() => choosePlace(place.id, true)} lang={lang} copy={copy} />)}
-            </div>
+            <PlaceList
+              key={JSON.stringify([cityFilter, category, foodType, price, openOnly, criterion, minScore, query, sort, radiusKm])}
+              places={filtered} selectedId={selectedId} lang={lang}
+            >
+              {place => <ExplorePlaceCard key={place.id} place={place} criterion={criterion} selected={selectedId === place.id} roadMeters={selectedId === place.id && routeStatus === 'ready' ? route?.distanceMeters ?? null : null} onSelect={() => choosePlace(place.id)} onDetails={() => choosePlace(place.id, true)} lang={lang} copy={copy} />}
+            </PlaceList>
           ) : (
-            <div className="flex min-h-[360px] flex-col items-center justify-center gap-3 px-4 text-center text-ink-muted">{liveStatus === 'loading' ? <><SpinnerGap size={30} className="animate-spin" /><p>{lang === 'vi' ? 'Đang tìm địa điểm…' : 'Finding places…'}</p></> : <><SmileySad size={38} /><p>{copy.empty}</p><button onClick={clearFilters} className="font-utility text-xs font-semibold text-chili">{copy.clear}</button></>}</div>
+            <div className="flex min-h-[360px] flex-col items-center justify-center gap-3 px-4 text-center text-ink-muted">{liveStatus === 'loading' ? <><SpinnerGap size={30} className="animate-spin" /><p>{lang === 'vi' ? 'Đang tìm địa điểm…' : 'Finding places…'}</p></> : <><SmileySad size={38} /><p>{copy.empty}</p><button onClick={clearFilters} className="min-h-11 font-display text-sm font-semibold text-chili">{lang === 'vi' ? 'Đặt lại tìm kiếm' : 'Reset search'}</button></>}</div>
           )}
         </section>
         <section ref={mapPaneRef} className="explore-map-pane" data-navigating={(navigating && following) || undefined} aria-label={copy.map}>
-          <ExploreMap places={filtered} criterion={criterion} selectedId={selectedId} onSelect={selectFromMap} onAreaSelect={searchMapArea} userLocation={userLocation} onLocationsResolved={mergeResolvedLocations} routeGeometry={(navigation.active && navigation.route?.geometry) || route?.geometry || null} navigation={mapNavigation} followPosition={following} onUserMove={() => setFollowing(false)} className="h-full" />
+          {(wideMap || mobileView === 'map' || mapActivated) && <Suspense fallback={<p role="status" className="p-5 text-sm">{lang === 'vi' ? 'Đang tải bản đồ…' : 'Loading map…'}</p>}><ExploreMap places={filtered} criterion={criterion} selectedId={selectedId} onSelect={selectFromMap} onAreaSelect={searchMapArea} userLocation={userLocation} onLocationsResolved={mergeResolvedLocations} routeGeometry={(navigation.active && navigation.route?.geometry) || route?.geometry || null} navigation={mapNavigation} followPosition={following} onUserMove={() => setFollowing(false)} className="h-full" /></Suspense>}
           {navigating && selectedPlace && !previewOpen && <NavigationBanner navigation={navigation} destinationName={selectedPlace.name[lang]} following={following} onRecenter={() => setFollowing(true)} onEnd={navigation.end} />}
           {!selectedPlace && !navigating && <div className="explore-map-hint"><span>{liveStatus === 'loading' ? (lang === 'vi' ? 'Đang cập nhật khu vực…' : 'Updating area…') : (lang === 'vi' ? 'Chọn ghim để xem quán · Bấm vùng trống để tìm quanh đó' : 'Select a pin · Click an empty area to search nearby')}</span></div>}
-          {selectedPlace && !previewOpen && !following && <div className="explore-selected-summary"><button onClick={() => setSelectedId(null)} aria-label={lang === 'vi' ? 'Bỏ chọn địa điểm' : 'Deselect place'}><X size={18} /></button><h2>{selectedPlace.name[lang]}</h2><p>{selectedPlace.address[lang]}</p><div className="mt-3 flex flex-wrap gap-2">{destination && <button onClick={startNavigation} className="inline-flex items-center gap-1.5 rounded-full bg-[#2583d8] px-4 py-2 font-utility text-xs font-semibold text-white"><NavigationArrow size={13} weight="fill" />{lang === 'vi' ? 'Bắt đầu dẫn đường' : 'Start navigation'}</button>}<button onClick={() => setPreviewOpen(true)} className="rounded-full bg-chili px-4 py-2 font-utility text-xs font-semibold text-chili-ink">{copy.viewDetail} →</button><ShareButton title={selectedPlace.name[lang]} text={selectedPlace.address[lang]} className="inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-line-strong px-3 py-2 font-utility text-xs font-semibold hover:border-chili hover:text-chili" /></div></div>}
+          {selectedPlace && !previewOpen && !following && <div className="explore-selected-summary"><button onClick={() => setSelectedId(null)} aria-label={lang === 'vi' ? 'Bỏ chọn địa điểm' : 'Deselect place'}><X size={18} /></button><h2>{selectedPlace.name[lang]}</h2><p>{selectedPlace.address[lang]}</p><div className="mt-3 flex flex-wrap gap-2">{destination && <button onClick={startNavigation} className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-herb px-3 py-2 font-display text-sm font-semibold text-herb-ink"><NavigationArrow size={13} weight="fill" />{lang === 'vi' ? 'Bắt đầu dẫn đường' : 'Start navigation'}</button>}<button onClick={() => setPreviewOpen(true)} className="rounded-xl bg-chili px-3 py-2 font-display text-sm font-semibold text-chili-ink">{copy.viewDetail} →</button><ShareButton title={selectedPlace.name[lang]} text={selectedPlace.address[lang]} className="inline-flex items-center gap-1.5 rounded-xl border border-line-strong px-3 py-2 font-display text-xs font-semibold hover:border-chili hover:text-chili" /></div></div>}
           {selectedPlace && previewOpen && (
             <MapPlacePreview
               place={selectedPlace}
@@ -597,12 +649,38 @@ export default function Explore() {
   )
 }
 
-function FilterSelect({ value, onChange, label, children }) {
-  return <select value={value} onChange={(event) => onChange(event.target.value)} aria-label={label} className="shrink-0 rounded-full border-[1.5px] border-line-strong bg-surface px-4 py-2.5 font-utility text-sm font-semibold text-ink-muted focus:border-chili">{children}</select>
+function FilterSelect({ value, onChange, label, children, labeled = false }) {
+  const select = <select value={value} onChange={(event) => onChange(event.target.value)} aria-label={label} className="shrink-0 rounded-xl border border-line-strong bg-surface px-4 py-2.5 font-display text-sm font-semibold text-ink-muted focus:border-chili">{children}</select>
+  return labeled ? <label className="grid min-w-0 gap-1.5 text-xs font-semibold text-ink-muted">{label}{select}</label> : select
 }
 
 function ViewButton({ active, onClick, icon: Icon, label }) {
-  return <button aria-pressed={active} onClick={onClick} className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 font-utility text-sm font-semibold ${active ? 'bg-surface text-chili shadow-soft' : 'text-ink-muted'}`}><Icon size={15} />{label}</button>
+  return <button aria-pressed={active} onClick={onClick} className={`inline-flex items-center justify-center gap-1.5 rounded-full px-3.5 py-2 font-display text-sm font-semibold ${active ? 'bg-herb text-herb-ink' : 'text-ink-muted'}`}><Icon size={15} />{label}</button>
+}
+
+const BATCH_SIZE = 8
+function PlaceList({ places, selectedId, lang, children }) {
+  const [limit, setLimit] = useState(BATCH_SIZE)
+  const more = useRef(null)
+  const count = Math.max(limit, selectedId ? places.findIndex(p => p.id === selectedId) + 1 : 0)
+  const remaining = places.length > count
+  useEffect(() => {
+    if (!remaining || !more.current || !window.IntersectionObserver) return
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) setLimit(count + BATCH_SIZE)
+    }, { rootMargin: '320px' })
+    observer.observe(more.current)
+    return () => observer.disconnect()
+  }, [count, remaining])
+  return (
+    <div className="explore-result-list">
+      {places.slice(0, count).map(children)}
+      {remaining && <button type="button" ref={more} className="min-h-11 font-semibold text-chili"
+        onClick={() => setLimit(count + BATCH_SIZE)}>
+        {lang === 'vi' ? 'Xem thêm địa điểm' : 'Show more places'}
+      </button>}
+    </div>
+  )
 }
 
 function ExplorePlaceCard({ place, criterion, selected, roadMeters = null, onSelect, onDetails, lang, copy }) {
@@ -637,10 +715,10 @@ function ExplorePlaceCard({ place, criterion, selected, roadMeters = null, onSel
             {roadMeters != null
               ? <span className="text-herb"> · {copy.distance(roadMeters / 1000)} {lang === 'vi' ? 'đường đi' : 'by road'}{place.distanceKm != null && <span className="text-ink-faint"> ({copy.distance(place.distanceKm)} {lang === 'vi' ? 'chim bay' : 'straight'})</span>}</span>
               : place.distanceKm != null && <span className="text-herb"> · {copy.distance(place.distanceKm)} {lang === 'vi' ? 'đường chim bay' : 'straight line'}</span>}</div>
-          {!isLivePlace(place) && (
-            <p className="mt-1"><span title={copy.sampleHint} className="inline-block rounded-full border border-lantern/40 bg-lantern/10 px-2 py-[2px] font-utility text-micro font-semibold text-ink-muted">{copy.sample}</span></p>
-          )}
-          <p className="explore-result-category">{CATEGORY_LABEL[place.category][lang]}{place.price != null && ` · ${copy.priceUnit.repeat(Math.max(1, place.price + 1))}`}</p>
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+            {!isLivePlace(place) && <span title={copy.sampleHint} className="inline-block rounded-full border border-lantern/40 bg-lantern/10 px-2 py-[2px] font-display text-xs font-semibold text-ink-muted">{copy.sample}</span>}
+            <p className="explore-result-category">{CATEGORY_LABEL[place.category][lang]}{place.price != null && ` · ${copy.priceUnit.repeat(Math.max(1, place.price + 1))}`}</p>
+          </div>
           {activeScore != null && <p className="mt-1 text-xs text-ink-muted">{criterion === 'overall' ? copy.suitability : FOODTRIP_CRITERIA[criterion][lang]} <strong className="text-chili">{activeScore.toFixed(1)}/10</strong></p>}
           {open != null && <p className={`mt-1 text-xs ${open ? 'text-herb' : 'text-ink-muted'}`}>{open ? (lang === 'vi' ? 'Đang mở' : 'Open') : (lang === 'vi' ? 'Đã đóng' : 'Closed')} · {place.hours.close}</p>}
         </div>

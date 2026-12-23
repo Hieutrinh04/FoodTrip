@@ -4,9 +4,9 @@ import { PLATFORMS } from '../../lib/videoPlatforms.js'
 /** The platforms a link can come from, as small chips; the detected one lights up. */
 export function PlatformChips({ active }) {
   return (
-    <ul className="flex flex-wrap gap-2" aria-label="TikTok, YouTube, Facebook, Instagram">
+    <ul className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap" aria-label="TikTok, YouTube, Facebook, Instagram">
       {Object.entries(PLATFORMS).map(([id, { label, icon: Icon }]) => (
-        <li key={id} className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-utility text-xs font-semibold transition-colors ${active === id ? 'border-chili bg-chili text-chili-ink' : 'border-line-strong bg-surface text-ink-muted'}`}>
+        <li key={id} className={`inline-flex items-center justify-center gap-1.5 rounded-full border px-3 py-1.5 font-display text-xs font-semibold transition-colors ${active === id ? 'border-chili bg-chili text-chili-ink' : 'border-line-strong bg-surface text-ink-muted'}`}>
           <Icon size={14} weight={active === id ? 'fill' : 'regular'} />{label}
         </li>
       ))}
@@ -35,7 +35,7 @@ export function ShareHeroArt({ t }) {
         <span className="mt-2 block font-display text-sm font-bold leading-tight">{t('Đã tìm thấy quán', 'Place found')}</span>
         <span className="mt-1 block h-1.5 w-full rounded-full bg-paper-2" />
         <span className="mt-1 block h-1.5 w-2/3 rounded-full bg-paper-2" />
-        <span className="mt-2 inline-flex items-center gap-1 font-utility text-[10px] font-bold text-herb"><CheckCircle size={11} weight="fill" />{t('Có trên bản đồ', 'On the map')}</span>
+        <span className="mt-2 inline-flex items-center gap-1 font-display text-[10px] font-bold text-herb"><CheckCircle size={11} weight="fill" />{t('Có trên bản đồ', 'On the map')}</span>
       </div>
       <span className="absolute bottom-6 right-6 grid h-10 w-10 place-items-center rounded-full border border-line bg-surface text-chili shadow-soft"><LinkSimple size={18} /></span>
     </div>
@@ -46,16 +46,16 @@ export function ShareHeroArt({ t }) {
 export function ShareSteps({ current, t }) {
   const steps = [t('Dán link video', 'Paste the link'), t('Chọn đúng quán', 'Pick the place'), t('Đăng chia sẻ', 'Publish')]
   return (
-    <ol className="flex items-center gap-2 sm:gap-3" aria-label={t('Các bước chia sẻ', 'Sharing steps')}>
+    <ol className="flex items-start gap-2 sm:items-center sm:gap-3" aria-label={t('Các bước chia sẻ', 'Sharing steps')}>
       {steps.map((label, i) => {
         const n = i + 1
         const state = n < current ? 'done' : n === current ? 'now' : 'todo'
         return (
-          <li key={label} className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3" aria-current={state === 'now' ? 'step' : undefined}>
-            <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full font-utility text-sm font-bold transition-colors duration-300 ${state === 'todo' ? 'border border-line-strong text-ink-faint' : 'bg-chili text-chili-ink'} ${state === 'now' ? 'ring-4 ring-chili/20' : ''}`}>
+          <li key={label} className="flex min-w-0 flex-1 flex-col items-center gap-2 sm:flex-row sm:gap-3" aria-current={state === 'now' ? 'step' : undefined}>
+            <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full font-display text-sm font-bold transition-colors duration-300 ${state === 'todo' ? 'border border-line-strong text-ink-muted' : 'bg-chili text-chili-ink'} ${state === 'now' ? 'ring-4 ring-chili/20' : ''}`}>
               {state === 'done' ? <CheckCircle size={16} weight="bold" /> : n}
             </span>
-            <span className={`truncate font-utility text-xs font-semibold sm:text-sm ${state === 'todo' ? 'text-ink-faint' : 'text-ink'}`}>{label}</span>
+            <span className={`text-center font-display text-xs font-semibold sm:text-sm ${state === 'todo' ? 'text-ink-muted' : 'text-ink'}`}>{label}</span>
             {n < steps.length && <span className={`hidden h-px flex-1 sm:block ${state === 'done' ? 'bg-chili' : 'bg-line-strong'}`} />}
           </li>
         )

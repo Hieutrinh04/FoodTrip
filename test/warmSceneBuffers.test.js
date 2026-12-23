@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { createWarmSceneBuffers } from '../src/lib/warmSceneBuffers.js'
-import { staticGeometryBuffers, restoreStaticGeometry } from '../src/lib/staticGeometry.js'
+import { mergeStaticGeometry, staticGeometryBuffers, restoreStaticGeometry } from '../src/lib/staticGeometry.js'
 
 test('disposed GPU geometry restores from identical CPU arrays with valid indices, bounds and ray hits', () => {
   const geometry = new THREE.BoxGeometry(2, 3, 4); geometry.clearGroups(); geometry.computeBoundingSphere()
@@ -32,4 +32,31 @@ test('geometry cache counts typed-array bytes, rejects oversized payloads and is
   cache.put('too-big', data(100), 'geometry'); assert.equal(cache.stats().bytes, 24)
   assert.ok(cache.take('pagoda/night/sharp'))
   assert.equal(cache.stats().bytes, 0); cache.clear()
+})
+
+test('compact normals survive warm restoration and fit more scenery within the same byte cap', () => {
+  const source = new THREE.SphereGeometry(1, 16, 12), material = new THREE.MeshStandardMaterial()
+  const mesh = new THREE.Mesh(source, material); mesh.rotation.set(.3, .4, .2); mesh.updateMatrixWorld()
+  const full = mergeStaticGeometry([mesh], new THREE.Matrix4())
+  const compact = mergeStaticGeometry([mesh], new THREE.Matrix4(), { compactNormals: true })
+  compact.computeBoundingSphere()
+  const payload = staticGeometryBuffers(compact), fullPayload = staticGeometryBuffers(full)
+  const bytes = data => Object.values(data.attributes).reduce((n, a) => n + a.array.byteLength, data.index.byteLength)
+  assert.equal(bytes(fullPayload) - bytes(payload), source.attributes.position.count * 6)
+  const cap = bytes(payload) * 2, cache = createWarmSceneBuffers({ maxBytes: cap })
+  cache.put('old-a', fullPayload, 'geometry'); cache.put('old-b', fullPayload, 'geometry')
+  assert.equal(cache.stats().entries, 1)
+  cache.clear()
+  cache.put('compact-a', payload, 'geometry'); cache.put('compact-b', payload, 'geometry')
+  assert.equal(cache.stats().entries, 2); assert.equal(cache.stats().bytes, cap)
+  compact.dispose()
+  const restored = restoreStaticGeometry(cache.take('compact-a'))
+  assert.equal(restored.attributes.normal.array, payload.attributes.normal.array)
+  assert.equal(restored.attributes.normal.normalized, true)
+  assert.equal(restored.attributes.normal.getX(12), compact.attributes.normal.getX(12))
+  assert.ok(restored.boundingSphere.equals(compact.boundingSphere))
+  const restoredMesh = new THREE.Mesh(restored, material); restoredMesh.updateMatrixWorld()
+  assert.ok(new THREE.Raycaster(new THREE.Vector3(0, 0, 10), new THREE.Vector3(0, 0, -1)).intersectObject(restoredMesh).length > 0)
+  for (const geometry of [source, full, restored]) geometry.dispose()
+  material.dispose(); cache.clear()
 })
