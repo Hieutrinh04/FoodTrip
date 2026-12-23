@@ -172,6 +172,9 @@ const NUMBER = /^\d{1,2}\s*[.)/-]\s*/
 // List lines that are not a place: headings, prices, links, advice.
 const ITEM_NOT_PLACE = /trải nghiệm|hoàng hôn|bình minh|kinh nghiệm|chi phí|giá vé|giá cả|lưu ý|tổng kết|cảm nhận|review|subscribe|đăng ký|theo dõi|liên hệ|hotline|facebook|instagram|youtube|tiktok|fanpage|zalo|email|có gì|ăn gì|đi đâu|chơi gì|ở đâu|thế nào|bao nhiêu|^\d+\s*(?:ngày|đêm)|^ngày\s|^day\s|link|order|đặt món|ưu đãi|giảm giá|khuyến mãi|bản quyền|copyright|reup|do not|all rights|tài trợ|sponsor|quảng cáo|hợp tác|booking|podcast|music|âm nhạc|nhạc nền|credit/u
 
+// A capitalised word after the first one, the English "I / I'm" aside.
+const PROPER_NOUN = /\s(?!I(?:['’\s]|$))\p{Lu}/u
+
 /**
  * Venues a description lists: lines marked as list items ("- 00:50 Phở Khôi -
  * 50 Hàng Vải, Hoàn Kiếm", "1/ Cáp treo Hòn Thơm"), and the short lines under a
@@ -193,7 +196,9 @@ export function listedPlaces(description) {
       state = 'items'
     }
     const item = itemPlace(line)
-    if (item && !found.some((f) => sameVenue(f.name, item.name))) found.push(item)
+    // A short unmarked line under a heading is often prose (song lyrics under "Lyrics:"):
+    // it names a venue only with an address or a capitalised word after the first.
+    if (item && (marked || item.address || PROPER_NOUN.test(item.name)) && !found.some((f) => sameVenue(f.name, item.name))) found.push(item)
   }
   return found.slice(0, 20)
 }

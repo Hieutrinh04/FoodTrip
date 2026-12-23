@@ -109,3 +109,13 @@ test('recognises known venues only by distinctive names, in the right city', () 
   assert.equal(viaAlias[0]?.place.place_id, 'a')
   assert.equal(viaAlias[0]?.via, 'alias')
 })
+
+test('song lyrics under a "Lyrics:" heading are not venues', () => {
+  const description = ['“Never Gonna Give You Up” lyrics:', 'We’re no strangers to love', 'You know the rules and so do I', 'A full commitment’s what I’m thinking of', 'You wouldn’t get this from any other guy'].join('\n')
+  assert.deepEqual(analyzeCaption('Rick Astley - Never Gonna Give You Up (Official Video)', { description }).names, [])
+})
+
+test('unmarked venue lines under a heading are still read', () => {
+  const { names } = analyzeCaption('Food tour Huế', { description: 'Trong video có:\nCơm niêu Chạn Huế\nBún bò Mụ Rơi' })
+  assert.ok(names.includes('Cơm niêu Chạn Huế') && names.includes('Bún bò Mụ Rơi'), names.join(' | '))
+})
