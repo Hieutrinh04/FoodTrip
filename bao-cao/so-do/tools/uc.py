@@ -1,4 +1,4 @@
-"""Use case diagrams (Hình 3.1 – 3.6). Coordinates are chosen by hand."""
+"""Use case diagrams (Hình 3.1 – 3.5): three actors. Coordinates are chosen by hand."""
 import sys
 from dio import Diagram, ACTOR, USECASE, SYSTEM, ASSOC, GEN, DEP
 
@@ -6,40 +6,69 @@ OUT = sys.argv[1] if len(sys.argv) > 1 else '..'
 INC, EXT = '«include»', '«extend»'
 
 
+SHARED = USECASE.replace('fillColor=#ffffff;', 'fillColor=#FFF2CC;')
+NOTEBOX = 'rounded=0;whiteSpace=wrap;html=1;fillColor=#ffffff;align=left;verticalAlign=top;spacingLeft=8;spacingTop=4;fontFamily=Times New Roman;fontSize=16;'
+
+
+def legend(d, x, y):
+    """Key: shared use cases are shaded, one-actor use cases stay white."""
+    d.vertex('<b>Chú thích</b>', x, y, 420, 120, NOTEBOX)
+    d.vertex('', x + 16, y + 38, 70, 30, SHARED)
+    d.vertex('Chức năng dùng chung của nhiều tác nhân', x + 96, y + 36, 320, 34, 'text;html=1;fontFamily=Times New Roman;fontSize=16;verticalAlign=middle;')
+    d.vertex('', x + 16, y + 78, 70, 30, USECASE)
+    d.vertex('Chức năng riêng của một tác nhân', x + 96, y + 76, 320, 34, 'text;html=1;fontFamily=Times New Roman;fontSize=16;verticalAlign=middle;')
+
+
 def overview():
-    d = Diagram('3.1-uc-tong-quat', 1500, 1160)
-    d.vertex('Website hỗ trợ du lịch tự túc FoodTrip', 330, 30, 840, 1090, SYSTEM)
-    left = ['Khám phá địa điểm, thành phố', 'Ăn gì bây giờ? (vòng quay)', 'Trò chuyện với trợ lý FoodTrip',
-            'Xem sự kiện ẩm thực, ưu đãi', 'Đăng ký, đăng nhập',
-            'Lập lịch trình', 'Lưu, chia sẻ, xuất lịch trình', 'Chia sẻ quán từ video',
-            'Cộng đồng, đánh giá quán', 'Đặt phòng và thanh toán', 'Đặt tour và thanh toán',
-            'Chuyến đi trực tiếp theo nhóm', 'Quản lý tài khoản cá nhân']
-    L = [d.vertex(t, 380, 80 + i * 78, 330, 56, USECASE) for i, t in enumerate(left)]
-    right = ['Quản lý cơ sở, phòng, lịch giá', 'Xử lý đơn đặt phòng', 'Tạo ưu đãi, đề xuất sự kiện',
-             'Quản lý tour, lịch khởi hành', 'Xác nhận giữ chỗ tour',
-             'Duyệt đối tác, sự kiện', 'Kiểm duyệt nội dung, báo cáo vi phạm', 'Đối soát, hoàn tiền, giao dịch',
-             'Quản lý người dùng, phân quyền']
-    ry = [80, 158, 300, 442, 520, 680, 758, 836, 914]
-    R = [d.vertex(t, 790, y, 330, 56, USECASE) for t, y in zip(right, ry)]
-
-    guest = d.vertex('Khách vãng lai', 120, 200, 40, 80, ACTOR)
-    member = d.vertex('Thành viên', 120, 690, 40, 80, ACTOR)
-    lodging = d.vertex('Đối tác lưu trú', 1300, 130, 40, 80, ACTOR)
-    tour = d.vertex('Đơn vị tour', 1300, 420, 40, 80, ACTOR)
-    admin = d.vertex('Quản trị viên', 1300, 760, 40, 80, ACTOR)
-
-    # Thành viên kế thừa mọi use case của khách vãng lai.
-    d.edge(member, guest, style=GEN, exit=(0, 0.35), entry=(0, 0.5), points=[(70, 718), (70, 240)])
-    for i in range(5):
-        d.edge(guest, L[i], style=ASSOC, exit=(1, 0.5), entry=(0, 0.5))
-    for i in range(5, 13):
-        d.edge(member, L[i], style=ASSOC, exit=(1, 0.5), entry=(0, 0.5))
-    for i in (0, 1, 2):
-        d.edge(lodging, R[i], style=ASSOC, exit=(0, 0.5), entry=(1, 0.5))
-    for i in (2, 3, 4):
-        d.edge(tour, R[i], style=ASSOC, exit=(0, 0.5), entry=(1, 0.5))
-    for i in (5, 6, 7, 8):
-        d.edge(admin, R[i], style=ASSOC, exit=(0, 0.5), entry=(1, 0.5))
+    """Three actors: du khách, đối tác, quản trị viên. The traveller's use cases sit in two dashed
+    groups (no login / login needed); the two use cases every actor shares sit in the right column
+    between the partner and the admin use cases, reached by the traveller through the gap between
+    its two groups, so no line crosses another actor's use cases."""
+    from dio import GROUP
+    free = ['Khám phá địa điểm, thành phố', 'Khám phá công trình 3D', 'Ăn gì gần đây? (vòng quay)',
+            'Trò chuyện với trợ lý FoodTrip', 'Tra cứu tour, vé xe, vé máy bay', 'Xem sự kiện ẩm thực, ưu đãi']
+    login = ['Lập lịch trình', 'Lưu, chia sẻ, xuất lịch trình', 'Chia sẻ quán từ video', 'Cộng đồng, đánh giá quán',
+             'Đặt phòng khách sạn đối tác', 'Đặt tour', 'Đặt vé xe khách, vé máy bay', 'Thanh toán chuyển khoản QR',
+             'Chuyến đi trực tiếp theo nhóm', 'Đăng ký làm đối tác']
+    partner = ['Quản lý dịch vụ: phòng, tour, xe', 'Xử lý đơn đặt chỗ', 'Tạo ưu đãi, đề xuất sự kiện',
+               'Xem doanh thu, đối soát', 'Quản lý nhân viên']
+    adm = ['Duyệt đối tác, sự kiện', 'Kiểm duyệt nội dung, báo cáo vi phạm', 'Đối soát, hoàn tiền, giao dịch',
+           'Quản lý người dùng, phân quyền']
+    shared = ['Đăng ký, đăng nhập', 'Quản lý tài khoản cá nhân']
+    step = 64
+    ly = [130 + i * step for i in range(len(free))]
+    g1 = (86, ly[-1] + 54 + 16 - 86)
+    gap_top = g1[0] + g1[1]
+    g2top = gap_top + 64
+    ly += [g2top + 44 + i * step for i in range(len(login))]
+    g2 = (g2top, ly[-1] + 54 + 16 - g2top)
+    rstep = 76
+    py = [100 + i * rstep for i in range(len(partner))]
+    sy = [gap_top - 20, gap_top - 20 + rstep]
+    ay = [sy[-1] + rstep + 40 + i * rstep for i in range(len(adm))]
+    sys_h = max(g2[0] + g2[1], ay[-1] + 54 + 200) + 30
+    d = Diagram('3.1-uc-tong-quat', 1560, sys_h + 70)
+    d.vertex('Website hỗ trợ du lịch tự túc FoodTrip', 300, 30, 960, sys_h, SYSTEM)
+    d.vertex('Không cần đăng nhập', 330, g1[0], 400, g1[1], GROUP)
+    d.vertex('Cần đăng nhập', 330, g2[0], 400, g2[1], GROUP)
+    L = [d.vertex(t, 360, yy, 340, 54, USECASE) for t, yy in zip(free + login, ly)]
+    P = [d.vertex(t, 860, yy, 360, 54, USECASE) for t, yy in zip(partner, py)]
+    S = [d.vertex(t, 860, yy, 360, 54, SHARED) for t, yy in zip(shared, sy)]
+    A = [d.vertex(t, 860, yy, 360, 54, USECASE) for t, yy in zip(adm, ay)]
+    legend(d, 820, ay[-1] + 90)
+    mid = lambda ys: sum(ys) / len(ys) - 13
+    du = d.vertex('Du khách', 110, mid(ly), 40, 80, ACTOR)
+    dt = d.vertex('Đối tác', 1330, mid(py + sy), 40, 80, ACTOR)
+    qt = d.vertex('Quản trị viên', 1330, mid(ay + sy[-1:]), 40, 80, ACTOR)
+    for b in L:
+        d.edge(du, b, style=ASSOC, exit=(1, 0.5), entry=(0, 0.5))
+    for b in P + S:
+        d.edge(dt, b, style=ASSOC, exit=(0, 0.5), entry=(1, 0.5))
+    for b in A + S:
+        d.edge(qt, b, style=ASSOC, exit=(0, 0.5), entry=(1, 0.5))
+    lane = [gap_top + 22, gap_top + 42]
+    for b, yy, ln in zip(S, sy, lane):
+        d.edge(du, b, style=ASSOC, exit=(1, 0.5), entry=(0, 0.5), points=[(300, ln), (790, ln)])
     return d
 
 
@@ -50,7 +79,8 @@ def role(name, title, actors, cases, height=None, gens=()):
     actors: [(label, x, y)], cases: [(label, [actor indexes], [(kind, label)])]
     """
     rows = sum(max(1, len(extra)) for _, _, extra in cases)
-    h = height or 110 + rows * 74
+    has_shared = any(c[0].startswith('*') for c in cases)
+    h = (height or 110 + rows * 74) + (150 if has_shared else 0)
     d = Diagram(name, 1400, h + 40)
     d.vertex(title, 300, 20, 1060, h, SYSTEM)
     A = [d.vertex(label, x, y, 40, 80, ACTOR) for label, x, y in actors]
@@ -58,7 +88,8 @@ def role(name, title, actors, cases, height=None, gens=()):
     for label, who, extra in cases:
         span = max(1, len(extra))
         cy = y + (span - 1) * 74 / 2
-        main = d.vertex(label, 350, cy, 340, 56, USECASE)
+        shared = label.startswith('*')
+        main = d.vertex(label.lstrip('*'), 350, cy, 340, 56, SHARED if shared else USECASE)
         for a in who:
             d.edge(A[a], main, style=ASSOC, exit=(1, 0.5), entry=(0, 0.5))
         for i, (kind, text) in enumerate(extra):
@@ -73,77 +104,67 @@ def role(name, title, actors, cases, height=None, gens=()):
         cx = 40 + 14 * k
         cy, py = actors[child][2] + 40, actors[parent][2] + 40
         d.edge(A[child], A[parent], style=GEN, exit=(0, 0.5), entry=(0, 0.5), points=[(cx, cy), (cx, py)])
+    if has_shared:
+        legend(d, 920, h - 140)
     return d, A
 
 
 def guest():
-    d, A = role('3.2-uc-khach-vang-lai', 'Phân hệ khách vãng lai', [('Khách vãng lai', 120, 460)], [
-        ('Xem trang chủ, trang thành phố', [0], []),
+    d, A = role('3.2-uc-du-khach-khong-dang-nhap', 'Phân hệ du khách: không cần đăng nhập', [('Du khách', 120, 450)], [
         ('Khám phá địa điểm trên bản đồ', [0], [('extend', 'Lọc theo loại món, giờ mở cửa'), ('extend', 'Xem chi tiết địa điểm, Street View')]),
-        ('Ăn gì bây giờ? (vòng quay)', [0], [('include', 'Tìm quán gần vị trí hiện tại')]),
+        ('Khám phá công trình 3D', [0], [('extend', 'Tham quan cùng người đang trực tuyến')]),
+        ('Ăn gì gần đây? (vòng quay)', [0], [('include', 'Tìm quán gần vị trí hiện tại')]),
         ('Trò chuyện với trợ lý FoodTrip', [0], [('extend', 'Gửi câu hỏi cho nhân viên hỗ trợ')]),
+        ('Tra cứu tour, vé xe, vé máy bay', [0], []),
+        ('Xem sự kiện ẩm thực, ưu đãi', [0], []),
         ('Xem lịch trình được chia sẻ', [0], []),
-        ('Xem tour, sự kiện ẩm thực, ưu đãi', [0], []),
         ('Xem trước bảng tin cộng đồng', [0], []),
-        ('Đăng ký tài khoản', [0], [('include', 'Xác nhận email')]),
-        ('Đăng nhập', [0], [('extend', 'Khôi phục mật khẩu')]),
+        ('*Đăng ký tài khoản', [0], [('include', 'Xác nhận email')]),
+        ('*Đăng nhập', [0], [('extend', 'Khôi phục mật khẩu')]),
     ])
     return d
 
 
 def member():
-    d, A = role('3.3-uc-thanh-vien', 'Phân hệ thành viên', [('Thành viên', 120, 780)], [
+    d, A = role('3.3-uc-du-khach-can-dang-nhap', 'Phân hệ du khách: cần đăng nhập', [('Du khách', 120, 680)], [
         ('Lập lịch trình', [0], [('include', 'Chấm điểm và tối ưu tuyến trong ngày'), ('extend', 'Điền tự động từ một câu mô tả')]),
         ('Lưu lịch trình', [0], [('extend', 'Chia sẻ lịch trình qua link'), ('extend', 'Xuất Excel, PDF')]),
         ('Chia sẻ quán từ video', [0], [('extend', 'Dựng lại lịch trình nhiều ngày')]),
         ('Đăng bài, bình luận cộng đồng', [0], [('extend', 'Báo cáo nội dung vi phạm')]),
         ('Đánh giá quán, lưu địa điểm', [0], []),
         ('Đặt phòng khách sạn đối tác', [0], [('include', 'Thanh toán chuyển khoản QR')]),
-        ('Huỷ đặt phòng', [0], [('extend', 'Nhận hoàn tiền theo chính sách')]),
         ('Đặt tour', [0], [('extend', 'Thanh toán khi đơn vị xác nhận chỗ')]),
+        ('Đặt vé xe khách', [0], [('include', 'Chọn ghế trên sơ đồ xe'), ('extend', 'Đặt khứ hồi, mã đơn chung')]),
+        ('Đặt vé máy bay (mô phỏng)', [0], [('include', 'Chọn ghế lượt đi, lượt về')]),
+        ('Huỷ đơn đặt chỗ', [0], [('extend', 'Nhận hoàn tiền theo chính sách')]),
         ('Chuyến đi trực tiếp theo nhóm', [0], [('include', 'Chia sẻ vị trí thời gian thực')]),
-        ('Trò chuyện với trợ lý FoodTrip', [0], [('extend', 'Mở lại lịch sử trò chuyện')]),
-        ('Quản lý tài khoản cá nhân', [0], [('extend', 'Đổi ảnh đại diện'), ('extend', 'Xoá tài khoản')]),
+        ('Xem lại lịch sử trò chuyện', [0], []),
+        ('Đăng ký làm đối tác', [0], [('include', 'Chọn loại hình: lưu trú, tour, nhà xe')]),
+        ('*Quản lý tài khoản cá nhân', [0], [('extend', 'Đổi ảnh đại diện'), ('extend', 'Xoá tài khoản')]),
     ])
     return d
 
 
-def lodging():
-    d, A = role('3.4-uc-doi-tac-luu-tru', 'Cổng đối tác lưu trú', [('Chủ cơ sở', 140, 253), ('Nhân viên', 140, 623)], [
-        ('Đăng ký làm đối tác', [0], [('include', 'Chấp nhận điều khoản hoa hồng')]),
-        ('Hoàn thiện hồ sơ cơ sở', [0], [('include', 'Khai tài khoản nhận tiền')]),
-        ('Quản lý loại phòng, tồn phòng', [0], [('extend', 'Đặt giá, số phòng theo ngày')]),
-        ('Quản lý nhân viên', [0], []),
-        ('Xem doanh thu, đối soát', [0], []),
+def partner():
+    d, A = role('3.4-uc-doi-tac', 'Phân hệ đối tác (lưu trú, tour, nhà xe)', [('Đối tác', 120, 560)], [
+        ('Hoàn thiện hồ sơ đối tác', [0], [('include', 'Chấp nhận điều khoản hoa hồng'), ('include', 'Khai tài khoản nhận tiền')]),
+        ('Quản lý dịch vụ', [0], [('extend', 'Quản lý phòng, tồn phòng, lịch giá'), ('extend', 'Quản lý tour, lịch khởi hành'), ('extend', 'Quản lý xe, sơ đồ ghế, tuyến, lịch chạy')]),
+        ('Xử lý đơn đặt chỗ', [0], [('extend', 'Xác nhận, từ chối, hoàn tiền'), ('extend', 'Ghi nhận nhận phòng, khách lên xe')]),
+        ('Quản lý nhân viên', [0], [('extend', 'Phân công hướng dẫn viên')]),
         ('Tạo ưu đãi, đề xuất sự kiện', [0], []),
-        ('Phản hồi đánh giá', [1], []),
-        ('Xem tổng quan cơ sở', [1], []),
-        ('Xử lý đơn đặt phòng', [1], [('extend', 'Từ chối đơn, hoàn tiền'), ('extend', 'Ghi nhận nhận phòng, trả phòng')]),
-    ], gens=[(0, 1)])
-    return d
-
-
-def tour():
-    d, A = role('3.5-uc-don-vi-tour', 'Cổng đơn vị tour', [('Chủ đơn vị', 140, 77), ('Quản lý tour', 140, 364), ('Hướng dẫn viên', 140, 586)], [
-        ('Đăng ký đơn vị tour', [0], [('include', 'Chấp nhận điều khoản')]),
-        ('Quản lý thành viên đơn vị', [0], []),
-        ('Soạn tour, bảng giá', [1], [('extend', 'Tạo tour từ bài mẫu')]),
-        ('Tạo lịch khởi hành', [1], [('include', 'Phân công hướng dẫn viên')]),
-        ('Xác nhận yêu cầu giữ chỗ', [1], [('extend', 'Từ chối, hoàn tiền')]),
-        ('Trả lời đánh giá tour', [1], []),
-        ('Xem đối soát đơn vị', [1], []),
-        ('Xem danh sách đoàn được giao', [2], []),
-    ], gens=[(0, 1)])
+        ('Phản hồi đánh giá', [0], []),
+        ('Xem doanh thu, đối soát', [0], []),
+    ])
     return d
 
 
 def admin():
-    d, A = role('3.6-uc-quan-tri-vien', 'Phân hệ quản trị', [('Quản trị viên', 120, 560)], [
+    d, A = role('3.5-uc-quan-tri-vien', 'Phân hệ quản trị', [('Quản trị viên', 120, 560)], [
         ('Xem tổng quan, trạng thái hệ thống', [0], []),
-        ('Duyệt hồ sơ đối tác, đơn vị tour', [0], [('include', 'Ghi nhật ký thao tác'), ('extend', 'Từ chối kèm lý do')]),
+        ('Duyệt hồ sơ đối tác, đơn vị tour, nhà xe', [0], [('include', 'Ghi nhật ký thao tác'), ('extend', 'Từ chối kèm lý do')]),
         ('Duyệt sự kiện ẩm thực, ưu đãi', [0], []),
         ('Kiểm duyệt nội dung', [0], [('extend', 'Xử lý báo cáo vi phạm')]),
-        ('Quản lý đặt phòng, giao dịch', [0], [('extend', 'Khớp giao dịch thủ công')]),
+        ('Quản lý đặt phòng, vé xe, giao dịch', [0], [('extend', 'Khớp giao dịch thủ công')]),
         ('Đối soát hoa hồng, hoàn tiền', [0], []),
         ('Quản lý người dùng, quyền quản trị', [0], []),
         ('Xử lý liên hệ, hội thoại chuyển nhân viên', [0], []),
@@ -153,5 +174,5 @@ def admin():
 
 
 if __name__ == '__main__':
-    for build in [overview, guest, member, lodging, tour, admin]:
+    for build in [overview, guest, member, partner, admin]:
         print(build().save(OUT))
